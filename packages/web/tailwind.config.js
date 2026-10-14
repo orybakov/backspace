@@ -65,6 +65,14 @@ export default {
         },
         notification: 'rgb(var(--notification) / <alpha-value>)',
       },
+      // Action fills need dark colours for white text; links and focus rings
+      // need a lighter shade of the same accent against dark surfaces.
+      textColor: {
+        accent: { primary: 'rgb(var(--accent-primary-foreground, var(--accent-primary)) / <alpha-value>)' },
+      },
+      ringColor: {
+        accent: { primary: 'rgb(var(--accent-primary-foreground, var(--accent-primary)) / <alpha-value>)' },
+      },
       boxShadow: {
         'header': '0 1px 0 rgba(4, 4, 5, 0.2), 0 1.5px 0 rgba(6, 6, 7, 0.05), 0 2px 0 rgba(4, 4, 5, 0.05)',
         'elevation-low': '0 1px 0 rgba(4, 4, 5, 0.2), 0 1.5px 0 rgba(6, 6, 7, 0.05), 0 2px 0 rgba(4, 4, 5, 0.05)',

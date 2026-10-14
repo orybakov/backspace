@@ -18,14 +18,56 @@ Fonts: DM Sans by default; Inter for the Russian UI; the platform CJK stack for 
 ## Settings organization
 
 Settings tabs split on ownership. **Appearance** holds preferences that belong
-to this browser or app: language and interface scale today, themes and display
-density later. They are stored locally and they work on the login screen, before
+to this browser or app: language, interface scale, themes, accent, message
+density and animation preference. They are stored locally and they work on the login screen, before
 there is an account. **Account** holds what lives on the server and follows the
 user to any device or instance: profile, credentials, deletion. Avatar and
 banner colours look like appearance and are not, because other people see them.
 A new presentation preference goes in Appearance, not in Account or in Desktop
 (the browser shows the Desktop tab only as a download offer, so a preference
 placed there would be unreachable outside the app).
+
+## Interface Studio (custom MVP)
+
+`AppearancePanel` includes the existing language/scale controls plus
+`InterfaceStudio`: Aether Drift (the exact original defaults), Cyberpunk Neon,
+and OLED Black, optional custom accent, comfortable/compact message spacing,
+local animation switch, live chat preview and reset. All UI strings use the
+existing `settings` catalog in en/ru/de/zh. Desktop keeps the settings sidebar;
+controls and preview are adjacent at wide widths and stack on mobile.
+
+`appearanceStore` persists only validated `theme`, `accent`, `density` and
+`animations` in the version-1 `backspace-appearance` localStorage record.
+Unknown themes/densities, non-boolean motion and non-six-digit hex accents fall
+back safely. Invalid JSON does not prevent boot. A failed storage write keeps
+live changes usable and warns the user that persistence is unavailable. These
+preferences are not account data; never send them through profile APIs or WS.
+Reset affects only Studio, not language, interface scale, profile or voice.
+
+`initializeAppearance` in `main.tsx` applies hydrated preferences before React
+mounts and subscribes to changes, including cross-tab storage events. It only
+owns explicit overrides of the existing RGB-channel surface/glass tokens and
+primary action colours. Reset removes overrides instead of duplicating Aether.
+`tailwind.config.js` still has one component palette. Custom action fills use
+`--accent-primary` (darkened when necessary for white text); links and focus
+rings use `--accent-primary-foreground` (lightened for dark surfaces). Default
+Aether tokens stay unchanged. Keep semantic role/status/profile colours separate.
+
+`appearance.css` supplies `--message-row-*` and `--message-group-gap` for actual
+`Message` rows and preview; comfortable exactly preserves the old spacing.
+Compact changes spacing, not avatar size, grouping, text size, role identity,
+reply/media layout, authorization or pagination. Existing ResizeObserver-based
+chat scroll handling absorbs the size changes.
+
+Motion policy combines the local switch with `prefers-reduced-motion` (OS wins).
+Global CSS shortens animations/transitions to imperceptible duration rather
+than dropping animationend/transitionend events that mobile navigation relies
+on. `useMotionPreference` cancels both existing decorative WAAPI hooks live;
+`isMotionReduced` also controls explicit JS smooth scrolling in chat/settings.
+The scene still frames remain available with the local switch off. Media/GIF
+playback and LiveKit are not decorative interface animations and are untouched.
+Studio controls use native radios/checkbox/select/color inputs and explicit
+keyboard focus; no animation dependency or arbitrary CSS/HTML presets.
 
 ## Interface scale
 

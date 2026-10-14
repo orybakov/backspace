@@ -1,0 +1,9 @@
+# The same immutable v1.5.2 server/runtime as production. No server or schema upgrade.
+# Build web assets, then python3 scripts/package-voice-source.py --custom.
+FROM ghcr.io/thezwiss/backspace@sha256:1dd2b281a964bbb83c9e57723e56287cd1a77a2255e397f7a9d9a0ea213d2980
+COPY packages/web/dist/ /app/packages/web/dist/
+ENV BACKSPACE_SOURCE_URL=https://voice.shwift.ru/source/backspace-custom.tar.gz
+ENV BACKSPACE_COMMIT=9e7e224-custom-mvp-1
+LABEL org.opencontainers.image.version="1.5.2-custom-mvp.1" \
+      org.opencontainers.image.description="Interface Studio MVP and accepted browser screen-share autostart" \
+      org.opencontainers.image.source="https://voice.shwift.ru/source/backspace-custom.tar.gz"

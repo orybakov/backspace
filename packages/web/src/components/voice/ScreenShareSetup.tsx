@@ -21,9 +21,10 @@ import { pickAutoStageSource, type ScreenSourceTab } from '../../utils/screenSha
 /**
  * ScreenShareSetup — the one screen every screen share starts from.
  *
- * Flow on every platform: pick a source → the capture is *staged* (live, but
- * not published; previewed here) → tune quality → "Start stream" publishes.
- * Cancelling stops the staged tracks; nothing was ever sent.
+ * Electron: pick a source → local preview → tune quality → Start publishes.
+ * Browser: tune quality first → pick in the native prompt → publish immediately,
+ * including when the browser focuses the selected tab. Cancelling the native
+ * prompt or closing setup before capture resolves publishes nothing.
  *
  * Source picking differs by platform:
  *   - Electron with `getScreenSources` (current desktop): sources are listed
@@ -68,6 +69,19 @@ function errorKey(err: unknown): SetupError {
   if (isCaptureCancellation(err)) return 'cancelled';
   if (err instanceof Error && err.name === 'NotSupportedError') return 'unsupported';
   return 'captureFailed';
+}
+
+// Intent changes before useLiveKit finishes disconnecting its old Room.
+// Include origin/call identity so a federation or DM transition also invalidates
+// capture, even while getActiveRoom() still temporarily returns the old object.
+function voiceSessionKey(): string {
+  const state = useVoiceStore.getState();
+  return JSON.stringify([
+    state.currentVoiceChannelId,
+    state.activeDmCall?.dmChannelId,
+    state.callOrigin,
+    state.federatedCallId,
+  ]);
 }
 
 export function ScreenShareSetup() {
@@ -154,12 +168,69 @@ export function ScreenShareSetup() {
     setStaged(next);
   }, []);
 
+  // Publishing consumes the staged stream once, including while the browser
+  // has focused the selected tab and React has not rendered the busy state yet.
+  const publishingRef = useRef(false);
+  const handleStart = useCallback(async () => {
+    if (publishingRef.current) return;
+    const stream = stagedRef.current;
+    const room = getActiveRoom();
+    if (!stream || !room) {
+      replaceStaged(null);
+      setError('startFailed');
+      return;
+    }
+    const intent = voiceSessionKey();
+    const generation = stageGenerationRef.current;
+    const shouldContinue = () => stagedRef.current === stream
+      && stageGenerationRef.current === generation
+      && getActiveRoom() === room
+      && voiceSessionKey() === intent
+      && useScreenShareSetupStore.getState().isOpen;
+    publishingRef.current = true;
+    setStarting(true);
+    setError(null);
+    try {
+      const ok = await publishScreenShare(room, stream, shouldContinue);
+      if (!ok) {
+        // Also covers an already-ended video track (publish returns false
+        // before its rollback), so audio capture cannot be left running.
+        replaceStaged(null);
+        setSelectedId(null);
+        setError('startFailed');
+        return;
+      }
+      if (!shouldContinue()) return;
+      broadcastVoiceStatus();
+      useVoiceStore.getState().setLastScreenShareSourceId(selectedId);
+      // Ownership moved to LiveKit: closing must not stop the live tracks.
+      stagedRef.current = null;
+      setStaged(null);
+      close();
+    } catch (err) {
+      console.error('[ScreenShareSetup] start failed:', err);
+      replaceStaged(null);
+      setSelectedId(null);
+      setError('startFailed');
+    } finally {
+      publishingRef.current = false;
+      setStarting(false);
+    }
+  }, [close, selectedId, replaceStaged]);
+
   /**
    * Capture via getDisplayMedia and hold the result as the staged preview.
    * `claimed` reuses a generation already taken by stageSource; a direct call
    * (the "Choose screen" button) takes a fresh one.
    */
   const stage = useCallback(async (claimed?: number) => {
+    if (publishingRef.current) return;
+    const captureRoom = getActiveRoom();
+    const captureIntent = voiceSessionKey();
+    if (!electron && !captureRoom) {
+      setError('startFailed');
+      return;
+    }
     const generation = claimed ?? ++stageGenerationRef.current;
     setError(null);
     setStaging(true);
@@ -174,8 +245,18 @@ export function ScreenShareSetup() {
         stopStagedCapture(stream);
         return;
       }
+      if (!electron && (!captureRoom || captureRoom !== getActiveRoom()
+        || captureIntent !== voiceSessionKey()
+        || !useScreenShareSetupStore.getState().isOpen)) {
+        stopStagedCapture(stream);
+        setError('startFailed');
+        return;
+      }
       replaceStaged(stream);
       setStagedShareAudio(shareAudioAtStage);
+      // No effect, timer or focus event: continue the capture promise directly
+      // even when Chrome switches to the tab the user has chosen to share.
+      if (!electron) await handleStart();
     } catch (err) {
       if (generation !== stageGenerationRef.current) return;
       replaceStaged(null);
@@ -189,11 +270,11 @@ export function ScreenShareSetup() {
         setStaging(false);
       }
     }
-  }, [api, replaceStaged, markPromptInFlight]);
+  }, [api, replaceStaged, markPromptInFlight, electron, handleStart]);
 
   /** Electron: a tile was clicked. Resolve an in-flight prompt, or preselect and stage. */
   const stageSource = useCallback(async (sourceId: string) => {
-    if (!api) return;
+    if (!api || publishingRef.current) return;
     const shareAudio = useVoiceStore.getState().screenShareConfig.shareAudio;
     if (promptInFlightRef.current) {
       // Only the first click answers the request; see promptAnsweredRef.
@@ -380,35 +461,6 @@ export function ScreenShareSetup() {
     return () => document.removeEventListener('keydown', onKey);
   }, [isOpen, settingsOpen, handleClose]);
   useEffect(() => () => stopStagedCapture(stagedRef.current), []);
-
-  const handleStart = useCallback(async () => {
-    const stream = stagedRef.current;
-    const room = getActiveRoom();
-    if (!stream || !room) { setError('startFailed'); return; }
-    setStarting(true);
-    setError(null);
-    const ok = await publishScreenShare(room, stream);
-    if (!ok) {
-      // publishScreenShare stopped the tracks on failure
-      stagedRef.current = null;
-      setStaged(null);
-      setSelectedId(null);
-      setStarting(false);
-      setError('startFailed');
-      return;
-    }
-    broadcastVoiceStatus();
-    // Remember what was shared, not what was merely staged: a pick the user
-    // backed out of should not be the thing that comes up next time. Only a
-    // tile we enumerated has an id worth keeping — a browser or portal capture
-    // has none, and stores null so a stale one cannot outlive it.
-    useVoiceStore.getState().setLastScreenShareSourceId(selectedId);
-    // Ownership moved to LiveKit: do not stop the tracks on close
-    stagedRef.current = null;
-    setStaged(null);
-    setStarting(false);
-    close();
-  }, [close, selectedId]);
 
   const screens = useMemo(() => sources.filter((s) => s.isScreen), [sources]);
   const windows = useMemo(() => {

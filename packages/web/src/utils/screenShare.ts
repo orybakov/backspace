@@ -375,7 +375,11 @@ export function isScreenShareRepublishing(): boolean {
  */
 let _stopping = false;
 
-export async function publishScreenShare(room: Room, stream: MediaStream): Promise<boolean> {
+export async function publishScreenShare(
+  room: Room,
+  stream: MediaStream,
+  shouldContinue: () => boolean = () => true,
+): Promise<boolean> {
   const config = useVoiceStore.getState().screenShareConfig;
   const opts = buildScreenShareOptions(config);
   const needsH264SdpPatch = config.codec === 'h264';
@@ -387,7 +391,14 @@ export async function publishScreenShare(room: Room, stream: MediaStream): Promi
   if (needsH264SdpPatch) activateHwOverdrive();
 
   let videoPublished = false;
+  let audioPublished = false;
+  const assertCurrentCapture = () => {
+    if (videoTrack.readyState !== 'live' || !shouldContinue()) {
+      throw new DOMException('Screen sharing was cancelled', 'AbortError');
+    }
+  };
   try {
+    assertCurrentCapture();
     videoTrack.contentHint = opts.contentHint;
     await room.localParticipant.publishTrack(videoTrack, {
       source: Track.Source.ScreenShare,
@@ -403,6 +414,7 @@ export async function publishScreenShare(room: Room, stream: MediaStream): Promi
       } : {}),
     });
     videoPublished = true;
+    assertCurrentCapture();
     if (audioTrack) {
       await room.localParticipant.publishTrack(audioTrack, {
         source: Track.Source.ScreenShareAudio,
@@ -411,6 +423,8 @@ export async function publishScreenShare(room: Room, stream: MediaStream): Promi
         red: opts.publish.red,
         forceStereo: opts.publish.forceStereo,
       });
+      audioPublished = true;
+      assertCurrentCapture();
     }
 
     _requestedPublishedScreenShareCodec = opts.publish.videoCodec;
@@ -421,16 +435,21 @@ export async function publishScreenShare(room: Room, stream: MediaStream): Promi
     return true;
   } catch (err) {
     console.error('[ScreenShare] Failed to publish screen share:', err);
-    // A failure after the video went out would otherwise leave a dead
-    // publication after its underlying staged track is stopped.
-    if (videoPublished) {
+    // Roll back each publication independently: cancellation can happen while
+    // audio is negotiating, after video has already been sent.
+    const publishedTracks = [
+      ...(audioPublished && audioTrack ? [audioTrack] : []),
+      ...(videoPublished ? [videoTrack] : []),
+    ];
+    for (const track of publishedTracks) {
       try {
-        await room.localParticipant.unpublishTrack(videoTrack, false);
+        await room.localParticipant.unpublishTrack(track, false);
       } catch (unpublishErr) {
-        console.error('[ScreenShare] Failed to roll back the video publication:', unpublishErr);
+        console.error('[ScreenShare] Failed to roll back a publication:', unpublishErr);
       }
     }
-    if (config.shareAudio && err instanceof Error && err.name !== 'NotAllowedError') {
+    if (config.shareAudio && err instanceof Error
+      && err.name !== 'NotAllowedError' && err.name !== 'AbortError') {
       useUIStore.getState().addToast(
         i18n.t('voice:streamSettings.systemAudioStartFailed'),
         'warning',

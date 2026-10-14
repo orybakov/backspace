@@ -1,0 +1,10 @@
+# Keep the exact server/runtime currently deployed; replace only web assets.
+# Build after: pnpm --filter @backspace/web build
+#              python3 scripts/package-voice-source.py
+FROM ghcr.io/thezwiss/backspace@sha256:1dd2b281a964bbb83c9e57723e56287cd1a77a2255e397f7a9d9a0ea213d2980
+COPY packages/web/dist/ /app/packages/web/dist/
+ENV BACKSPACE_SOURCE_URL=https://voice.shwift.ru/source/backspace-voice-autostart.tar.gz
+ENV BACKSPACE_COMMIT=9e7e224-voice-autostart-1
+LABEL org.opencontainers.image.version="1.5.2-voice-autostart.1" \
+      org.opencontainers.image.description="Backspace 1.5.2: browser screen sharing publishes immediately after native picker consent" \
+      org.opencontainers.image.source="https://voice.shwift.ru/source/backspace-voice-autostart.tar.gz"

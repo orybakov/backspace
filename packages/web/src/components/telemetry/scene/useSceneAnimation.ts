@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { SceneMood } from './HelloScene';
+import { useMotionPreference } from '../../../hooks/useMotionPreference';
+import { useAppearanceStore } from '../../../stores/appearanceStore';
 import { ARM_REST_DEG } from './Pilot';
 
 const EASING = {
@@ -31,6 +33,7 @@ function rotate(deg: number): string {
 }
 
 export function useSceneAnimation(svgRef: React.RefObject<SVGSVGElement | null>, mood: SceneMood): void {
+  const reducedMotion = useMotionPreference();
   const previousMood = useRef<SceneMood | null>(null);
 
   useEffect(() => {
@@ -191,8 +194,10 @@ export function useSceneAnimation(svgRef: React.RefObject<SVGSVGElement | null>,
     // lowers the pilot's arm, and the two touch different parts of the scene.
     const leavingHappy = previous === 'happy' && mood !== 'happy';
 
-    if (mq?.matches) {
-      if (previous !== null && previous !== mood) crossFade(leavingHappy);
+    if (reducedMotion) {
+      // The explicit off switch is fully static; retain the existing gentle
+      // opacity-only OS reduced-motion fallback when animations are enabled.
+      if (useAppearanceStore.getState().animations && previous !== null && previous !== mood) crossFade(leavingHappy);
     } else {
       if (leavingHappy) retract();
       if (mood === 'happy') happy();
@@ -208,5 +213,5 @@ export function useSceneAnimation(svgRef: React.RefObject<SVGSVGElement | null>,
       cancelAll();
       mq?.removeEventListener('change', onMotionChange);
     };
-  }, [svgRef, mood]);
+  }, [svgRef, mood, reducedMotion]);
 }

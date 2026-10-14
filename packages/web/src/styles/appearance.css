@@ -1,0 +1,61 @@
+/* Local presentation only. Semantic status/role/profile colours stay intact. */
+:root {
+  --message-row-gap: 1rem;
+  --message-row-x: 1.25rem;
+  --message-row-y: 3px;
+  --message-group-gap: 1.0625rem;
+}
+html[data-message-density="compact"] {
+  --message-row-gap: 0.75rem;
+  --message-row-x: 1rem;
+  --message-row-y: 1px;
+  --message-group-gap: 0.5rem;
+}
+.message-row {
+  display: flex;
+  gap: var(--message-row-gap);
+  padding: var(--message-row-y) var(--message-row-x);
+}
+.message-row[data-message-group="first"] { margin-top: var(--message-group-gap); }
+html[data-theme="oled"] :is(.glass, .glass-modal, .glass-bubble, .glass-strip, .glass-pill) {
+  background-color: rgb(0 0 0);
+}
+.interface-studio :is(button, input, select):focus-visible {
+  outline: 2px solid rgb(var(--accent-sky)) !important;
+  outline-offset: 3px;
+}
+.interface-studio { min-width: 0; }
+.studio-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+.studio-preview { align-self: start; }
+@media (min-width: 1100px) {
+  html[data-viewport="desktop"] .studio-layout { grid-template-columns: minmax(0, 1.2fr) minmax(220px, 1fr); }
+  html[data-viewport="desktop"] .studio-preview { position: sticky; top: 0; }
+}
+/* Preserve the existing scene's still frames when the local switch is off. */
+html[data-animations="off"] .hs-root[data-mood="happy"] .hs-ray { transform: scaleX(1); opacity: .6; }
+html[data-animations="off"] .hs-root[data-mood="happy"] .hs-lit { opacity: 1; }
+html[data-animations="off"] .hs-root[data-mood="happy"] .hs-glow { opacity: .85; transform: scale(1.2); }
+html[data-animations="off"] .hs-root[data-mood="farewell"] .hs-arm { opacity: 0; }
+html[data-animations="off"] .hs-root[data-mood="farewell"] .hs-rest { opacity: 1; }
+/* Keep events that depend on animationend functioning, but remove perceptible
+   motion. Covers portals, auth, CSS spinners, embedded telemetry and pseudoelements. */
+html[data-animations="off"] *,
+html[data-animations="off"] *::before,
+html[data-animations="off"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0ms !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}

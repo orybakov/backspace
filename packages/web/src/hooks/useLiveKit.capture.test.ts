@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Room, RoomEvent, DisconnectReason, ConnectionState, Track, TrackEvent } from 'livekit-client';
-import { useLiveKit } from './useLiveKit';
+import { getActiveRoom, useLiveKit } from './useLiveKit';
 import { useVoiceStore } from '../stores/voiceStore';
 
 const mocks = vi.hoisted(() => ({
@@ -192,6 +192,27 @@ describe('voice capture teardown', () => {
     expect(result.current.connectionError).toBe('network_disconnect');
     expect(useVoiceStore.getState().connectionError).toBe('network_disconnect');
     expect(useVoiceStore.getState().voiceConnectionStatus).toBe('disconnected');
+  });
+
+  it('hides the old room synchronously when intent changed before a blocked AudioContext resume', async () => {
+    useVoiceStore.setState({ currentVoiceChannelId: 'first' });
+    const { result } = renderHook(() => useLiveKit());
+    await act(async () => { await result.current.connect('first'); });
+    const oldRoom = getActiveRoom();
+    expect(oldRoom).not.toBeNull();
+    let resume!: () => void;
+    mocks.audio.resumeContext.mockReturnValueOnce(new Promise<void>(r => { resume = r; }));
+    useVoiceStore.setState({ currentVoiceChannelId: 'second' });
+    let switching!: Promise<void>;
+    act(() => { switching = result.current.connect('second'); });
+    // A setup opened NOW cannot receive Room A alongside intent B. This check
+    // deliberately runs before the pending resume/SDK teardown can complete.
+    expect(getActiveRoom()).toBeNull();
+    await act(async () => { resume(); await switching; });
+    expect(mocks.disconnect).toHaveBeenCalledTimes(1);
+    expect(getActiveRoom()).not.toBe(oldRoom);
+    expect(getActiveRoom()).toBe(result.current.room);
+    expect(result.current.connectedChannelId).toBe('second');
   });
 
   it('keeps capture warm while switching channels and ignores stale room events', async () => {

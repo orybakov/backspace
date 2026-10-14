@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useMotionPreference } from './useMotionPreference';
 import type { MascotState } from '../components/ui/Mascot';
 
 const EASING = {
@@ -13,6 +14,7 @@ export function useMascotAnimation(
   containerRef: React.RefObject<HTMLDivElement | null>,
   state: MascotState,
 ): void {
+  const reducedMotion = useMotionPreference();
   interface Cancellable { cancel(): void }
   const timeoutRef = useRef<number | null>(null);
   const activeAnimations = useRef<Cancellable[]>([]);
@@ -24,7 +26,7 @@ export function useMascotAnimation(
 
     // Check reduced motion preference
     const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    if (mq?.matches) return;
+    if (reducedMotion) return;
 
     const svgEl = svgRef.current;
     if (!svgEl || !svgEl.animate) return;
@@ -618,5 +620,5 @@ export function useMascotAnimation(
         mq.removeEventListener('change', handleMotionChange);
       }
     };
-  }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state, reducedMotion]); // eslint-disable-line react-hooks/exhaustive-deps
 }

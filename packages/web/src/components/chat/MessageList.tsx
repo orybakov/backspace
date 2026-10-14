@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useCallback, useState, useMemo } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { formatters } from '../../i18n/formatters';
+import { isMotionReduced } from '../../platform/appearance';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/client';
 import { Message } from './Message';
@@ -391,7 +392,7 @@ export function MessageList({ channelId, jumpToMessageId, onJumpComplete }: Mess
     } else if (messages.length > prev && isAtBottomRef.current) {
       // New messages arrived while at bottom — smooth scroll
       beginSmoothScrollIntent('bottom');
-      bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+      bottomRef.current?.scrollIntoView({ behavior: isMotionReduced() ? 'auto' : 'smooth' });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- isAtBottomRef read via ref intentionally
   }, [messages.length, channelId, beginSmoothScrollIntent]);
@@ -485,7 +486,7 @@ export function MessageList({ channelId, jumpToMessageId, onJumpComplete }: Mess
       const el = document.getElementById(`msg-${jumpToMessageId}`);
       if (el) {
         beginSmoothScrollIntent('message');
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.scrollIntoView({ behavior: isMotionReduced() ? 'auto' : 'smooth', block: 'center' });
         el.classList.add('search-highlight');
         setTimeout(() => el.classList.remove('search-highlight'), 2000);
         onJumpComplete?.();
@@ -779,7 +780,7 @@ export function MessageList({ channelId, jumpToMessageId, onJumpComplete }: Mess
         <button
           onClick={() => {
             beginSmoothScrollIntent('bottom');
-            bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+            bottomRef.current?.scrollIntoView({ behavior: isMotionReduced() ? 'auto' : 'smooth' });
           }}
           className="absolute bottom-20 left-1/2 -translate-x-1/2 z-[120] glass-bubble px-4 py-2 flex items-center gap-2 rounded-full text-txt-secondary hover:text-txt-primary transition-all animate-fade-in cursor-pointer"
         >

@@ -82,7 +82,7 @@
     "noWindows": "Keine Fenster verfügbar",
     "loadingSources": "Bildschirme und Fenster werden gesucht …",
     "chooseTitle": "Wähle, was du teilen möchtest",
-    "chooseHint": "Dein Browser fragt dich, welchen Bildschirm, welches Fenster oder welchen Tab du teilen möchtest.",
+    "chooseHint": "Stelle Qualität und Audio vor der Auswahl ein. Nach der Bestätigung im Browser startet der Stream automatisch; du musst nicht hierher zurückkehren.",
     "chooseHintSystem": "Dein System fragt dich, welchen Bildschirm oder welches Fenster du teilen möchtest.",
     "choose": "Auswählen",
     "chooseAgain": "Etwas anderes auswählen",

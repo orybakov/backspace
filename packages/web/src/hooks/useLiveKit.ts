@@ -619,6 +619,11 @@ export function useLiveKit() {
       broadcastVoiceStatus(origin);
     };
     const gen = ++_connectGeneration;
+    // Voice intent may already point at the destination while resumeContext is
+    // pending. Do not expose the previous Room to screen-share/camera actions
+    // in that window. Keep the teardown reference, including remount fallback.
+    const roomToDisconnect = roomRef.current || _activeRoom;
+    _activeRoom = null;
 
     // Ensure AudioContext is created and resumed before tracks arrive
     await AudioManager.getInstance().resumeContext();
@@ -642,8 +647,6 @@ export function useLiveKit() {
 
     // 2. Strictly disconnect previous room (Local Ref OR Global Ref)
     // This handles cases where AppLayout might have remounted, losing roomRef but leaving _activeRoom alive.
-    const roomToDisconnect = roomRef.current || _activeRoom;
-    
     if (roomToDisconnect) {
       // A channel switch retains pre-armed capture. Ignore the old room's
       // terminal events before starting asynchronous SDK teardown.
