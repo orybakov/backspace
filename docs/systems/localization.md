@@ -1,5 +1,9 @@
 # Localization
 
+## Backspace Custom: Profile Studio vocabulary
+
+Existing settings catalogs add `profileStudio.*` toolbar/preview/preset-group/option vocabulary in en/ru/de/zh. Existing errors catalogs add typed `profile_style_invalid`. No new namespace, pending-list exceptions or new dependency. German natural labels use Standard/Polarlicht/Umlaufbahn/Monoschrift to satisfy the untranslated-key gate. The existing consistency check remains a required build gate.
+
 How Backspace is translated, and the rules every string, count, date and
 error message follows so that the translations stay correct as the product
 moves. This spec is the contract; the foundation PR implements it and each

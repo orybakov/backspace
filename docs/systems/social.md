@@ -1,5 +1,9 @@
 # Social & Friends System
 
+## Backspace Custom: public profile styles
+
+Discover's explicit User projection includes `profileStyle` and `accentColor`; friend/search/signed lookup snapshots preserve optional style. Profile modal refreshes stale native Discover snapshots upon opening, then reads native canonical-cache updates; a changed canonical entry during refresh fences its stale HTTP response. Passed remote snapshots are not fetched using an instance-local ID on another origin. Only their asset-free style is adopted from the canonical cache, preserving original ID/asset routing. Broadcast delivery remains the existing relationship-scoped contract; unrelated discovery viewers receive fresh data on opening/reloading, not a new global subscription. See [Profile Studio](../backspace-custom-profile-studio.md).
+
 Source files:
 - `packages/server/src/routes/social.ts` -- Friend requests, friend list, unfriend, user discovery, user search
 - `packages/server/src/routes/users.ts` -- User profile CRUD, mutuals endpoint (`GET /users/:id/mutuals`)

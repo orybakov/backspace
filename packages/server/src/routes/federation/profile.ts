@@ -8,10 +8,10 @@ import { generateSnowflake } from '../../utils/snowflake.js';
 import { collectProfileBroadcastTargetIds } from '../../utils/userDeletion.js';
 import { safeFetch } from '../../utils/ssrf.js';
 import { connectionManager } from '../../ws/handler.js';
-import { and, eq, or, sql } from 'drizzle-orm';
+import { and, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type { FederationRelayEvent, FederationRelayProfileSnapshot } from '@backspace/shared';
+import { isProfileStyle, encodeProfileStyle, type FederationRelayEvent, type FederationRelayProfileSnapshot } from '@backspace/shared';
 import { extractDomain } from './identity.js';
 
 /**
@@ -23,6 +23,7 @@ export async function hydrateReplicatedUserProfile(
   user: typeof schema.users.$inferSelect,
   profile: FederationRelayProfileSnapshot | undefined,
   db: ReturnType<typeof getDb>,
+  authority?: { homeUserId: string; homeInstance: string; sourceInstance: string },
 ): Promise<typeof schema.users.$inferSelect> {
   if (!profile) return user;
   if (!user.homeInstance) return user; // Don't update native users
@@ -64,15 +65,35 @@ export async function hydrateReplicatedUserProfile(
   if (profile.avatarColor) updates.avatarColor = profile.avatarColor;
   if (profile.banner && !user.banner) updates.banner = await resolveAsset(profile.banner);
   if (profile.bio && !user.bio) updates.bio = profile.bio;
+  // Snapshots are non-authoritative bootstrap only. Never resurrect a style
+  // after a versioned null reset, or overwrite an already-filled preset.
+  const trustedStyleHome = authority && user.homeUserId === authority.homeUserId &&
+    extractDomain(user.homeInstance) === extractDomain(authority.homeInstance) &&
+    extractDomain(authority.sourceInstance) === extractDomain(authority.homeInstance);
+  if (trustedStyleHome && !user.profileUpdatedAt && !user.profileStyle && isProfileStyle(profile.profileStyle)) {
+    updates.profileStyle = encodeProfileStyle(profile.profileStyle);
+  }
 
   if (Object.keys(updates).length === 0) return user;
 
   db.update(schema.users)
     .set(updates)
-    .where(eq(schema.users.id, user.id))
+    .where(and(
+      eq(schema.users.id, user.id),
+      eq(schema.users.homeInstance, user.homeInstance),
+      user.homeUserId === null ? isNull(schema.users.homeUserId) : eq(schema.users.homeUserId, user.homeUserId),
+      eq(schema.users.isDeleted, 0),
+      eq(schema.users.federationHomeOrphaned, 0),
+      user.profileUpdatedAt === null
+        ? isNull(schema.users.profileUpdatedAt)
+        : eq(schema.users.profileUpdatedAt, user.profileUpdatedAt),
+      ...('profileStyle' in updates ? [isNull(schema.users.profileStyle)] : []),
+    ))
     .run();
 
-  return { ...user, ...updates };
+  // A home update/reset may commit while an asset download is awaiting. Return
+  // the committed row, not the stale merge that would reintroduce old fields.
+  return db.select().from(schema.users).where(eq(schema.users.id, user.id)).get() ?? user;
 }
 
 
@@ -188,6 +209,12 @@ export async function processProfileUpdateEvent(
     return;
   }
 
+  if (!Number.isSafeInteger(payload.profileUpdatedAt) || payload.profileUpdatedAt <= 0 ||
+      (payload.profileStyle !== undefined && payload.profileStyle !== null && !isProfileStyle(payload.profileStyle))) {
+    rejected.push({ messageId: event.messageId, reason: 'invalid_profile_update_payload' });
+    return;
+  }
+
   // Strict attribution: profile updates MUST originate from the home instance.
   // No homeward relay exception — unlike DMs, profile updates always come from home.
   const payloadDomain = extractDomain(payload.homeInstance);
@@ -208,7 +235,8 @@ export async function processProfileUpdateEvent(
         eq(schema.users.isDeleted, 0),
       ),
     )
-    .get();
+    .all()
+    .find((candidate) => candidate.homeInstance && extractDomain(candidate.homeInstance) === payloadDomain);
 
   if (!localUser) {
     // This peer has no replica of this user — silently accept
@@ -267,15 +295,8 @@ export async function processProfileUpdateEvent(
     resolvedBanner = localFile ?? absoluteUrl;
   }
 
-  // Clean up old local files being replaced
   const oldAvatar = localUser.avatar;
   const oldBanner = localUser.banner;
-  if (oldAvatar && !oldAvatar.startsWith('http') && oldAvatar !== resolvedAvatar) {
-    deleteUploadFile(oldAvatar);
-  }
-  if (oldBanner && !oldBanner.startsWith('http') && oldBanner !== resolvedBanner) {
-    deleteUploadFile(oldBanner);
-  }
 
   // Authoritative overwrite — home instance is always right.
   // displayName falls back to the home user's canonical username when null,
@@ -285,7 +306,7 @@ export async function processProfileUpdateEvent(
   // stub's local-part; usernames are immutable on the home instance, so we
   // never rewrite the stub's username column here.)
   const effectiveDisplayName = payload.displayName ?? payload.username ?? null;
-  db.update(schema.users)
+  const updatedUser = db.update(schema.users)
     .set({
       displayName: effectiveDisplayName,
       avatar: resolvedAvatar,
@@ -293,13 +314,33 @@ export async function processProfileUpdateEvent(
       accentColor: payload.accentColor,
       avatarColor: payload.avatarColor,
       bio: payload.bio,
+      ...(payload.profileStyle !== undefined ? { profileStyle: encodeProfileStyle(payload.profileStyle) } : {}),
       profileUpdatedAt: payload.profileUpdatedAt,
     })
-    .where(eq(schema.users.id, localUser.id))
-    .run();
+    .where(and(
+      eq(schema.users.id, localUser.id),
+      eq(schema.users.homeInstance, localUser.homeInstance!),
+      eq(schema.users.homeUserId, payload.homeUserId),
+      eq(schema.users.isDeleted, 0),
+      eq(schema.users.federationHomeOrphaned, 0),
+      or(isNull(schema.users.profileUpdatedAt), lt(schema.users.profileUpdatedAt, incomingTs)),
+    ))
+    .returning()
+    .get();
+
+  if (!updatedUser) {
+    // A newer update/reset won while assets were downloading. Only remove
+    // unique files downloaded by this losing event, never the row's old assets.
+    for (const [resolved, old] of [[resolvedAvatar, oldAvatar], [resolvedBanner, oldBanner]]) {
+      if (resolved && !resolved.startsWith('http') && resolved !== old) deleteUploadFile(resolved);
+    }
+    accepted.push(event.messageId);
+    return;
+  }
+  if (oldAvatar && !oldAvatar.startsWith('http') && oldAvatar !== resolvedAvatar) deleteUploadFile(oldAvatar);
+  if (oldBanner && !oldBanner.startsWith('http') && oldBanner !== resolvedBanner) deleteUploadFile(oldBanner);
 
   // Broadcast user_updated to local clients
-  const updatedUser = db.select().from(schema.users).where(eq(schema.users.id, localUser.id)).get();
   if (updatedUser) {
     const sanitized = sanitizeUser(updatedUser, false);
     const targetUserIds = collectProfileBroadcastTargetIds(localUser.id);

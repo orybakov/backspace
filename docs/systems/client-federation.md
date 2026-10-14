@@ -1,5 +1,9 @@
 # Client-Side Federation System
 
+## Backspace Custom: Profile Studio canonical view extension
+
+Existing canonical User cache preserves omitted optional `profileStyle` from legacy producers and applies explicit null reset. Popout/preview use shared app-owned presets. Full public modal subscribes through the existing canonical hook (now nullable while loading): native views include live WS updates; remote views adopt only asset-free style, not another instance's local ID/asset path. Native modal refresh checks whether its canonical cache entry changed during await and will not overwrite a newer WS reset. Passed remote snapshots retain the no-cross-origin-local-ID-fetch contract. No new identity map, origin route or WS topology is introduced. [Profile contract](../backspace-custom-profile-studio.md).
+
 > **Companion spec:** This document covers the **client-side** multi-instance architecture. For server-to-server relay (HMAC auth, outbox pipeline, relay events, identity resolution), see [`federation.md`](federation.md). Both systems work together — S2S relay distributes data between servers, while this client system enables users to interact with multiple instances from a single app session.
 
 Source files:

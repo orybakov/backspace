@@ -1,0 +1,103 @@
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  DEFAULT_PROFILE_STYLE, PROFILE_BACKGROUNDS, PROFILE_FRAMES, PROFILE_NAMES,
+  PROFILE_STATUSES, PROFILE_DECORATIONS, type ProfileStyle, type User,
+} from '@backspace/shared';
+import { Avatar } from '../../ui/Avatar';
+import { Username } from '../../ui/Username';
+import { profilePresentation, PROFILE_PALETTES } from '../../../utils/profilePresentation';
+
+interface ProfileStudioProps {
+  user: User;
+  style: ProfileStyle | null;
+  onChange: (style: ProfileStyle | null) => void;
+  onReset: () => void;
+  bannerSrc: string | null;
+  bannerFallback: string;
+  avatarSrc: string | null;
+  children: ReactNode;
+}
+
+export function ProfileStudio({ user, style, onChange, onReset, bannerSrc, bannerFallback, avatarSrc, children }: ProfileStudioProps) {
+  const { t } = useTranslation('settings');
+  const rootRef = useRef<HTMLElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const preview = previewRef.current;
+    if (!root || !preview) return;
+    const measure = () => root.style.setProperty('--profile-preview-height', `${Math.ceil(preview.getBoundingClientRect().height)}px`);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(preview);
+    return () => observer.disconnect();
+  }, []);
+  const value = style ?? DEFAULT_PROFILE_STYLE;
+  const presentation = profilePresentation({ ...user, profileStyle: style });
+  const name = user.displayName?.trim() || user.username;
+  const groups = {
+    background: PROFILE_BACKGROUNDS, frame: PROFILE_FRAMES, name: PROFILE_NAMES,
+    status: PROFILE_STATUSES, decoration: PROFILE_DECORATIONS,
+  } as const;
+  const sample = (group: keyof typeof groups, id: string): ReactNode => {
+    if (group === 'background') {
+      const colors = PROFILE_PALETTES[id as keyof typeof PROFILE_PALETTES];
+      return <span aria-hidden="true" className="profile-studio-sample" style={{ background: `linear-gradient(130deg, ${colors[0]}, ${colors[1]})` }} />;
+    }
+    if (group === 'frame') return <span aria-hidden="true" className="relative inline-flex h-8 w-8 rounded-full bg-surface-input"><span className={`profile-avatar-frame profile-frame-${id}`} style={id === 'none' ? { border: 'none' } : {}} /></span>;
+    if (group === 'decoration') return <span aria-hidden="true" className={`profile-surface profile-decor-${id} profile-studio-sample`} />;
+    const symbol = group === 'name' ? 'Aa' : '•';
+    return <span aria-hidden="true" className={`profile-surface profile-${group}-${id}`}><span className={group === 'name' ? 'profile-name text-xl' : 'profile-custom-status text-lg'}>{symbol}</span></span>;
+  };
+  return (
+    <section ref={rootRef} className="profile-studio" aria-labelledby="profile-studio-heading">
+      <div className="profile-studio-toolbar">
+        <div>
+          <h3 id="profile-studio-heading" className="text-base font-semibold text-txt-primary">{t('profileStudio.title')}</h3>
+          <p className="text-xs text-txt-secondary mt-1">{t('profileStudio.hint')}</p>
+        </div>
+        <button type="button" className="text-xs text-txt-secondary hover:text-txt-primary rounded-lg px-3 py-2 border border-white/10" onClick={onReset}>{t('profileStudio.reset')}</button>
+      </div>
+      <div className="profile-studio-workbench">
+        <div className="profile-studio-controls">
+          {(Object.keys(groups) as (keyof typeof groups)[]).map((group) => (
+            <fieldset key={group}>
+              <legend className="text-xs font-medium text-txt-secondary mb-2">{t(`profileStudio.groups.${group}`)}</legend>
+              <div className="profile-studio-choices">
+                {groups[group].map((id) => (
+                  <button type="button" key={id} className="profile-studio-choice" aria-pressed={value[group] === id}
+                    aria-label={t(`profileStudio.options.${id}`)} onClick={() => onChange({ ...value, [group]: id })}>
+                    {sample(group, id)}
+                    <span className="profile-studio-choice-label text-txt-primary">{t(`profileStudio.options.${id}`)}</span>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          ))}
+          {children}
+        </div>
+        <div ref={previewRef} className="profile-studio-preview">
+          <div className="flex items-center justify-between text-xs text-txt-secondary mb-3">
+            <span>{t('profileStudio.preview')}</span><span className="glass-pill rounded-full px-2 py-1 text-txt-primary">{t('profileStudio.live')}</span>
+          </div>
+          <div data-profile-preview className={`${presentation.className} profile-studio-preview-card bg-surface-channel`} style={presentation.style}>
+            <div className="h-[112px]" style={bannerSrc
+              ? { backgroundImage: `url(${bannerSrc})`, backgroundSize: 'cover', backgroundPosition: 'center' }
+              : { background: presentation.banner ?? bannerFallback }} />
+            <div className="px-5 pb-5">
+              <Avatar src={avatarSrc} name={name} size={80} userId={user.homeUserId ?? user.id} user={user} profileFrame={presentation.frame}
+                status={user.status} ring={{ width: 4, color: 'rgba(20,20,26,0.85)' }} className="mt-[-44px] mb-3" />
+              <Username username={name} className="profile-name text-[20px] font-semibold leading-tight" />
+              <div className="text-xs text-txt-tertiary mt-1 break-all">@{user.username}</div>
+              {user.customStatus?.trim() && <div className="profile-custom-status text-[13px] text-txt-secondary mt-2 italic">{user.customStatus.trim()}</div>}
+              {user.bio?.trim() && <div className="text-[13px] text-txt-secondary whitespace-pre-wrap break-words border-t border-white/10 mt-4 pt-4">{user.bio.trim()}</div>}
+            </div>
+          </div>
+          <p className="text-xs text-txt-tertiary mt-3 leading-relaxed">{t('profileStudio.publicHint')}</p>
+        </div>
+      </div>
+    </section>
+  );
+}

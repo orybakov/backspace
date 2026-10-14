@@ -47,7 +47,7 @@ export async function processFriendRequestCreateEvent(
     accepted.push(event.messageId);
     return;
   }
-  let fromUser = await hydrateReplicatedUserProfile(fromUserResolved, event.friendship.fromProfile, db);
+  let fromUser = await hydrateReplicatedUserProfile(fromUserResolved, event.friendship.fromProfile, db, { ...from, sourceInstance });
 
   // Resolve the recipient — must be a local user on this instance
   const toUser = resolveLocalUser(to.homeUserId, db);
@@ -308,13 +308,13 @@ export async function processFriendAddEvent(
     accepted.push(event.messageId);
     return;
   }
-  let fromUser = await hydrateReplicatedUserProfile(fromUserResolved, event.friendship.fromProfile, db);
+  let fromUser = await hydrateReplicatedUserProfile(fromUserResolved, event.friendship.fromProfile, db, { ...from, sourceInstance });
   const toUserResolved = resolveOrCreateReplicatedUser(to.homeUserId, to.homeInstance, db, { username: event.friendship.toProfile?.username, status: event.friendship.toProfile?.status, deleted: event.friendship.toProfile?.deleted });
   if (!toUserResolved) {
     accepted.push(event.messageId);
     return;
   }
-  let toUser = await hydrateReplicatedUserProfile(toUserResolved, event.friendship.toProfile, db);
+  let toUser = await hydrateReplicatedUserProfile(toUserResolved, event.friendship.toProfile, db, { ...to, sourceInstance });
 
   // Idempotency: if friendship already exists, accept as no-op
   const existingFriend = db

@@ -10,6 +10,8 @@ import * as schema from '../db/schema.js';
 import { setWorkerId } from '../utils/snowflake.js';
 import { signJwt, hashPassword, verifyPassword } from '../utils/auth.js';
 import { sanitizeUser } from '../utils/sanitize.js';
+import { DEFAULT_PROFILE_STYLE, encodeProfileStyle } from '@backspace/shared';
+import { connectionManager } from '../ws/handler.js';
 
 setWorkerId(23);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -149,6 +151,48 @@ describe('PATCH /api/users/@me — durable-field write-protection', () => {
     expect(res.statusCode).toBe(403);
     const row = testDb.select().from(schema.users).where(eq(schema.users.id, FEDERATED_ID)).get();
     expect(row?.displayName).toBe('Bob'); // unchanged
+  });
+});
+
+describe('Profile Studio — existing PATCH flow', () => {
+  const style = { ...DEFAULT_PROFILE_STYLE, background: 'ocean' } as const;
+  const patch = (payload: Record<string, unknown>, token = detachedToken()) => app.inject({
+    method: 'PATCH', url: '/api/users/@me', headers: { Authorization: `Bearer ${token}` }, payload,
+  });
+  const row = () => testDb.select().from(schema.users).where(eq(schema.users.id, DETACHED_ID)).get()!;
+  it('detached owner saves style; omission preserves; null resets and broadcasts', async () => {
+    vi.mocked(connectionManager.sendToUser).mockClear();
+    const save = await patch({ profileStyle: style });
+    expect(save.statusCode).toBe(200);
+    expect(save.json().profileStyle).toEqual(style);
+    expect(row().profileStyle).toBe(encodeProfileStyle(style));
+    const ts = row().profileUpdatedAt!;
+    expect(ts).toBeGreaterThan(1000);
+    expect(connectionManager.sendToUser).toHaveBeenCalledWith(DETACHED_ID, expect.objectContaining({ type: 'user_updated', user: expect.objectContaining({ profileStyle: style }) }));
+    await patch({ bio: 'Preserve style' });
+    expect(row().profileStyle).toBe(encodeProfileStyle(style));
+    expect(row().profileUpdatedAt).toBeGreaterThan(ts);
+    const reset = await patch({ profileStyle: null });
+    expect(reset.json().profileStyle).toBeNull();
+    expect(row().profileStyle).toBeNull();
+  });
+  it('non-detached replica cannot save/reset a home-owned style', async () => {
+    for (const profileStyle of [style, null]) expect((await patch({ profileStyle }, federatedToken())).statusCode).toBe(403);
+  });
+  it('native owner may save and monotonic clock never goes backwards', async () => {
+    const future = Date.now() + 10000;
+    testDb.update(schema.users).set({ homeInstance: null, profileUpdatedAt: future }).where(eq(schema.users.id, DETACHED_ID)).run();
+    expect((await patch({ profileStyle: style })).statusCode).toBe(200);
+    expect(row().profileUpdatedAt).toBe(future + 1);
+  });
+  it.each([{ ...style, css: 'bad' }, { ...style, version: 2 }, { ...style, background: '<script>' }, [], 'aurora'])('invalid style %j rejects entire request before effects', async (profileStyle) => {
+    const before = row();
+    vi.mocked(connectionManager.sendToUser).mockClear();
+    const res = await patch({ profileStyle, bio: 'Must not persist', status: 'dnd' });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().code).toBe('profile_style_invalid');
+    expect(row()).toEqual(before);
+    expect(connectionManager.sendToUser).not.toHaveBeenCalled();
   });
 });
 

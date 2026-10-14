@@ -1,5 +1,9 @@
 # WebSocket Protocol Reference
 
+## Backspace Custom: profile field compatibility
+
+Existing `User` objects and `user_updated.user` carry optional `profileStyle` (version-1 bounded presets or null). Omission is legacy/no change in canonical caches; explicit null is reset. No new event type. Existing profile fan-out remains scoped to self, friends/shared spaces/DM participants, not all unrelated discovery viewers. Native public modal refreshes snapshots on open and subscribes to the existing canonical cache; a WS update/reset that arrives during HTTP refresh outranks that earlier response. AccountPanel adopts only untouched fields on unrelated same-account WS updates, retaining drafts/uploads. See [Profile Studio](../backspace-custom-profile-studio.md).
+
 Endpoint: `GET /ws` (upgrade to WebSocket)
 Transport: JSON messages over WebSocket
 Source: `packages/server/src/ws/handler.ts`, `packages/server/src/ws/events.ts`

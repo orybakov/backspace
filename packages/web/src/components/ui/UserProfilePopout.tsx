@@ -1,3 +1,4 @@
+import { profilePresentation } from '../../utils/profilePresentation';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFormatters } from '../../i18n/formatters';
@@ -41,6 +42,7 @@ export function UserProfilePopout({ user: propUser, onClose, anchor, placement =
   const user = useCanonicalUserView(propUser);
   const { baseName, domain } = parseFederatedUsername(user.username);
   const displayName = user.displayName ?? baseName;
+  const presentation = profilePresentation(user);
 
   const origin = resolveUserOrigin(user);
   const userApi = getApiForOrigin(origin);
@@ -139,15 +141,15 @@ export function UserProfilePopout({ user: propUser, onClose, anchor, placement =
     <div
       ref={cardRef}
       data-user-profile-popout
-      className="fixed z-[200] w-[340px] rounded-[12px] overflow-hidden animate-fade-in select-none glass-modal"
-      style={cardStyle}
+      className={`fixed z-[200] w-[340px] max-w-[calc(var(--app-vw)*100_-_24px)] rounded-[12px] overflow-hidden animate-fade-in select-none glass-modal ${presentation.className}`}
+      style={{ ...cardStyle, ...presentation.style }}
     >
       {/* Banner */}
       <div
         className="h-[80px] rounded-t-[12px]"
         style={bannerSrc
           ? { backgroundImage: `url(${bannerSrc})`, backgroundSize: 'cover', backgroundPosition: 'center' }
-          : { background: bannerFallback }
+          : { background: presentation.banner ?? bannerFallback }
         }
       />
 
@@ -164,6 +166,7 @@ export function UserProfilePopout({ user: propUser, onClose, anchor, placement =
           status={user.status as 'online' | 'idle' | 'dnd' | 'offline' | null}
           userId={user.homeUserId ?? user.id}
           user={user}
+          profileFrame={presentation.frame}
           onClick={handleAvatarClick}
           ring={{ width: 4, color: 'rgba(20,20,26,0.85)' }}
           className="mt-[-44px] mb-3"
@@ -173,13 +176,13 @@ export function UserProfilePopout({ user: propUser, onClose, anchor, placement =
         <div>
           <Username
             username={user.displayName ?? baseName}
-            className="text-[16px] font-semibold leading-tight"
+            className="profile-name text-[16px] font-semibold leading-tight"
           />
           <div className="text-[13px] text-txt-tertiary">
             <Username username={user.username} showAt className="text-[13px] text-txt-tertiary" />
           </div>
           {user.customStatus && (
-            <div className="text-[13px] text-txt-secondary italic mt-1">
+            <div className="profile-custom-status text-[13px] text-txt-secondary italic mt-1">
               {user.customStatus}
             </div>
           )}

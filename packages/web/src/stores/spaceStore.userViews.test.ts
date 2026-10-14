@@ -33,7 +33,7 @@ vi.mock('./authStore', () => ({
 
 import { useSpaceStore } from './spaceStore';
 import { canonicalUserKey } from '../utils/identity';
-import type { User } from '@backspace/shared';
+import { DEFAULT_PROFILE_STYLE, type User } from '@backspace/shared';
 
 function makeUser(extras: Partial<User> & Pick<User, 'id' | 'username'>): User {
   return {
@@ -64,6 +64,17 @@ beforeEach(() => {
 });
 
 describe('spaceStore.upsertUserView preference rule', () => {
+  it('preserves optional profile style on legacy omission but honors explicit home reset', () => {
+    const style = { ...DEFAULT_PROFILE_STYLE, background: 'aurora' } as const;
+    const user = makeUser({ id: 'profile-owner', username: 'alice', profileStyle: style });
+    const store = useSpaceStore.getState();
+    store.upsertUserView(user, '');
+    const legacy = { ...user }; delete legacy.profileStyle;
+    store.upsertUserView(legacy, '');
+    expect(useSpaceStore.getState().userViews.get(canonicalUserKey(user))!.user.profileStyle).toEqual(style);
+    store.upsertUserView({ ...user, profileStyle: null }, '');
+    expect(useSpaceStore.getState().userViews.get(canonicalUserKey(user))!.user.profileStyle).toBeNull();
+  });
   it('inserts a fresh entry when none exists', () => {
     const user = makeUser({ id: 'local-1', username: 'alice' });
     useSpaceStore.getState().upsertUserView(user, '');

@@ -1,5 +1,5 @@
 import React from 'react';
-import type { User } from '@backspace/shared';
+import type { User, ProfileStyle } from '@backspace/shared';
 import { getAvatarGradient } from '../../utils/gradients';
 
 interface AvatarProps {
@@ -13,6 +13,7 @@ interface AvatarProps {
   userId?: string;
   ring?: { width: number; color: string };
   avatarColor?: string | null;
+  profileFrame?: ProfileStyle['frame'];
 }
 
 const statusColors: Record<string, string> = {
@@ -54,7 +55,7 @@ function getDotMetrics(avatarSize: number, ringWidth: number = 0) {
   return { dot, gap, inset: avatarInset + ringWidth };
 }
 
-export function Avatar({ src, name, size = 40, status, className = '', onClick, user, userId, ring, avatarColor }: AvatarProps) {
+export function Avatar({ src, name, size = 40, status, className = '', onClick, user, userId, ring, avatarColor, profileFrame }: AvatarProps) {
   const initials = name.charAt(0).toUpperCase();
   const fontPx = Math.round(size * 0.4);
   const gradient = getAvatarGradient(userId ?? user?.homeUserId ?? user?.id, name, avatarColor ?? user?.avatarColor);
@@ -110,6 +111,9 @@ export function Avatar({ src, name, size = 40, status, className = '', onClick, 
           {initials}
         </div>
       </div>
+      {profileFrame && profileFrame !== 'none' && (
+        <span aria-hidden="true" className={`profile-avatar-frame profile-frame-${profileFrame}`} style={maskStyle} />
+      )}
       {/* Status dot — outside the masked div so it isn't clipped */}
       {status && (
         <div

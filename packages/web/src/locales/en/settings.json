@@ -1,4 +1,39 @@
 {
+  "profileStudio": {
+    "title": "Profile Studio",
+    "hint": "Build your personal card. Changes stay in preview until you save.",
+    "reset": "Reset styling",
+    "preview": "Live preview",
+    "live": "Live",
+    "publicHint": "This is how others see your profile after saving. Uploaded images stay intact when styling is reset.",
+    "groups": {
+      "background": "Background",
+      "frame": "Avatar frame",
+      "name": "Name style",
+      "status": "Status style",
+      "decoration": "Decoration"
+    },
+    "options": {
+      "default": "Original",
+      "aurora": "Aurora",
+      "sunset": "Sunset",
+      "ocean": "Ocean",
+      "midnight": "Midnight",
+      "none": "None",
+      "halo": "Halo",
+      "orbit": "Orbit",
+      "double": "Double",
+      "dash": "Dashed",
+      "serif": "Serif",
+      "mono": "Mono",
+      "gradient": "Gradient",
+      "pill": "Pill",
+      "accent": "Accent",
+      "stars": "Stars",
+      "grid": "Grid",
+      "rings": "Rings"
+    }
+  },
   "studio": {
     "title": "Make this space yours",
     "description": "Choose a look. Changes apply instantly and are saved on this device.",

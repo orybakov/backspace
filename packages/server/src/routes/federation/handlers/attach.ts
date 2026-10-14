@@ -9,7 +9,7 @@ import { collectProfileBroadcastTargetIds } from '../../../utils/userDeletion.js
 import { connectionManager } from '../../../ws/handler.js';
 import { and, eq, isNull, or } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
-import type { DmChannel } from '@backspace/shared';
+import { encodeProfileStyle, type DmChannel } from '@backspace/shared';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { buildDmChannelPayload } from '../dmChannels.js';
 import { extractDomain } from '../identity.js';
@@ -276,7 +276,15 @@ export function registerAttachRoutes(app: FastifyInstance): void {
         banner,
         avatarColor: home.profile.avatarColor ?? detached.avatarColor,
         bio: home.profile.bio,
-      }).where(eq(schema.users.id, detached.id)).run();
+        ...(home.profile.profileStyle !== undefined ? { profileStyle: encodeProfileStyle(home.profile.profileStyle) } : {}),
+      }).where(and(
+        eq(schema.users.id, detached.id),
+        eq(schema.users.homeUserId, verified.homeUserId),
+        eq(schema.users.homeInstance, detached.homeInstance!),
+        eq(schema.users.isDeleted, 0),
+        eq(schema.users.federationHomeOrphaned, 0),
+        isNull(schema.users.profileUpdatedAt),
+      )).run();
     }
 
     const updated = db.select().from(schema.users).where(eq(schema.users.id, detached.id)).get()!;

@@ -1,0 +1,54 @@
+.profile-surface { isolation: isolate; --profile-accent: #b4a6ff; }
+.profile-studio-preview-card, .profile-studio-sample { position: relative; }
+.profile-surface::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .22; }
+.profile-decor-stars::before { background-image: radial-gradient(circle, #fff 1px, transparent 1.5px); background-size: 29px 31px; }
+.profile-decor-grid::before { background-image: linear-gradient(#a5b4fc55 1px, transparent 1px), linear-gradient(90deg, #a5b4fc55 1px, transparent 1px); background-size: 27px 27px; }
+.profile-decor-rings::before { background-image: repeating-radial-gradient(circle at 100% 0, transparent 0 24px, #ddd6fe55 25px 26px, transparent 27px 48px); }
+.profile-surface .profile-name { overflow-wrap: anywhere; }
+.profile-name-serif .profile-name { font-family: Georgia, 'Times New Roman', serif; }
+.profile-name-mono .profile-name { font-family: ui-monospace, SFMono-Regular, monospace; }
+.profile-name-gradient .profile-name { color: var(--profile-accent); }
+@supports (background-clip: text) {
+  .profile-name-gradient .profile-name { background: linear-gradient(100deg, var(--profile-accent), #ffe1c2); background-clip: text; -webkit-background-clip: text; color: transparent; }
+}
+.profile-surface .profile-custom-status { overflow-wrap: anywhere; max-width: 100%; }
+.profile-status-pill .profile-custom-status { display: inline-block; background: #ffffff10; border: 1px solid #ffffff18; border-radius: 999px; padding: 5px 10px; font-style: normal; }
+.profile-status-accent .profile-custom-status { border-left: 2px solid var(--profile-accent); padding-left: 9px; font-style: normal; }
+.profile-avatar-frame { position: absolute; inset: 1px; border-radius: 50%; border: 2px solid var(--profile-accent, #b4a6ff); pointer-events: none; }
+.profile-frame-halo { box-shadow: 0 0 14px #b4a6ff66; }
+.profile-frame-orbit { border-color: #a5f3fc #b4a6ff #fbcfe8 #b4a6ff; transform: rotate(-24deg); }
+.profile-frame-double { border-style: double; border-width: 5px; }
+.profile-frame-dash { border-style: dashed; }
+.profile-studio { min-width: 0; }
+.profile-studio-workbench { display: grid; gap: 20px; min-width: 0; }
+.profile-studio-controls { min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.profile-studio-preview { min-width: 0; align-self: start; }
+.profile-studio-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 8px; }
+.profile-studio-choice { display: flex; flex-direction: column; gap: 8px; align-items: center; min-width: 0; min-height: 84px; padding: 12px 6px; border-radius: 12px; border: 1px solid #ffffff12; background: #ffffff03; }
+.profile-studio-choice[aria-pressed='true'] { border-color: rgb(var(--accent-primary-foreground, var(--accent-primary))); background: #b4a6ff15; }
+.profile-studio-choice:hover { background: #ffffff08; }
+.profile-studio-choice:focus-visible { outline: 2px solid rgb(var(--accent-primary-foreground, var(--accent-primary))); outline-offset: 3px; }
+.profile-studio-sample { width: 48px; height: 30px; border-radius: 7px; border: 1px solid #ffffff12; }
+.profile-studio-choice-label { font-size: 11px; line-height: 1.3; overflow-wrap: anywhere; }
+.profile-studio-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+.profile-studio-preview-card { border: 1px solid #ffffff16; border-radius: 16px; overflow: hidden; min-width: 0; }
+@media (min-width: 1100px) {
+  .profile-studio-workbench { grid-template-columns: minmax(0, 1fr) minmax(240px, .85fr); }
+  .profile-studio-preview { position: sticky; top: 0; }
+}
+@media (max-width: 1099px) {
+  .profile-studio-preview { order: -1; }
+  .profile-studio-preview-card > div:first-child { height: 72px; }
+  .profile-studio-preview-card > div:nth-child(2) > div:last-child { max-height: 60px; overflow: hidden; }
+}
+@media (max-width: 1099px) and (min-height: 650px) {
+  .profile-studio-preview { position: sticky; top: 0; z-index: 5; padding-bottom: 12px; background: rgb(var(--surface-channel)); }
+  .profile-studio-controls :is(button, input, textarea, select) {
+    scroll-margin-block-start: calc(var(--profile-preview-height, 440px) + 96px);
+    scroll-margin-block-end: 96px;
+  }
+}
+@media (forced-colors: active) {
+  .profile-name-gradient .profile-name { background: none; color: CanvasText; }
+  .profile-studio-choice[aria-pressed='true'] { border: 2px solid Highlight; }
+}

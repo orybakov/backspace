@@ -1,3 +1,6 @@
+export * from './profileStyle.js';
+import type { ProfileStyle } from './profileStyle.js';
+
 // ─── Constants ──────────────────────────────────────────────────────────────
 
 export const MAX_MESSAGE_LENGTH = 4000;
@@ -16,6 +19,8 @@ export interface User {
   accentColor: string | null;
   avatarColor: AvatarColor | null;
   bio: string | null;
+  /** Optional for legacy producers; omission preserves, null resets. */
+  profileStyle?: ProfileStyle | null;
   status: UserStatus;
   customStatus: string | null;
   isAdmin: boolean;
@@ -612,6 +617,7 @@ export interface UpdateUserRequest {
   accentColor?: string;
   avatarColor?: string;
   bio?: string;
+  profileStyle?: ProfileStyle | null;
   customStatus?: string;
   status?: UserStatus;
   replicatedInstances?: ReplicatedInstance[];
@@ -750,6 +756,8 @@ export interface Friend {
   accentColor: string | null;
   avatarColor: AvatarColor | null;
   bio: string | null;
+  /** Optional for legacy producers; omission preserves, null resets. */
+  profileStyle?: ProfileStyle | null;
   status: UserStatus;
   customStatus: string | null;
   createdAt: number;
@@ -766,6 +774,8 @@ export interface DiscoverUser {
   banner: string | null;
   avatarColor: AvatarColor | null;
   bio: string | null;
+  /** Optional for legacy producers; omission preserves, null resets. */
+  profileStyle?: ProfileStyle | null;
   status: UserStatus;
   customStatus: string | null;
   createdAt: number;
@@ -1188,6 +1198,7 @@ export interface FederationRelayProfileSnapshot {
   avatarColor?: string | null;
   banner?: string | null;
   bio?: string | null;
+  profileStyle?: ProfileStyle | null;
   // Current presence at the moment the snapshot was built. Optional for
   // backwards compatibility with peers that pre-date the field. Receivers use
   // this to seed the stub's status at creation time, so a freshly-friended
@@ -1221,6 +1232,8 @@ export interface FederationProfileUpdatePayload {
   accentColor: string | null;
   avatarColor: string | null;
   bio: string | null;
+  /** Optional for legacy producers; omission preserves, null resets. */
+  profileStyle?: ProfileStyle | null;
 }
 
 /**
@@ -1342,6 +1355,8 @@ export interface FederationUserLookupProfile {
   avatarColor: AvatarColor | null;
   banner: string | null;
   bio: string | null;
+  /** Optional for legacy producers; omission preserves, null resets. */
+  profileStyle?: ProfileStyle | null;
   // Carried so the requester can seed the stub's status at creation time.
   // Optional for backwards compat with peers that pre-date the field.
   status?: 'online' | 'idle' | 'dnd' | 'offline' | null;

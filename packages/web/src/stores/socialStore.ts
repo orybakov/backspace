@@ -413,6 +413,7 @@ export const useSocialStore = create<SocialState>((set, get) => ({
           ? { ...f, displayName: user.displayName, avatar: user.avatar,
               banner: user.banner, accentColor: user.accentColor,
               avatarColor: user.avatarColor, bio: user.bio,
+              ...(user.profileStyle !== undefined ? { profileStyle: user.profileStyle } : {}),
               customStatus: user.customStatus, status: user.status }
           : f
       ),

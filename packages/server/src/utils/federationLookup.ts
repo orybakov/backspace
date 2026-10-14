@@ -3,7 +3,7 @@ import { getDb } from '../db/index.js';
 import * as schema from '../db/schema.js';
 import { buildFederationHeaders, getOurOrigin } from './federationAuth.js';
 import { federationFetch } from './federationFetch.js';
-import type { FederationUserLookupProfile, FederationUserLookupResponse } from '@backspace/shared';
+import { isProfileStyle, type FederationUserLookupProfile, type FederationUserLookupResponse } from '@backspace/shared';
 
 const LOOKUP_TIMEOUT_MS = 10_000;
 
@@ -79,6 +79,10 @@ export async function lookupRemoteUser(peerOrigin: string, username: string): Pr
     return { ok: false, reason: 'unreachable' };
   }
 
+  if (!json.user.profile || (json.user.profile.profileStyle !== undefined && json.user.profile.profileStyle !== null && !isProfileStyle(json.user.profile.profileStyle))) {
+    return { ok: false, reason: 'unreachable' };
+  }
+
   return {
     ok: true,
     homeUserId: json.user.homeUserId,
@@ -139,6 +143,10 @@ export async function lookupRemoteUserByHomeId(peerOrigin: string, homeUserId: s
   }
   if (json.found !== true || !json.user || typeof json.user.homeUserId !== 'string') {
     return { ok: false, reason: 'not_found' };
+  }
+
+  if (!json.user.profile || (json.user.profile.profileStyle !== undefined && json.user.profile.profileStyle !== null && !isProfileStyle(json.user.profile.profileStyle))) {
+    return { ok: false, reason: 'unreachable' };
   }
 
   return {

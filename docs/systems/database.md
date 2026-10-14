@@ -1,5 +1,9 @@
 # Database Schema Reference
 
+## Backspace Custom: Profile Studio extension
+
+Migration `0018_profile_studio` appends nullable `users.profile_style` TEXT. Exact version-1 bounded JSON is encoded/decoded by the shared profile-style contract; absent/default/reset is SQL NULL. No indexes, existing values or identity constraints change. Existing startup pre-migration snapshots remain mandatory; backup failure aborts upgrades. Tombstones clear the field. Fresh/upgrade/idempotent migration and separate disposable restore are tested, never on production. See [Profile Studio implementation/rollback](../backspace-custom-profile-studio.md).
+
 Source of truth: `packages/server/src/db/schema.ts` (Drizzle ORM)
 Migrations: drizzle-kit generates SQL from `schema.ts` (`pnpm db:generate` from `packages/server/`). On startup, `initDatabase()` runs `drizzle.migrate()` against `packages/server/drizzle/`, then `ensureDefaults()` (settings row, Snowflake worker ID, instance epoch, `installedAt` backfill, first-admin promotion). Migration history was squashed to a single baseline on 2026-04-24 (backlog #31 Phase 2).
 Engine: SQLite via `better-sqlite3`

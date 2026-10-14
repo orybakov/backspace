@@ -1,4 +1,39 @@
 {
+  "profileStudio": {
+    "title": "Profil-Studio",
+    "hint": "Gestalte deine Karte. Änderungen bleiben bis zum Speichern in der Vorschau.",
+    "reset": "Stil zurücksetzen",
+    "preview": "Live-Vorschau",
+    "live": "Direkt",
+    "publicHint": "So sehen andere dein Profil nach dem Speichern. Hochgeladene Bilder bleiben beim Zurücksetzen erhalten.",
+    "groups": {
+      "background": "Kartenhintergrund",
+      "frame": "Avatar-Rahmen",
+      "name": "Namensstil",
+      "status": "Statusstil",
+      "decoration": "Dekoration"
+    },
+    "options": {
+      "default": "Standard",
+      "aurora": "Polarlicht",
+      "sunset": "Sonnenuntergang",
+      "ocean": "Ozean",
+      "midnight": "Mitternacht",
+      "none": "Keine",
+      "halo": "Leuchten",
+      "orbit": "Umlaufbahn",
+      "double": "Doppelt",
+      "dash": "Gestrichelt",
+      "serif": "Serifen",
+      "mono": "Monoschrift",
+      "gradient": "Verlauf",
+      "pill": "Kapsel",
+      "accent": "Akzent",
+      "stars": "Sterne",
+      "grid": "Raster",
+      "rings": "Ringe"
+    }
+  },
   "studio": {
     "title": "Dein Raum. Dein Stil.",
     "description": "Wähle einen Look. Änderungen gelten sofort und werden auf diesem Gerät gespeichert.",

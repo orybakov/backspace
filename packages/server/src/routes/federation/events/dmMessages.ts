@@ -68,7 +68,7 @@ export async function processCreateEvent(
     if (!localUser) continue;
     // Hydrate with profile data from the relay event (displayName, avatar, etc.)
     if (p.profile) {
-      localUser = await hydrateReplicatedUserProfile(localUser, p.profile, db);
+      localUser = await hydrateReplicatedUserProfile(localUser, p.profile, db, { homeUserId: p.homeUserId, homeInstance: p.homeInstance, sourceInstance });
     }
     resolvedParticipants.push({ localUser, homeUserId: p.homeUserId });
   }

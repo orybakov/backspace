@@ -381,7 +381,11 @@ export const useSpaceStore = create<SpaceState>((set, get) => ({
 
     const next = new Map(state.userViews);
     next.set(key, {
-      user,
+      // Legacy producers omit the optional field. Preserve known account style;
+      // a native/home delivery with explicit null still authoritatively resets.
+      user: user.profileStyle === undefined && existing
+        ? { ...user, profileStyle: existing.user.profileStyle }
+        : user,
       deliveredBy: deliveringOrigin,
       isHome: incomingIsHome,
       updatedAt: Date.now(),

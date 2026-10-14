@@ -1,3 +1,4 @@
+import { isProfileStyle, type ProfileStyle } from '@backspace/shared';
 import { buildFederationHeaders, verifySignature, getOurOrigin } from './federationAuth.js';
 import { federationFetch } from './federationFetch.js';
 
@@ -70,7 +71,7 @@ export async function verifyAttachProofWithPeer(
 export async function fetchHomeProfileByHomeId(
   peer: PeerForAttach,
   homeUserId: string,
-): Promise<{ username: string; profile: { displayName: string | null; avatar: string | null; avatarColor: string | null; banner: string | null; bio: string | null } } | null> {
+): Promise<{ username: string; profile: { displayName: string | null; avatar: string | null; avatarColor: string | null; banner: string | null; bio: string | null; profileStyle?: ProfileStyle | null } } | null> {
   const body = JSON.stringify({ homeUserId });
   const headers = buildFederationHeaders(body, peer.hmacSecret, getOurOrigin());
 
@@ -90,10 +91,11 @@ export async function fetchHomeProfileByHomeId(
   try {
     const parsed = await res.json() as {
       found?: boolean;
-      user?: { username?: string; profile?: { displayName?: string | null; avatar?: string | null; avatarColor?: string | null; banner?: string | null; bio?: string | null } };
+      user?: { username?: string; profile?: { displayName?: string | null; avatar?: string | null; avatarColor?: string | null; banner?: string | null; bio?: string | null; profileStyle?: unknown } };
     };
     if (!parsed.found || !parsed.user || typeof parsed.user.username !== 'string' || !parsed.user.profile) return null;
     const p = parsed.user.profile;
+    if (p.profileStyle !== undefined && p.profileStyle !== null && !isProfileStyle(p.profileStyle)) return null;
     return {
       username: parsed.user.username,
       profile: {
@@ -102,6 +104,7 @@ export async function fetchHomeProfileByHomeId(
         avatarColor: p.avatarColor ?? null,
         banner: p.banner ?? null,
         bio: p.bio ?? null,
+        ...(p.profileStyle !== undefined ? { profileStyle: p.profileStyle } : {}),
       },
     };
   } catch {

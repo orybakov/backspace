@@ -1,5 +1,9 @@
 # REST API Reference
 
+## Backspace Custom: Profile Studio extension
+
+Existing `PATCH /users/@me` accepts optional `profileStyle` (strict six-key version-1 enum object or null): omission preserves, null resets, all-default canonicalizes to null. Invalid shape/version/extras return HTTP400 `profile_style_invalid` before any effects. Native/detached users may save; live replicas retain the existing durable-profile403 guard. No new endpoint. Public sanitized User surfaces, signed lookups, social search/friends and Discover carry optional style; Discover also preserves accentColor. No user CSS/HTML/JS is accepted. Details: [Profile Studio](../backspace-custom-profile-studio.md).
+
 Base: `/api`. Auth via `Authorization: Bearer <jwt>`. All responses JSON.
 Source files: `packages/server/src/routes/*.ts`
 

@@ -1,4 +1,39 @@
 {
+  "profileStudio": {
+    "title": "个人资料工坊",
+    "hint": "设计你的卡片。保存前，更改仅显示在预览中。",
+    "reset": "重置样式",
+    "preview": "实时预览",
+    "live": "实时",
+    "publicHint": "保存后，其他人将看到这样的个人资料。重置样式不会删除上传的图片。",
+    "groups": {
+      "background": "卡片背景",
+      "frame": "头像边框",
+      "name": "名称样式",
+      "status": "状态样式",
+      "decoration": "装饰"
+    },
+    "options": {
+      "default": "原始",
+      "aurora": "极光",
+      "sunset": "日落",
+      "ocean": "海洋",
+      "midnight": "午夜",
+      "none": "无",
+      "halo": "光环",
+      "orbit": "轨道",
+      "double": "双线",
+      "dash": "虚线",
+      "serif": "衬线",
+      "mono": "等宽",
+      "gradient": "渐变",
+      "pill": "胶囊",
+      "accent": "强调",
+      "stars": "星星",
+      "grid": "网格",
+      "rings": "圆环"
+    }
+  },
   "studio": {
     "title": "你的空间，你的风格",
     "description": "选择外观。更改会即时生效并保存在此设备上。",

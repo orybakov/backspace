@@ -11,7 +11,8 @@ import { api } from '../../../api/client';
 import { useTransferStore } from '../../../stores/transferStore';
 import { waitForTransferAttachment } from '../../../utils/waitForTransfer';
 import { getAvatarGradient, adjustColor, mutedGradient, AVATAR_GRADIENT_MAP, BANNER_COLOR_PRESETS } from '../../../utils/gradients';
-import { AVATAR_COLORS } from '@backspace/shared';
+import { AVATAR_COLORS, sameProfileStyle, type ProfileStyle, type UpdateUserRequest } from '@backspace/shared';
+import { ProfileStudio } from './ProfileStudio';
 import type { User, UserStatus, AvatarColor } from '@backspace/shared';
 import { describeError } from '../../../i18n/errors';
 
@@ -30,6 +31,8 @@ export function AccountPanel() {
   const [accentColor, setAccentColor] = useState<string | null>(user?.accentColor ?? null);
   const [avatarColorState, setAvatarColorState] = useState<AvatarColor | null>(user?.avatarColor ?? null);
   const [customHex, setCustomHex] = useState(user?.accentColor ?? '');
+  const [profileStyle, setProfileStyle] = useState<ProfileStyle | null>(user?.profileStyle ?? null);
+  const savedUser = useRef(user);
 
   // Avatar upload state
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
@@ -50,23 +53,31 @@ export function AccountPanel() {
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
-    if (user) {
-      setDisplayName(user.displayName ?? '');
-      setCustomStatus(user.customStatus ?? '');
-      setStatus(user.status ?? 'online');
-      setBio(user.bio ?? '');
-      setAccentColor(user.accentColor ?? null);
-      setAvatarColorState(user.avatarColor ?? null);
-      setCustomHex(user.accentColor ?? '');
-      // Reset upload state
+    if (!user) return;
+    const previous = savedUser.current;
+    const changedAccount = previous?.id !== user.id;
+    // Adopt remote changes only for untouched fields. WS presence/profile
+    // updates from another tab must not silently discard any editor draft.
+    setDisplayName(draft => changedAccount || draft === (previous?.displayName ?? '') ? user.displayName ?? '' : draft);
+    setCustomStatus(draft => changedAccount || draft === (previous?.customStatus ?? '') ? user.customStatus ?? '' : draft);
+    setStatus(draft => changedAccount || draft === (previous?.status ?? 'online') ? user.status : draft);
+    setBio(draft => changedAccount || draft === (previous?.bio ?? '') ? user.bio ?? '' : draft);
+    setAccentColor(draft => changedAccount || draft === (previous?.accentColor ?? null) ? user.accentColor ?? null : draft);
+    setAvatarColorState(draft => changedAccount || draft === (previous?.avatarColor ?? null) ? user.avatarColor ?? null : draft);
+    setCustomHex(draft => changedAccount || draft === (previous?.accentColor ?? '') ? user.accentColor ?? '' : draft);
+    setProfileStyle(draft => changedAccount || sameProfileStyle(draft, previous?.profileStyle) ? user.profileStyle ?? null : draft);
+    // Clear uploads only on account switch or confirmation of our own save.
+    // An unrelated user_updated never cancels a crop/upload preview.
+    if (changedAccount || (avatarFilename !== null && (avatarFilename || null) === user.avatar)) {
       if (avatarPreview) URL.revokeObjectURL(avatarPreview);
-      if (bannerPreview) URL.revokeObjectURL(bannerPreview);
-      setAvatarPreview(null);
-      setAvatarFilename(null);
-      setBannerPreview(null);
-      setBannerFilename(null);
+      setAvatarPreview(null); setAvatarFilename(null);
     }
-  }, [user?.displayName, user?.customStatus, user?.status, user?.bio, user?.accentColor, user?.avatarColor, user?.avatar, user?.banner]);
+    if (changedAccount || (bannerFilename !== null && (bannerFilename || null) === user.banner)) {
+      if (bannerPreview) URL.revokeObjectURL(bannerPreview);
+      setBannerPreview(null); setBannerFilename(null);
+    }
+    savedUser.current = user;
+  }, [user]);
 
   // Password change state
   const [currentPassword, setCurrentPassword] = useState('');
@@ -144,7 +155,8 @@ export function AccountPanel() {
     accentColor !== (user.accentColor ?? null) ||
     avatarColorState !== (user.avatarColor ?? null) ||
     avatarFilename !== null ||
-    bannerFilename !== null;
+    bannerFilename !== null ||
+    !sameProfileStyle(profileStyle, user.profileStyle);
 
   // Compute banner display
   const currentBannerUrl = user.banner
@@ -242,7 +254,7 @@ export function AccountPanel() {
     setError('');
     setIsLoading(true);
     try {
-      const updates: Record<string, string | undefined> = {};
+      const updates: UpdateUserRequest = {};
       if (displayName !== (user.displayName ?? '')) updates.displayName = displayName.trim();
       if (customStatus !== (user.customStatus ?? '')) updates.customStatus = customStatus.trim();
       if (status !== (user.status ?? 'online')) updates.status = status;
@@ -251,8 +263,17 @@ export function AccountPanel() {
       if (avatarColorState !== (user.avatarColor ?? null)) updates.avatarColor = avatarColorState ?? '';
       if (avatarFilename !== null) updates.avatar = avatarFilename;
       if (bannerFilename !== null) updates.banner = bannerFilename;
+      if (!sameProfileStyle(profileStyle, user.profileStyle)) updates.profileStyle = profileStyle;
 
-      await updateProfile(updates as Parameters<typeof updateProfile>[0]);
+      await updateProfile(updates);
+      const saved = useAuthStore.getState().user;
+      if (saved?.id === user.id) {
+        // The submitted strings are trimmed by the existing save contract.
+        // Reconcile that acknowledgement, but preserve edits made while awaiting.
+        setDisplayName(draft => draft === displayName ? saved.displayName ?? '' : draft);
+        setCustomStatus(draft => draft === customStatus ? saved.customStatus ?? '' : draft);
+        setBio(draft => draft === bio ? saved.bio ?? '' : draft);
+      }
       addToast(t('settings:account.save.updated'), 'success', 2000);
     } catch (err) {
       setError(err instanceof Error ? describeError(err) : t('settings:account.save.failed'));
@@ -288,6 +309,7 @@ export function AccountPanel() {
   };
 
   const handleReset = () => {
+    setProfileStyle(user.profileStyle ?? null);
     setDisplayName(user.displayName ?? '');
     setCustomStatus(user.customStatus ?? '');
     setStatus(user.status ?? 'online');
@@ -337,40 +359,13 @@ export function AccountPanel() {
           {t('settings:account.profile.sectionTitle')}
         </div>
 
-        {/* Live Preview Card */}
-        <div className="rounded-lg overflow-hidden border border-white/[0.06] mb-4 bg-surface-channel">
-          {/* Banner area */}
-          <div
-            className="h-[80px]"
-            style={displayBannerSrc
-              ? { backgroundImage: `url(${displayBannerSrc})`, backgroundSize: 'cover', backgroundPosition: 'center' }
-              : { background: bannerFallback }
-            }
-          />
-          {/* Avatar + info */}
-          <div className="px-4 pb-3">
-            <Avatar
-              src={avatarPreview ?? (avatarFilename === '' ? null : user.avatar)}
-              name={effectiveDisplayName}
-              size={56}
-              userId={user.homeUserId ?? user.id}
-              user={{ ...user, avatarColor: effectiveAvatarColor } as User}
-              ring={{ width: 4, color: 'var(--color-surface-channel, #1e1e2a)' }}
-              className="mt-[-32px] mb-2"
-            />
-            <div
-              className="font-semibold text-[15px] leading-tight text-txt-primary"
-            >
-              {effectiveDisplayName}
-            </div>
-            <div className="text-[12px] text-txt-tertiary">@{user.username}</div>
-            {bio.trim() && (
-              <div className="text-[12px] text-txt-secondary mt-1.5 whitespace-pre-wrap break-words line-clamp-3">
-                {bio.trim()}
-              </div>
-            )}
-          </div>
-        </div>
+        <ProfileStudio
+          user={{ ...user, displayName: effectiveDisplayName, customStatus, status, bio, accentColor, avatarColor: effectiveAvatarColor }}
+          style={profileStyle} onChange={setProfileStyle}
+          onReset={() => { setProfileStyle(null); setAccentColor(null); setCustomHex(''); setAvatarColorState(null); }}
+          bannerSrc={displayBannerSrc} bannerFallback={bannerFallback}
+          avatarSrc={displayAvatarSrc}
+        >
 
         {/* Upload controls */}
         <div className="rounded-lg bg-white/[0.03] border border-white/[0.04] p-3.5 space-y-4">
@@ -588,9 +583,10 @@ export function AccountPanel() {
 
           {/* Bio */}
           <div>
-            <label className="block text-xs text-txt-secondary mb-1.5">{t('settings:account.profile.bio.label')}</label>
+            <label htmlFor="account-profile-bio" className="block text-xs text-txt-secondary mb-1.5">{t('settings:account.profile.bio.label')}</label>
             <div className="relative">
               <textarea
+                id="account-profile-bio"
                 value={bio}
                 onChange={(e) => {
                   if (e.target.value.length <= BIO_MAX_LENGTH) setBio(e.target.value);
@@ -606,9 +602,8 @@ export function AccountPanel() {
             </div>
           </div>
         </div>
-      </div>
 
-      {/* ── Account ── */}
+      {/* ── Existing account identity controls, inside the same workbench ── */}
       <div>
         <div className="text-[11px] font-semibold text-txt-tertiary uppercase tracking-wider mb-1.5">{t('settings:account.details.sectionTitle')}</div>
         <div className="rounded-lg bg-white/[0.03] border border-white/[0.04] p-3.5 space-y-4">
@@ -626,9 +621,10 @@ export function AccountPanel() {
           </div>
 
           <div>
-            <label className="block text-xs text-txt-secondary mb-1.5">{t('common:labels.displayName')}</label>
+            <label htmlFor="account-profile-name" className="block text-xs text-txt-secondary mb-1.5">{t('common:labels.displayName')}</label>
             <input
               type="text"
+              id="account-profile-name"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               className="input-standard w-full"
@@ -636,9 +632,10 @@ export function AccountPanel() {
           </div>
 
           <div>
-            <label className="block text-xs text-txt-secondary mb-1.5">{t('settings:account.details.customStatus.label')}</label>
+            <label htmlFor="account-profile-custom-status" className="block text-xs text-txt-secondary mb-1.5">{t('settings:account.details.customStatus.label')}</label>
             <input
               type="text"
+              id="account-profile-custom-status"
               value={customStatus}
               onChange={(e) => setCustomStatus(e.target.value)}
               className="input-standard w-full"
@@ -646,6 +643,9 @@ export function AccountPanel() {
             />
           </div>
         </div>
+      </div>
+
+        </ProfileStudio>
       </div>
 
       {/* ── Password ── */}

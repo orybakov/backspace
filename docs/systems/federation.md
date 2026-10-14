@@ -1,5 +1,11 @@
 # Federation System (Server-to-Server)
 
+## Backspace Custom: bounded profile-style protocol
+
+Optional `profileStyle` travels in existing `profile_update`, profile snapshots, signed user lookup and verified reattach; omitted legacy fields preserve stored style and explicit null clears it. Versioned events require positive safe-integer timestamps and valid shape before downloads/mutations. Receive lookup scopes full `(homeUserId, homeInstance domain)`, excluding native/deleted/detached identities. SQLite commit-time LWW (`stored < incoming`) and exact ownership guard fence asynchronous assets; losing events cannot revert reset/version. Cleanup follows successful commit.
+
+Initial snapshot style hydration additionally requires authenticated source domain = claimed home domain = stored row home domain and exact claimed/stored homeUserId, plus no stored style/version. Its commit checks captured homeID/home/version, nondeleted/nonorphaned row and style IS NULL after awaits. Third-party DM/friend snapshots cannot bootstrap another home's style. Reattach pull is best-effort only while the newly verified binding is unchanged and version remains NULL. Bounded renderer and canonical native/detached guards do not replace existing protocol/auth/identity machinery. Details/tests: [Profile Studio](../backspace-custom-profile-studio.md).
+
 > **Companion spec:** This document covers **S2S (server-to-server)** federation — the relay protocol, HMAC auth, identity resolution, and background workers. For the **client-side** multi-instance architecture (how the web/desktop app connects to multiple instances, federated account creation, origin-aware routing), see [`client-federation.md`](client-federation.md). Both systems work together.
 
 Source files:

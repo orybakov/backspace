@@ -32,8 +32,10 @@ export function getCanonicalUserView(user: User): User {
  * them — call those for self-detection / self-rendering as before, and pass
  * non-self users through this hook for cross-instance view resolution.
  */
-export function useCanonicalUserView(user: User): User {
-  const key = canonicalUserKey(user);
-  const entry = useSpaceStore((state) => state.userViews.get(key));
+export function useCanonicalUserView(user: User): User;
+export function useCanonicalUserView(user: User | null): User | null;
+export function useCanonicalUserView(user: User | null): User | null {
+  const key = user ? canonicalUserKey(user) : null;
+  const entry = useSpaceStore((state) => key ? state.userViews.get(key) : undefined);
   return entry ? entry.user : user;
 }

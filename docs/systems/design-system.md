@@ -1,5 +1,9 @@
 # Design System — "Aether Drift"
 
+## Backspace Custom: Profile Studio surfaces
+
+Shared app-owned `profile-surface`, `profile-bg-*`, `profile-frame-*`, `profile-name-*`, `profile-status-*` and `profile-decor-*` presets render identically in AccountPanel live preview, profile popout and public modal. Stored data selects bounded names only; CSS variables/classes/assets remain application-owned. Default preserves ordinary Backspace presentation; uploaded banners take precedence. Decorative avatar frames preserve the real presence mask/dot, and decorative status never changes presence. Workbench reuses existing uploads/crop/accent/bio/name/status controls, with sticky desktop and compact narrow-screen preview; scoped CSS includes keyboard focus and forced-colors fallback. Interface Studio themes are device-local and distinct from server-saved profile presets. [Functional profile contract](../backspace-custom-profile-studio.md). A separate requested Visual Fidelity Pass follows functional acceptance; switching themes/testing alone is not visual acceptance.
+
 Prototype (source of truth): `Backspace-design-prototype.html` (open in browser)
 Styles: `packages/web/src/styles/globals.css`
 Theme: `packages/web/tailwind.config.js`

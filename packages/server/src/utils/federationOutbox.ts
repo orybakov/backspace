@@ -1,3 +1,4 @@
+import { decodeProfileStyle } from '@backspace/shared';
 import { getDb } from '../db/index.js';
 import * as schema from '../db/schema.js';
 import { eq, and, inArray } from 'drizzle-orm';
@@ -371,6 +372,7 @@ export function getDmParticipants(dmChannelId: string): FederationRelayParticipa
       displayName: schema.users.displayName,
       avatar: schema.users.avatar,
       avatarColor: schema.users.avatarColor,
+      profileStyle: schema.users.profileStyle,
       status: schema.users.status,
       isDeleted: schema.users.isDeleted,
     })
@@ -399,6 +401,7 @@ export function getDmParticipants(dmChannelId: string): FederationRelayParticipa
         displayName: m.displayName ?? null,
         avatar: m.avatar ?? null,
         avatarColor: m.avatarColor ?? null,
+        profileStyle: decodeProfileStyle(m.profileStyle),
         // Only carry presence for native participants — replicated stubs hold
         // stale status owned by their home; emitting it would flap remote UIs.
         status: !m.homeInstance ? (m.status as 'online' | 'idle' | 'dnd' | 'offline' | null) : null,
@@ -950,6 +953,7 @@ export function queueGroupMetadataRelay(
       displayName: schema.users.displayName,
       avatar: schema.users.avatar,
       avatarColor: schema.users.avatarColor,
+      profileStyle: schema.users.profileStyle,
       status: schema.users.status,
     })
     .from(schema.users)
@@ -969,6 +973,7 @@ export function queueGroupMetadataRelay(
       displayName: actorRow.displayName ?? null,
       avatar: actorRow.avatar ?? null,
       avatarColor: actorRow.avatarColor ?? null,
+      profileStyle: decodeProfileStyle(actorRow.profileStyle),
       // Only carry presence for native participants — replicated stubs hold
       // stale status owned by their home; emitting it would flap remote UIs.
       status: !actorRow.homeInstance ? (actorRow.status as 'online' | 'idle' | 'dnd' | 'offline' | null) : null,

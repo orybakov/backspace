@@ -127,6 +127,13 @@
       "when": 1790283423706,
       "tag": "0017_fat_rafael_vega",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1791983519513,
+      "tag": "0018_profile_studio",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,5 @@
+import { profilePresentation } from '../../utils/profilePresentation';
+import { useCanonicalUserView } from '../../utils/userViewLookup';
 import React, { useEffect, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFormatters } from '../../i18n/formatters';
@@ -13,7 +15,7 @@ import { api } from '../../api/client';
 import { useSocialStore, type TaggedFriend, type TaggedFriendRequest } from '../../stores/socialStore';
 import { useAuthStore } from '../../stores/authStore';
 import { getAvatarGradient, getSpaceGradient, adjustColor, mutedGradient } from '../../utils/gradients';
-import { parseFederatedUsername, isSelf, canonicalUserMatch } from '../../utils/identity';
+import { parseFederatedUsername, isSelf, canonicalUserMatch, canonicalUserKey } from '../../utils/identity';
 import { loadFederatedMutuals, type TaggedMutualFriend, type MutualSpace } from '../../utils/mutuals';
 import { presenceLabel } from '../../i18n/presence';
 
@@ -69,7 +71,14 @@ export function UserProfileModal() {
   const cancelFriendRequest = useSocialStore((s) => s.cancelFriendRequest);
   const currentUser = useAuthStore((s) => s.user);
 
-  const [user, setUser] = useState<User | null>(null);
+  const [loadedUser, setUser] = useState<User | null>(null);
+  const canonicalUser = useCanonicalUserView(loadedUser);
+  // Native home views include live WS changes. A remote cache may carry
+  // different instance-local IDs/assets: keep the serving identity and only
+  // adopt its canonical, asset-free style here.
+  const user = loadedUser && canonicalUser
+    ? loadedUser.homeInstance ? { ...loadedUser, profileStyle: canonicalUser.profileStyle } : canonicalUser
+    : loadedUser;
   const [userOrigin, setUserOrigin] = useState('');
   const [activeTab, setActiveTab] = useState<Tab>('about');
   const [mutualFriends, setMutualFriends] = useState<TaggedMutualFriend[]>([]);
@@ -87,12 +96,18 @@ export function UserProfileModal() {
     ? getFriendshipStatus(user, currentUser, friends, requests)
     : { state: 'none' };
 
-  const loadUser = useCallback(async (id: string, origin: string) => {
+  const loadUser = useCallback(async (id: string, origin: string, isCurrent: () => boolean) => {
     try {
+      const cacheAtRequest = useSpaceStore.getState().userViews;
       const targetApi = getApiForOrigin(origin);
       const u = await targetApi.users.get(id);
+      if (!isCurrent()) return;
+      const key = canonicalUserKey(u);
+      // Entry objects are replaced on upsert. A WS update/reset that landed
+      // during this GET outranks its earlier snapshot, including same-ms writes.
+      const cacheChanged = useSpaceStore.getState().userViews.get(key) !== cacheAtRequest.get(key);
+      if (!cacheChanged) useSpaceStore.getState().upsertUserView(u, origin);
       setUser(u);
-      useSpaceStore.getState().upsertUserView(u, origin);
     } catch {
       // User not found
     }
@@ -113,18 +128,20 @@ export function UserProfileModal() {
   }, []);
 
   useEffect(() => {
+    let active = true;
     if (isOpen && userId) {
       setActiveTab('about');
       const origin = passedOrigin || (passedUser ? resolveUserOrigin(passedUser) : '');
       setUserOrigin(origin);
-      // Use the passed user directly (avoids 404 for federated users on local API)
-      if (passedUser) {
-        setUser(passedUser);
-      } else {
-        loadUser(userId, origin);
-      }
+      if (passedUser) setUser(passedUser);
+      else setUser(null);
+      // Discover can carry a stale snapshot even after a successful save.
+      // Refresh native profiles on open. Remote snapshots retain the existing
+      // no-local-ID-lookup contract to avoid cross-instance 404s/misattribution.
+      if (!passedUser || !passedUser.homeInstance) loadUser(userId, origin, () => active);
       loadMutuals(userId, passedUser);
     }
+    return () => { active = false; };
   }, [isOpen, userId, passedUser, passedOrigin, loadUser, loadMutuals]);
 
   // Reset on close
@@ -151,6 +168,7 @@ export function UserProfileModal() {
 
   const { baseName, domain } = parseFederatedUsername(user.username);
   const displayName = user.displayName ?? baseName;
+  const presentation = profilePresentation(user);
 
   // Banner — use correct API client for remote users
   const profileApi = getApiForOrigin(userOrigin);
@@ -254,13 +272,13 @@ export function UserProfileModal() {
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center animate-fade-in">
       <div className="absolute inset-0 bg-black/50" onClick={closeModal} />
-      <div className="relative max-w-lg w-full mx-4 max-h-[calc(calc(100*var(--app-vh))-2rem)] flex flex-col glass-modal rounded-lg animate-slide-up overflow-hidden">
+      <div data-public-profile className={`relative max-w-lg w-full mx-4 max-h-[calc(calc(100*var(--app-vh))-2rem)] flex flex-col glass-modal rounded-lg animate-slide-up overflow-hidden ${presentation.className}`} style={presentation.style}>
         {/* Banner */}
         <div
           className="h-[100px] flex-shrink-0 relative"
           style={bannerSrc
             ? { backgroundImage: `url(${bannerSrc})`, backgroundSize: 'cover', backgroundPosition: 'center' }
-            : { background: bannerFallback }
+            : { background: presentation.banner ?? bannerFallback }
           }
         >
           {/* Close button */}
@@ -283,6 +301,7 @@ export function UserProfileModal() {
             status={user.status as 'online' | 'idle' | 'dnd' | 'offline' | null}
             userId={user.homeUserId ?? user.id}
             user={user}
+            profileFrame={presentation.frame}
             ring={{ width: 4, color: 'rgba(20,20,26,0.82)' }}
             className="mt-[-52px] mb-2"
           />
@@ -290,13 +309,13 @@ export function UserProfileModal() {
           <div className="mb-3">
             <Username
               username={displayName}
-              className="text-[20px] font-bold leading-tight"
+              className="profile-name text-[20px] font-bold leading-tight"
             />
             <div className="text-[14px] text-txt-tertiary mt-0.5">
               <Username username={user.username} showAt className="text-[14px] text-txt-tertiary" />
             </div>
             {user.customStatus && (
-              <div className="text-[13px] text-txt-secondary italic mt-1">
+              <div className="profile-custom-status text-[13px] text-txt-secondary italic mt-1">
                 {user.customStatus}
               </div>
             )}

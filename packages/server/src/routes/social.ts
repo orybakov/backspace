@@ -10,7 +10,7 @@ import { ensurePeered } from '../utils/federationPeering.js';
 import { lookupRemoteUser } from '../utils/federationLookup.js';
 import { resolveOriginFromHostname } from '../utils/federationOriginResolve.js';
 import { resolveOrCreateReplicatedUser, hydrateReplicatedUserProfile } from './federation.js';
-import type { FederationRelayEvent, FederationRelayProfileSnapshot } from '@backspace/shared';
+import { decodeProfileStyle, type FederationRelayEvent, type FederationRelayProfileSnapshot } from '@backspace/shared';
 import type {
   Friend,
   FriendRequest,
@@ -38,6 +38,7 @@ export function buildProfileSnapshot(user: typeof schema.users.$inferSelect): Fe
     avatarColor: user.avatarColor ?? null,
     banner: user.banner ?? null,
     bio: user.bio ?? null,
+    profileStyle: decodeProfileStyle(user.profileStyle),
     status,
   };
 }
@@ -286,7 +287,7 @@ async function handleFederatedFriendRequest(
     // Tombstoned identity — refuse to resurrect.
     return sendError(reply, 404, 'user_not_found', { domain: targetDomain, handle: baseName });
   }
-  const stubHydrated = await hydrateReplicatedUserProfile(stub, lookup.profile, db);
+  const stubHydrated = await hydrateReplicatedUserProfile(stub, lookup.profile, db, { homeUserId: lookup.homeUserId, homeInstance: targetDomain, sourceInstance: peerOrigin });
 
   // 5a. Direction-aware idempotency
   const existingRequest = db.select().from(schema.friendRequests).where(and(
@@ -348,6 +349,7 @@ async function handleFederatedFriendRequest(
         avatarColor: lookup.profile.avatarColor,
         banner: lookup.profile.banner,
         bio: lookup.profile.bio,
+        ...(lookup.profile.profileStyle !== undefined ? { profileStyle: lookup.profile.profileStyle } : {}),
         status: lookup.profile.status ?? null,
       },
       status: 'pending',
@@ -935,6 +937,8 @@ export async function socialRoutes(app: FastifyInstance): Promise<void> {
         banner: u.banner,
         avatarColor: u.avatarColor,
         bio: u.bio,
+        profileStyle: u.profileStyle,
+        accentColor: u.accentColor,
         status: u.status,
         customStatus: u.customStatus,
         createdAt: u.createdAt,
