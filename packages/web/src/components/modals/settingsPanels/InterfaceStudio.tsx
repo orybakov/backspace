@@ -89,7 +89,7 @@ export function InterfaceStudio() {
             <h4 className="text-sm font-semibold text-txt-primary">{t('studio.preview')}</h4>
             <span className="text-xs text-txt-positive">{t('studio.live')}</span>
           </div>
-          <div className="rounded-2xl overflow-hidden border border-border-soft bg-surface-chat shadow-glass">
+          <div className="studio-preview-card rounded-2xl overflow-hidden border border-border-soft bg-surface-chat shadow-glass">
             <div className="bg-surface-channel px-4 py-3 text-sm text-txt-primary border-b border-border-soft"># {t('studio.previewChannel')}</div>
             <div className="py-3">
               <div className="message-row" data-message-group="first">

@@ -8,7 +8,7 @@ const THEME_TOKENS: Record<Theme, Record<string, string>> = {
     '--bg-members': '16 15 31', '--bg-elevated': '31 28 50', '--bg-input': '9 9 21',
     '--border-hard': '44 35 67', '--border-soft': '56 44 80',
     '--text-primary': '245 241 255', '--text-secondary': '177 169 196',
-    '--text-tertiary': '132 122 154', '--text-message': '226 220 238',
+    '--text-tertiary': '156 146 179', '--text-category': '156 146 179', '--text-message': '226 220 238',
     '--accent-mint': '106 243 206', '--accent-sky': '101 222 255', '--accent-rose': '255 140 202',
     '--glass-bg': 'rgba(16, 15, 31, 0.78)', '--glass-modal-bg': 'rgba(16, 15, 31, 0.94)',
   },
@@ -17,7 +17,7 @@ const THEME_TOKENS: Record<Theme, Record<string, string>> = {
     '--bg-members': '0 0 0', '--bg-elevated': '20 20 20', '--bg-input': '12 12 12',
     '--border-hard': '48 48 48', '--border-soft': '38 38 38',
     '--text-primary': '250 250 250', '--text-secondary': '180 180 180',
-    '--text-tertiary': '140 140 140', '--text-message': '230 230 230',
+    '--text-tertiary': '150 150 150', '--text-category': '150 150 150', '--text-message': '230 230 230',
     '--glass-bg': 'rgba(0, 0, 0, 0.96)', '--glass-modal-bg': 'rgb(0, 0, 0)',
   },
 };

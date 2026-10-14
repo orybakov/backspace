@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { DEFAULT_PROFILE_STYLE, type ProfileStyle, type User } from '@backspace/shared';
 import { ProfileStudio } from './ProfileStudio';
+import { useInterfaceScaleStore } from '../../../stores/interfaceScaleStore';
 
 const user: User = {
   id: 'alice', username: 'alice', displayName: 'Alice', avatar: null, banner: null,
@@ -23,7 +24,7 @@ function Workbench() {
     <button onClick={() => setDraft(saved)}>Cancel draft</button>
   </>;
 }
-afterEach(() => { cleanup(); change.mockClear(); });
+afterEach(() => { cleanup(); change.mockClear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); useInterfaceScaleStore.setState({ scale: 100 }); });
 describe('Profile Studio workbench', () => {
   it('applies interactive presets instantly without server/localStorage effects', () => {
     const storage = vi.spyOn(Storage.prototype, 'setItem');
@@ -50,6 +51,36 @@ describe('Profile Studio workbench', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel draft' }));
     expect(document.querySelector('[data-profile-preview]')!.className).toContain('profile-bg-ocean');
     expect(document.querySelector('.profile-frame-halo')).toBeTruthy();
+  });
+  it('measures sticky preview in layout pixels, handles live scale changes and cleans up', () => {
+    let height = 400;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({
+      x: 0, y: 0, top: 0, bottom: height, left: 0, right: 300, width: 300, height,
+      toJSON: () => ({}),
+    }));
+    const disconnect = vi.fn();
+    const observe = vi.fn();
+    vi.stubGlobal('ResizeObserver', class {
+      observe = observe;
+      disconnect = disconnect;
+    });
+    vi.stubGlobal('innerHeight', 812);
+    useInterfaceScaleStore.setState({ scale: 200 });
+    const { unmount } = render(<Workbench />);
+    const root = document.querySelector<HTMLElement>('.profile-studio')!;
+    expect(root.style.getPropertyValue('--profile-preview-height')).toBe('200px');
+    expect(root.dataset.stickyPreview).toBe('false');
+    expect(observe).toHaveBeenCalledWith(document.querySelector('.profile-studio-preview'));
+    useInterfaceScaleStore.setState({ scale: 50 });
+    height = 150;
+    fireEvent(window, new Event('resize'));
+    expect(root.style.getPropertyValue('--profile-preview-height')).toBe('300px');
+    expect(root.dataset.stickyPreview).toBe('true');
+    unmount();
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    height = 250;
+    fireEvent(window, new Event('resize'));
+    expect(root.style.getPropertyValue('--profile-preview-height')).toBe('300px');
   });
   it('supports keyboard-only preset selection', async () => {
     render(<Workbench />);

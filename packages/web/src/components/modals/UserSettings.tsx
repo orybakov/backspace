@@ -157,8 +157,8 @@ export function UserSettingsModal() {
           {/* Nav list */}
           <div className="glass-bubble rounded-lg p-2 flex-1 flex flex-col">
             <div className="text-[10px] font-semibold text-txt-tertiary uppercase tracking-wider px-3 py-1">{t('settings:nav.userSettings')}</div>
-            <button onClick={() => handleTabClick('account')} className={tabClass('account')}>{t('settings:nav.tabs.account')}</button>
-            <button onClick={() => handleTabClick('appearance')} className={tabClass('appearance')}>{t('settings:nav.tabs.appearance')}</button>
+            <button onClick={() => handleTabClick('account')} aria-current={tab === 'account' ? 'page' : undefined} className={tabClass('account')}>{t('settings:nav.tabs.account')}</button>
+            <button onClick={() => handleTabClick('appearance')} aria-current={tab === 'appearance' ? 'page' : undefined} className={tabClass('appearance')}>{t('settings:nav.tabs.appearance')}</button>
             <button onClick={() => handleTabClick('voice')} className={tabClass('voice')}>{t('settings:nav.tabs.voice')}</button>
             <button onClick={() => handleTabClick('privacy')} className={tabClass('privacy')}>{t('settings:nav.tabs.privacy')}</button>
 
@@ -221,8 +221,8 @@ export function UserSettingsModal() {
 
             <div className="glass-bubble rounded-lg p-2 space-y-0.5">
               <div className="text-[10px] font-semibold text-txt-tertiary uppercase tracking-wider px-3 py-1">{t('settings:nav.userSettings')}</div>
-              <button onClick={() => handleTabClick('account')} className={tabClass('account')}>{t('settings:nav.tabs.account')}</button>
-              <button onClick={() => handleTabClick('appearance')} className={tabClass('appearance')}>{t('settings:nav.tabs.appearance')}</button>
+              <button onClick={() => handleTabClick('account')} aria-current={tab === 'account' ? 'page' : undefined} className={tabClass('account')}>{t('settings:nav.tabs.account')}</button>
+              <button onClick={() => handleTabClick('appearance')} aria-current={tab === 'appearance' ? 'page' : undefined} className={tabClass('appearance')}>{t('settings:nav.tabs.appearance')}</button>
               <button onClick={() => handleTabClick('voice')} className={tabClass('voice')}>{t('settings:nav.tabs.voice')}</button>
               <button onClick={() => handleTabClick('privacy')} className={tabClass('privacy')}>{t('settings:nav.tabs.privacy')}</button>
 
@@ -260,7 +260,7 @@ export function UserSettingsModal() {
         {/* Content area (desktop always, mobile only when viewing content) */}
         {(!isMobile || mobileView === 'content') && (
           <SettingsScrollContainer>
-            <div className="px-6 max-w-[640px] mx-auto">
+            <div className="settings-content px-6 max-w-[640px] mx-auto">
               {/* Mobile back button */}
               {isMobile && (
                 <button

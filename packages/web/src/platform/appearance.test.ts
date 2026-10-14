@@ -37,6 +37,23 @@ describe('appearance runtime', () => {
     applyAppearance(DEFAULT_APPEARANCE);
     expect(document.documentElement.style.getPropertyValue('--accent-primary-foreground')).toBe('');
   });
+  it.each(['cyberpunk', 'oled'] as const)('keeps %s category metadata readable and restores original Aether tokens', theme => {
+    applyAppearance({ ...DEFAULT_APPEARANCE, theme });
+    const root = document.documentElement.style;
+    const luminance = (value: string) => {
+      const channels = value.split(' ').map(Number).map(channel => {
+        const c = channel / 255;
+        return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+      });
+      return channels[0]! * .2126 + channels[1]! * .7152 + channels[2]! * .0722;
+    };
+    const category = luminance(root.getPropertyValue('--text-category'));
+    const surface = luminance(root.getPropertyValue('--bg-channel'));
+    expect((category + .05) / (surface + .05)).toBeGreaterThanOrEqual(4.5);
+    applyAppearance(DEFAULT_APPEARANCE);
+    expect(root.getPropertyValue('--text-category')).toBe('');
+    expect(root.getPropertyValue('--text-tertiary')).toBe('');
+  });
   it('initializes before React, subscribes live and cleans up', () => {
     useAppearanceStore.getState().update({ theme: 'oled' });
     const stop = initializeAppearance();

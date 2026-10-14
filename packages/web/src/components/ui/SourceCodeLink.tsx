@@ -32,7 +32,7 @@ export function SourceCodeLink({ sourceCodeUrl, version, commit, className }: So
       href={sourceCodeUrl}
       target="_blank"
       rel="noreferrer noopener"
-      className={`inline-flex items-center gap-1.5 text-xs text-txt-tertiary hover:text-txt-secondary transition-colors${
+      className={`source-code-link inline-flex min-w-0 max-w-full items-center gap-1.5 text-xs text-txt-tertiary hover:text-txt-secondary transition-colors${
         className ? ` ${className}` : ''
       }`}
       title={t('sourceCode.title')}

@@ -7,6 +7,7 @@ import i18n, { initI18n } from './i18n';
 import './styles/globals.css';
 import './styles/appearance.css';
 import './styles/profileStudio.css';
+import './styles/visualFidelity.css';
 import { initializeInterfaceScale } from './platform/interfaceScale';
 import { initializeAppearance } from './platform/appearance';
 

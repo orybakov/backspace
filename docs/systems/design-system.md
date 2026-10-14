@@ -311,6 +311,19 @@ the amber-means-update rule above, not a bug.
 
 ---
 
+## Backspace Custom — Visual Fidelity extension
+
+`visualFidelity.css` is a bounded presentation layer over the existing RGB token contract, imported after Interface/Profile styles. It does not introduce another theme store, user CSS or a media-state renderer. Frozen Interface and Profile checkpoints remain independent branches; this extension lives on `feature/visual-fidelity-pass`.
+
+- `--studio-*` component tokens reuse existing semantic surfaces/accent foreground; theme-specific `--chrome-*`/`--canvas-fill` describe navigation/content depth. Cyberpunk uses static violet/cyan-tinted multilayer chrome. OLED uses opaque black content and neutral near-black elevations, with no ambient colour wash. Aether structural tokens/chrome remain original; the Studio workspace and public-profile readability refinements are shared.
+- Stable hooks `.visual-space-rail`, `.visual-channel-sidebar`, `.visual-chat`, `.visual-content-header`, `.visual-channel-intro` and `.visual-composer` scope custom-theme chrome without styling arbitrary user content. Text-channel current state is also exposed as `aria-current="page"`. Category colour now uses `text-txt-category` rather than an inline hex bypass.
+- `.visual-voice-lobby-body` is a bounded, scrollable safe-centred container; `.visual-voice-card` reuses the real empty-room status and existing join handler. No fake participants or connected status. Connected media/fullscreen tiles are unchanged.
+- Studio settings content can grow to920px only when containing Interface/Profile Studio. Preset fieldsets/cards and preview share material tokens. Public profile backgrounds/frames are still bounded account presets and intentionally survive local OLED selection.
+- Profile preview height is measured once/on ResizeObserver or existing scale-resize events, converted from visual to layout pixels, and observers/listeners are cleaned up. Sticky admission reserves240 layout pixels for usable controls; oversized/high-scale previews become ordinary flow. Mobile sticky mats use the real `--bg-channel` token, and only pinned previews contribute measured scroll margins.
+- New feedback is finite160ms transform motion; no frame loop, new blur or infinite animation. Existing animation-off/reduced-motion rules have priority. Embedded composer focus is represented by its surrounding card, with an explicit system Highlight outline in forced-colors mode. Profile preset focus also overrides the legacy global outline reset. Reduced-transparency fallback replaces card gradient shorthand with opaque surfaces.
+
+Real browser evidence, independent-review findings/fixes, screenshot paths and remaining staging/media limits: [Visual Fidelity report](../backspace-custom-visual-fidelity.md). Test success alone does not constitute visual acceptance.
+
 ## Layout
 
 3-column grid: 312px channel sidebar | main content | 240px members sidebar

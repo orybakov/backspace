@@ -7,6 +7,7 @@ import {
 import { Avatar } from '../../ui/Avatar';
 import { Username } from '../../ui/Username';
 import { profilePresentation, PROFILE_PALETTES } from '../../../utils/profilePresentation';
+import { layoutPixels, visualPixels } from '../../../platform/interfaceScale';
 
 interface ProfileStudioProps {
   user: User;
@@ -27,12 +28,20 @@ export function ProfileStudio({ user, style, onChange, onReset, bannerSrc, banne
     const root = rootRef.current;
     const preview = previewRef.current;
     if (!root || !preview) return;
-    const measure = () => root.style.setProperty('--profile-preview-height', `${Math.ceil(preview.getBoundingClientRect().height)}px`);
+    const measure = () => {
+      const height = preview.getBoundingClientRect().height;
+      root.style.setProperty('--profile-preview-height', `${Math.ceil(layoutPixels(height))}px`);
+      // Do not pin a preview that would consume the usable controls viewport.
+      root.dataset.stickyPreview = String(window.innerHeight - height >= visualPixels(240));
+    };
     measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(preview);
-    return () => observer.disconnect();
+    window.addEventListener('resize', measure);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(preview);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
   }, []);
   const value = style ?? DEFAULT_PROFILE_STYLE;
   const presentation = profilePresentation({ ...user, profileStyle: style });

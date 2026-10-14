@@ -27,14 +27,14 @@
 .profile-studio-choice { display: flex; flex-direction: column; gap: 8px; align-items: center; min-width: 0; min-height: 84px; padding: 12px 6px; border-radius: 12px; border: 1px solid #ffffff12; background: #ffffff03; }
 .profile-studio-choice[aria-pressed='true'] { border-color: rgb(var(--accent-primary-foreground, var(--accent-primary))); background: #b4a6ff15; }
 .profile-studio-choice:hover { background: #ffffff08; }
-.profile-studio-choice:focus-visible { outline: 2px solid rgb(var(--accent-primary-foreground, var(--accent-primary))); outline-offset: 3px; }
+.profile-studio-choice:focus-visible { outline: 2px solid rgb(var(--accent-primary-foreground, var(--accent-primary))) !important; outline-offset: 3px; }
 .profile-studio-sample { width: 48px; height: 30px; border-radius: 7px; border: 1px solid #ffffff12; }
 .profile-studio-choice-label { font-size: 11px; line-height: 1.3; overflow-wrap: anywhere; }
 .profile-studio-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
 .profile-studio-preview-card { border: 1px solid #ffffff16; border-radius: 16px; overflow: hidden; min-width: 0; }
 @media (min-width: 1100px) {
   .profile-studio-workbench { grid-template-columns: minmax(0, 1fr) minmax(240px, .85fr); }
-  .profile-studio-preview { position: sticky; top: 0; }
+  .profile-studio[data-sticky-preview="true"] .profile-studio-preview { position: sticky; top: 0; }
 }
 @media (max-width: 1099px) {
   .profile-studio-preview { order: -1; }
@@ -42,8 +42,8 @@
   .profile-studio-preview-card > div:nth-child(2) > div:last-child { max-height: 60px; overflow: hidden; }
 }
 @media (max-width: 1099px) and (min-height: 650px) {
-  .profile-studio-preview { position: sticky; top: 0; z-index: 5; padding-bottom: 12px; background: rgb(var(--surface-channel)); }
-  .profile-studio-controls :is(button, input, textarea, select) {
+  .profile-studio[data-sticky-preview="true"] .profile-studio-preview { position: sticky; top: 0; z-index: 5; padding-bottom: 12px; background: rgb(var(--bg-channel)); }
+  .profile-studio[data-sticky-preview="true"] .profile-studio-controls :is(button, input, textarea, select) {
     scroll-margin-block-start: calc(var(--profile-preview-height, 440px) + 96px);
     scroll-margin-block-end: 96px;
   }

@@ -448,8 +448,8 @@ export function MainContent() {
 
     if (!isInThisChannel) {
       return (
-        <div className="flex-1 flex flex-col bg-surface-base">
-          <div className="h-12 px-5 flex items-center justify-between border-b border-border-hard flex-shrink-0 bg-surface-base">
+        <div className="visual-voice-lobby flex-1 flex flex-col bg-surface-base">
+          <div className="visual-content-header h-12 px-5 flex items-center justify-between border-b border-border-hard flex-shrink-0 bg-surface-base">
             <div className="flex items-center gap-[10px]">
               <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" className="text-txt-tertiary">
                 <path d="M11 5L6 9H2V15H6L11 19V5ZM15.54 8.46C16.48 9.4 17 10.67 17 12S16.48 14.6 15.54 15.54L14.12 14.12C14.69 13.55 15 12.79 15 12S14.69 10.45 14.12 9.88L15.54 8.46Z" />
@@ -461,18 +461,22 @@ export function MainContent() {
               <MemberListToggleButton />
             </div>
           </div>
-          <div className="flex-1 flex flex-col items-center justify-center gap-8 relative">
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgb(var(--accent-primary)/0.12)_0%,transparent_70%)] animate-gradient-pulse pointer-events-none" />
-            <div className="text-center relative z-10">
+          <div className="visual-voice-lobby-body flex-1 flex flex-col items-center justify-center gap-8 relative">
+            <div className="visual-voice-ambient absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgb(var(--accent-primary)/0.12)_0%,transparent_70%)] animate-gradient-pulse pointer-events-none" />
+            <div className="visual-voice-card text-center relative z-10">
+              <svg className="visual-voice-emblem" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                <path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0V5Z" />
+                <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8" />
+              </svg>
               <h2 className="text-[28px] font-bold text-white mb-3">{channel.name}</h2>
               <p className="text-txt-tertiary text-[15px]">{t('spaces:main.voice.empty')}</p>
+              <button
+                onClick={() => joinVoiceChannel(currentChannelId, useVoiceStore.getState().connectFn ?? undefined)}
+                className="relative z-10 px-8 py-3 bg-accent-primary hover:bg-accent-primary-hover text-white font-semibold rounded-full transition-all text-[15px] shadow-[0_4px_20px_rgb(var(--accent-primary)/0.3)]"
+              >
+                {t('spaces:main.voice.join')}
+              </button>
             </div>
-            <button
-              onClick={() => joinVoiceChannel(currentChannelId, useVoiceStore.getState().connectFn ?? undefined)}
-              className="relative z-10 px-8 py-3 bg-accent-primary hover:bg-accent-primary-hover text-white font-semibold rounded-full transition-all text-[15px] shadow-[0_4px_20px_rgb(var(--accent-primary)/0.3)]"
-            >
-              {t('spaces:main.voice.join')}
-            </button>
           </div>
         </div>
       );
@@ -524,8 +528,8 @@ export function MainContent() {
   }
 
   return (
-    <div className="flex-1 flex flex-col bg-surface-chat min-w-0 relative">
-      <div className="h-12 px-5 flex items-center justify-between border-b border-border-hard flex-shrink-0 z-10 bg-surface-chat">
+    <div className="visual-chat flex-1 flex flex-col bg-surface-chat min-w-0 relative">
+      <div className="visual-content-header h-12 px-5 flex items-center justify-between border-b border-border-hard flex-shrink-0 z-10 bg-surface-chat">
         <div className="flex items-center gap-[10px] min-w-0">
           <span className="text-[20px] font-medium text-txt-tertiary flex-shrink-0 leading-none">#</span>
           <span className="font-bold text-[15px] tracking-[-0.02em] text-txt-primary truncate leading-tight">{channel.name}</span>

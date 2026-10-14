@@ -777,7 +777,7 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
 
   if (!canSendMessages) {
     return (
-      <div ref={setComposerRef} data-pip-obstacle="bottom" className={composerClass} style={composerStyle}>
+      <div ref={setComposerRef} data-pip-obstacle="bottom" className={`visual-composer ${composerClass}`} style={composerStyle}>
         <div className="flex items-center justify-center py-[14px] px-4">
           <span className="text-txt-tertiary text-[14px]">
             {t('chat:composer.noPermission')}
@@ -791,7 +791,7 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
     <div
       ref={setComposerRef}
       data-pip-obstacle="bottom"
-      className={composerClass}
+      className={`visual-composer ${composerClass}`}
       style={composerStyle}
     >
       <TypingIndicator channelId={channelId} />
