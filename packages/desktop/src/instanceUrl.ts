@@ -6,12 +6,15 @@ export function getInstanceUrlPath(): string {
   return path.join(app.getPath('userData'), 'instance-url.json');
 }
 
+/** This build ships for one instance: it opens there until the member connects elsewhere. */
+export const DEFAULT_INSTANCE_URL = 'https://voice.shwift.ru';
+
 export function loadInstanceUrl(): string | null {
   try {
     const data = JSON.parse(fs.readFileSync(getInstanceUrlPath(), 'utf-8'));
-    return typeof data.url === 'string' ? data.url : null;
+    return typeof data.url === 'string' ? data.url : DEFAULT_INSTANCE_URL;
   } catch {
-    return null;
+    return DEFAULT_INSTANCE_URL;
   }
 }
 

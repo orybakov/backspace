@@ -192,6 +192,18 @@ async function main(): Promise<void> {
     });
   }
 
+  // Desktop installers live on the data volume, so a new build needs no image rebuild.
+  fs.mkdirSync(config.desktopDir, { recursive: true });
+  await app.register(fastifyStatic, {
+    root: config.desktopDir,
+    prefix: '/desktop/',
+    decorateReply: false,
+    index: false,
+    setHeaders: (res, filePath) => {
+      res.setHeader('Cache-Control', filePath.endsWith('.yml') ? 'no-cache' : 'public, max-age=3600');
+    },
+  });
+
   // Initialize database
   getDb();
 
@@ -238,7 +250,7 @@ async function main(): Promise<void> {
   // SPA fallback - serve index.html for non-API routes
   if (fs.existsSync(webDistPath)) {
     app.setNotFoundHandler((request, reply) => {
-      if (request.url.startsWith('/api/') || request.url.startsWith('/ws')) {
+      if (request.url.startsWith('/api/') || request.url.startsWith('/ws') || request.url.startsWith('/desktop/')) {
         return reply.code(404).send({ error: 'Not found', statusCode: 404 });
       }
       return reply.sendFile('index.html');

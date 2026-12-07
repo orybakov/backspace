@@ -170,7 +170,7 @@ describe('detectDesktopPlatform', () => {
 });
 
 const VERSION = '1.2.1';
-const BASE = `${RELEASES_URL}/download/v${VERSION}/`;
+const BASE = `/desktop/`;
 
 function platform(os: DetectedPlatform['os'], arch: DetectedPlatform['arch']): DetectedPlatform {
   return { os, arch, archGuessed: false };
@@ -188,8 +188,8 @@ describe('buildDesktopDownloads', () => {
       [
         'Backspace-1.2.1-win-x64.exe',
         'Backspace-1.2.1-win-arm64.exe',
-        'Backspace-1.2.1-mac-arm64.dmg',
-        'Backspace-1.2.1-mac-x64.dmg',
+        'Backspace-1.2.1-mac-arm64.zip',
+        'Backspace-1.2.1-mac-x64.zip',
         'Backspace-1.2.1-linux-x86_64.AppImage',
         'Backspace-1.2.1-linux-arm64.AppImage',
         'Backspace-1.2.1-linux-amd64.deb',
@@ -211,8 +211,8 @@ describe('buildDesktopDownloads', () => {
       'Backspace-1.2.1-linux-amd64.deb',
       'Backspace-1.2.1-linux-arm64.AppImage',
       'Backspace-1.2.1-linux-arm64.deb',
-      'Backspace-1.2.1-mac-arm64.dmg',
-      'Backspace-1.2.1-mac-x64.dmg',
+      'Backspace-1.2.1-mac-arm64.zip',
+      'Backspace-1.2.1-mac-x64.zip',
     ]);
   });
 
@@ -231,8 +231,8 @@ describe('buildDesktopDownloads', () => {
       'Backspace-1.2.1-linux-amd64.deb',
       'Backspace-1.2.1-linux-arm64.AppImage',
       'Backspace-1.2.1-linux-arm64.deb',
-      'Backspace-1.2.1-mac-x64.dmg',
-      'Backspace-1.2.1-mac-arm64.dmg',
+      'Backspace-1.2.1-mac-x64.zip',
+      'Backspace-1.2.1-mac-arm64.zip',
     ]);
   });
 
@@ -245,18 +245,18 @@ describe('buildDesktopDownloads', () => {
       'Backspace-1.2.1-linux-arm64.deb',
       'Backspace-1.2.1-linux-x86_64.AppImage',
       'Backspace-1.2.1-linux-amd64.deb',
-      'Backspace-1.2.1-mac-arm64.dmg',
-      'Backspace-1.2.1-mac-x64.dmg',
+      'Backspace-1.2.1-mac-arm64.zip',
+      'Backspace-1.2.1-mac-x64.zip',
     ]);
   });
 
-  it('offers the arm dmg on an Apple Silicon mac', () => {
+  it('offers the arm zip on an Apple Silicon mac', () => {
     const links = buildDesktopDownloads(VERSION, platform('mac', 'arm64'));
-    expect(links.primary?.filename).toBe('Backspace-1.2.1-mac-arm64.dmg');
-    expect(links.primary?.kind).toBe('dmg');
+    expect(links.primary?.filename).toBe('Backspace-1.2.1-mac-arm64.zip');
+    expect(links.primary?.kind).toBe('zip');
     // The visitor's own platform is exhausted first, then windows, linux, mac.
     expect(names(links.others)).toEqual([
-      'Backspace-1.2.1-mac-x64.dmg',
+      'Backspace-1.2.1-mac-x64.zip',
       'Backspace-1.2.1-win-arm64.exe',
       'Backspace-1.2.1-win-x64.exe',
       'Backspace-1.2.1-linux-arm64.AppImage',
@@ -266,11 +266,11 @@ describe('buildDesktopDownloads', () => {
     ]);
   });
 
-  it('offers the intel dmg on an intel mac', () => {
+  it('offers the intel zip on an intel mac', () => {
     const links = buildDesktopDownloads(VERSION, platform('mac', 'x64'));
-    expect(links.primary?.filename).toBe('Backspace-1.2.1-mac-x64.dmg');
+    expect(links.primary?.filename).toBe('Backspace-1.2.1-mac-x64.zip');
     expect(names(links.others)).toEqual([
-      'Backspace-1.2.1-mac-arm64.dmg',
+      'Backspace-1.2.1-mac-arm64.zip',
       'Backspace-1.2.1-win-x64.exe',
       'Backspace-1.2.1-win-arm64.exe',
       'Backspace-1.2.1-linux-x86_64.AppImage',
@@ -295,8 +295,8 @@ describe('buildDesktopDownloads', () => {
       'Backspace-1.2.1-linux-arm64.deb',
       'Backspace-1.2.1-win-x64.exe',
       'Backspace-1.2.1-win-arm64.exe',
-      'Backspace-1.2.1-mac-x64.dmg',
-      'Backspace-1.2.1-mac-arm64.dmg',
+      'Backspace-1.2.1-mac-x64.zip',
+      'Backspace-1.2.1-mac-arm64.zip',
     ]);
   });
 
@@ -309,8 +309,8 @@ describe('buildDesktopDownloads', () => {
       'Backspace-1.2.1-linux-amd64.deb',
       'Backspace-1.2.1-win-arm64.exe',
       'Backspace-1.2.1-win-x64.exe',
-      'Backspace-1.2.1-mac-arm64.dmg',
-      'Backspace-1.2.1-mac-x64.dmg',
+      'Backspace-1.2.1-mac-arm64.zip',
+      'Backspace-1.2.1-mac-x64.zip',
     ]);
   });
 

@@ -36,9 +36,8 @@ npmRebuild: false
 # See scripts/afterPack.js and docs/systems/desktop-security.md.
 afterPack: ./scripts/afterPack.js
 publish:
-  - provider: github
-    owner: TheZwiss
-    repo: backspace
+  - provider: generic
+    url: https://voice.shwift.ru/desktop
 protocols:
   - name: Backspace
     schemes:
@@ -54,7 +53,7 @@ mac:
   # was 250 MB of dead weight per release. The zip target comes back the day a
   # Developer ID certificate makes in-place updates possible on macOS.
   target:
-    - dmg
+    - zip
 win:
   icon: ./build/icon.ico
   target:

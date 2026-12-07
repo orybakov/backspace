@@ -4,6 +4,7 @@ import { LoginPage } from './components/auth/LoginPage';
 import { RegisterPage } from './components/auth/RegisterPage';
 import { AppLayout } from './components/layout/AppLayout';
 import { JoinPage } from './components/JoinPage';
+import { DownloadPage } from './components/download/DownloadPage';
 import { SwAutoUpdate } from './components/ui/SwUpdatePrompt';
 import { TelemetryAsk } from './components/telemetry/TelemetryAsk';
 import { ScreenShareSetup } from './components/voice/ScreenShareSetup';
@@ -84,6 +85,7 @@ export function App() {
               </ProtectedRoute>
             }
           />
+          <Route path="/download" element={<DownloadPage />} />
           <Route
             path="/join/:inviteCode"
             element={<JoinPage />}

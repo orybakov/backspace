@@ -23,7 +23,7 @@ export interface DetectedPlatform {
 export interface DesktopDownload {
   os: Exclude<DesktopOs, 'other'>;
   arch: DesktopArch;
-  kind: 'exe' | 'dmg' | 'appimage' | 'deb';
+  kind: 'exe' | 'zip' | 'appimage' | 'deb';
   filename: string;
   url: string;
 }
@@ -54,7 +54,7 @@ export interface NavigatorLike {
 }
 
 /** The release listing, not `releases/latest`: filenames carry the version, so there is no fixed-name asset. */
-export const RELEASES_URL = 'https://github.com/TheZwiss/backspace/releases';
+export const RELEASES_URL = '/download';
 
 const VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
 
@@ -81,8 +81,8 @@ const BUILDS: readonly BuildSpec[] = [
   { os: 'linux', arch: 'arm64', kind: 'appimage', fileSuffix: '-linux-arm64', ext: 'AppImage' },
   { os: 'linux', arch: 'x64', kind: 'deb', fileSuffix: '-linux-amd64', ext: 'deb' },
   { os: 'linux', arch: 'arm64', kind: 'deb', fileSuffix: '-linux-arm64', ext: 'deb' },
-  { os: 'mac', arch: 'arm64', kind: 'dmg', fileSuffix: '-mac-arm64', ext: 'dmg' },
-  { os: 'mac', arch: 'x64', kind: 'dmg', fileSuffix: '-mac-x64', ext: 'dmg' },
+  { os: 'mac', arch: 'arm64', kind: 'zip', fileSuffix: '-mac-arm64', ext: 'zip' },
+  { os: 'mac', arch: 'x64', kind: 'zip', fileSuffix: '-mac-x64', ext: 'zip' },
 ];
 
 /**
@@ -223,7 +223,7 @@ function toDownload(build: BuildSpec, version: string, versionIsReleasable: bool
     kind: build.kind,
     filename,
     // A development version has no tag to download from, so every link goes to the listing.
-    url: versionIsReleasable ? `${RELEASES_URL}/download/v${version}/${filename}` : RELEASES_URL,
+    url: versionIsReleasable ? `/desktop/${filename}` : RELEASES_URL,
   };
 }
 

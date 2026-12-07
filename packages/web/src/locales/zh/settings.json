@@ -500,6 +500,8 @@
       "linux": "您的浏览器未提供当前设备的处理器类型，已预选 x64。"
     },
     "version": "版本 {{version}}",
-    "allReleases": "GitHub 上的所有版本"
+    "allReleases": "可分享的下载页面",
+    "macNote": "Windows：如果出现 SmartScreen，请点击“更多信息 → 仍要运行”。macOS：解压 zip 并将 Backspace 移到“应用程序”。此应用未经 Apple 公证，首次启动时请打开“系统设置 → 隐私与安全性”并点击“仍要打开”。如果提示应用已损坏，请在终端运行：xattr -dr com.apple.quarantine /Applications/Backspace.app",
+    "openWeb": "在浏览器中打开 Backspace"
   }
 }

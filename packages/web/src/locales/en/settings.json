@@ -501,6 +501,8 @@
       "linux": "Your browser did not say which processor this machine has, so x64 is preselected."
     },
     "version": "Version {{version}}",
-    "allReleases": "All releases on GitHub"
+    "allReleases": "Download page to share",
+    "macNote": "Windows: if SmartScreen appears, click “More info → Run anyway”. macOS: unzip and move Backspace to Applications. The app is not notarized by Apple, so on first launch open System Settings → Privacy & Security and click “Open Anyway”. If macOS says the app is damaged, run in Terminal: xattr -dr com.apple.quarantine /Applications/Backspace.app",
+    "openWeb": "Open Backspace in the browser"
   }
 }

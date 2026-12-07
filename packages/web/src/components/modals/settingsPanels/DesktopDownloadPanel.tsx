@@ -109,7 +109,7 @@ function downloadFor(
     case 'windows':
       return matches('exe', selection.windowsArch);
     case 'mac':
-      return matches('dmg', selection.macArch);
+      return matches('zip', selection.macArch);
     case 'linux':
       return matches(selection.linuxKind, selection.linuxArch);
   }
@@ -338,7 +338,7 @@ function QuietTile({
  * going out. Those links name assets GitHub answers 404 for, and the "All
  * releases on GitHub" link at the bottom is the recovery.
  */
-export function DesktopDownloadPanel({ version }: { version: string | null }) {
+export function DesktopDownloadPanel({ version, standalone = false }: { version: string | null; standalone?: boolean }) {
   const { t } = useTranslation('settings');
   // Two panels can share a document (the design workbench mounts it twice), so
   // the heading ids the tiles point at have to be unique per mount.
@@ -462,16 +462,17 @@ export function DesktopDownloadPanel({ version }: { version: string | null }) {
         </div>
       )}
 
+      <p className="mb-3 text-xs text-txt-tertiary">{t('desktopDownload.macNote')}</p>
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
         <p className="text-xs text-txt-tertiary">{t('desktopDownload.intro')}</p>
-        <a
+        {!standalone && <a
           href={links?.allReleasesUrl ?? RELEASES_URL}
           target="_blank"
           rel="noopener noreferrer"
           className="text-xs text-txt-secondary hover:text-txt-primary transition-colors"
         >
           {t('desktopDownload.allReleases')}
-        </a>
+        </a>}
       </div>
     </div>
   );
