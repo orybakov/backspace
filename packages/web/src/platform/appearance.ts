@@ -67,9 +67,22 @@ export function seasonalEvent(root = document.documentElement): string | undefin
   return root.dataset.event ?? root.dataset.eventPaused;
 }
 
+let defaultThemeColor: string | null = null;
+
+/** Browser chrome follows the event palette only while its decorations are shown. */
+function syncThemeColor(winter: boolean, root: HTMLElement) {
+  if (root !== document.documentElement) return;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (!meta) return;
+  defaultThemeColor ??= meta.getAttribute('content');
+  const color = winter ? '#070f22' : defaultThemeColor;
+  if (color) meta.setAttribute('content', color);
+}
+
 export function applyAppearance(preferences: AppearancePreferences, root = document.documentElement): void {
   applySeason(preferences, root);
   const winter = root.dataset.event === 'winter-lights';
+  syncThemeColor(winter, root);
   for (const token of ownedTokens) root.style.removeProperty(token);
   if (!winter) {
     for (const [token, value] of Object.entries(THEME_TOKENS[preferences.theme])) root.style.setProperty(token, value);
@@ -95,9 +108,6 @@ export function isMotionReduced(): boolean {
 
 export function initializeAppearance(): () => void {
   applyAppearance(useAppearanceStore.getState());
-  if (document.documentElement.dataset.event === 'winter-lights') {
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#070f22');
-  }
   const unsubscribe = useAppearanceStore.subscribe(state => applyAppearance(state));
   // Keep device-local preferences coherent between tabs, without broadcasting
   // any appearance to the account, room, federation or other participants.

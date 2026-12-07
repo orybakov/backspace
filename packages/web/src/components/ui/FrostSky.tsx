@@ -4,8 +4,10 @@ import { motionAllowed, watchMotion } from './WinterAtmosphere';
 import sleighUrl from '../../assets/winter/frost/sleigh.webp';
 import goldUrl from '../../assets/winter/frost/firework-gold.webp';
 import roseUrl from '../../assets/winter/frost/firework-rose.webp';
+import snowflakeUrl from '../../assets/winter/frost/snowflake.webp';
 
 interface Burst { image: HTMLImageElement; x: number; y: number; size: number; born: number }
+interface Crystal { x: number; y: number; size: number; speed: number; phase: number; angle: number; spin: number }
 interface Spark { x: number; y: number; vx: number; vy: number; born: number; life: number; r: number }
 
 const SLEIGH_FIRST = [25_000, 60_000] as const;
@@ -36,6 +38,8 @@ export function FrostSky() {
     if (!enabled || !host || !canvas || !context) return;
     const sleigh = loadImage(sleighUrl);
     const shells = [loadImage(goldUrl), loadImage(roseUrl)];
+    const flake = loadImage(snowflakeUrl);
+    let crystals: Crystal[] = [];
     let width = 0;
     let height = 0;
     let frame = 0;
@@ -57,11 +61,34 @@ export function FrostSky() {
       canvas.width = Math.round(width * ratio);
       canvas.height = Math.round(height * ratio);
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      crystals = Array.from({ length: width < 600 ? 2 : 5 }, () => newCrystal(true));
     };
+    const newCrystal = (anywhere: boolean): Crystal => ({
+      x: width * (0.25 + Math.random() * 0.7), y: anywhere ? Math.random() * height : -16, size: 9 + Math.random() * 8,
+      speed: 9 + Math.random() * 8, phase: Math.random() * 6.3, angle: Math.random() * 3.1, spin: (Math.random() - 0.5) * 0.5,
+    });
+    let last = 0;
 
     const draw = (now: number) => {
+      const delta = Math.min((now - (last || now)) / 1000, 0.05);
+      last = now;
       context.clearRect(0, 0, width, height);
       context.globalCompositeOperation = 'lighter';
+      if (flake.complete && flake.naturalWidth) {
+        for (let index = 0; index < crystals.length; index++) {
+          const crystal = crystals[index]!;
+          crystal.y += crystal.speed * delta;
+          crystal.phase += delta * 0.6;
+          crystal.angle += crystal.spin * delta;
+          if (crystal.y > height + 16) crystals[index] = newCrystal(false);
+          context.save();
+          context.globalAlpha = 0.6;
+          context.translate(crystal.x + Math.sin(crystal.phase) * 10, crystal.y);
+          context.rotate(crystal.angle);
+          context.drawImage(flake, -crystal.size / 2, -crystal.size / 2, crystal.size, crystal.size);
+          context.restore();
+        }
+      }
       bursts = bursts.filter(burst => now - burst.born < LAUNCH_MS + BURST_MS);
       for (const burst of bursts) {
         const age = now - burst.born;
@@ -119,55 +146,58 @@ export function FrostSky() {
       }
       context.globalAlpha = 1;
       context.globalCompositeOperation = 'source-over';
-      if (flight || bursts.length || sparks.length) frame = requestAnimationFrame(draw);
-      else running = false;
-    };
-    const wake = () => {
-      if (running) return;
-      running = true;
       frame = requestAnimationFrame(draw);
     };
-
-    const launchFirework = () => {
-      later(between(FIREWORK_EVERY), launchFirework);
-      if (!motionAllowed(root) || document.hidden || width < 360) return;
-      // Over the town and the ice castle, away from the channel title on the left.
-      const count = Math.random() < 0.35 ? 2 : 1;
-      for (let i = 0; i < count; i++) {
-        const size = Math.min(height * 1.05, 150) * (0.7 + Math.random() * 0.4);
-        bursts.push({
-          image: shells[Math.random() < 0.6 ? 0 : 1]!, size, born: performance.now() + i * 450,
-          x: width * (0.3 + Math.random() * 0.45), y: height * (0.2 + Math.random() * 0.18),
-        });
-      }
-      wake();
+    const start = () => {
+      if (running) return;
+      running = true;
+      last = 0;
+      frame = requestAnimationFrame(draw);
+      later(between([4_000, 9_000]), launchFirework);
+      later(between(SLEIGH_FIRST), flySleigh);
     };
-    const flySleigh = () => {
-      later(between(SLEIGH_EVERY), flySleigh);
-      if (!motionAllowed(root) || document.hidden || width < 360) return;
-      flight = { start: performance.now(), lane: height * (0.16 + Math.random() * 0.14), rise: height * 0.12 };
-      wake();
-    };
-
-    const sync = () => {
-      if (motionAllowed(root) && !document.hidden) return;
-      cancelAnimationFrame(frame);
+    const stop = () => {
       running = false;
+      cancelAnimationFrame(frame);
+      for (const id of timers) window.clearTimeout(id);
+      timers.clear();
       flight = null;
       bursts = [];
       sparks = [];
       context.clearRect(0, 0, width, height);
     };
 
+    const launchFirework = () => {
+      later(between(FIREWORK_EVERY), launchFirework);
+      if (width < 360) return;
+      // Over the mountains and the ice castle: high in the sky, clear of the title row and the controls.
+      const count = Math.random() < 0.35 ? 2 : 1;
+      for (let i = 0; i < count; i++) {
+        const size = Math.min(height * 1.05, 150) * (0.7 + Math.random() * 0.4);
+        bursts.push({
+          image: shells[Math.random() < 0.6 ? 0 : 1]!, size, born: performance.now() + i * 450,
+          x: width * (0.32 + Math.random() * 0.4), y: height * (0.18 + Math.random() * 0.14),
+        });
+      }
+    };
+    const flySleigh = () => {
+      later(between(SLEIGH_EVERY), flySleigh);
+      if (width < 360) return;
+      flight = { start: performance.now(), lane: height * (0.12 + Math.random() * 0.12), rise: height * 0.1 };
+    };
+
+    const sync = () => {
+      if (motionAllowed(root) && !document.hidden) start();
+      else stop();
+    };
+
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(host);
     const unwatch = watchMotion(root, sync);
-    later(between([4_000, 9_000]), launchFirework);
-    later(between(SLEIGH_FIRST), flySleigh);
+    sync();
     return () => {
-      cancelAnimationFrame(frame);
-      for (const id of timers) window.clearTimeout(id);
+      stop();
       observer.disconnect();
       unwatch();
     };
@@ -179,6 +209,7 @@ export function FrostSky() {
     <i className="frost-sky-stars" />
     <i className="frost-sky-stars frost-sky-stars-b" />
     <canvas ref={canvasRef} />
+    <i className="frost-sky-scrim" />
     <i className="frost-branch frost-branch-tl" />
     <i className="frost-branch frost-branch-tr" />
     <i className="frost-pendant frost-pendant-star" />
