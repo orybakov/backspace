@@ -31,17 +31,11 @@
 [data-collection=neon], [data-ornament=neon] { --cosmetic-avatar: url('../assets/collectibles/crown.svg'); }
 [data-ornament=neon] { --cosmetic-small: url('../assets/collectibles/crown-small.svg'); }
 .neon-effect { --cosmetic-overlay: url('../assets/collectibles/current.svg'); }
-[data-collection=void], .void-effect, [data-plate=event-horizon] { --cosmetic-scene: url('../assets/collectibles/void/scene.svg'); }
-[data-collection=void], .void-frame { --cosmetic-frame: url('../assets/collectibles/void/frame.svg'); }
-[data-collection=void], [data-ornament=void] { --cosmetic-avatar: url('../assets/collectibles/void/avatar.svg'); }
-[data-ornament=void] { --cosmetic-small: url('../assets/collectibles/void/avatar-small.svg'); }
-.void-effect { --cosmetic-overlay: url('../assets/collectibles/void/effect.svg'); }
 [data-collection=sakura], .sakura-effect, [data-plate=petal-stream] { --cosmetic-scene: url('../assets/collectibles/sakura/scene.svg'); }
 [data-collection=sakura], .sakura-frame { --cosmetic-frame: url('../assets/collectibles/sakura/frame.svg'); }
 [data-collection=sakura], [data-ornament=sakura] { --cosmetic-avatar: url('../assets/collectibles/sakura/avatar.svg'); }
 [data-ornament=sakura] { --cosmetic-small: url('../assets/collectibles/sakura/avatar-small.svg'); }
 .sakura-effect { --cosmetic-overlay: url('../assets/collectibles/sakura/effect.svg'); }
-.profile-surface.void-name .profile-name, [data-cosmetic-name=holographic], [data-collection=void] .poster-name { color: #ede8ff; text-shadow: -1px 0 #ad80ec, 1px 1px #549ba8; }
 .profile-surface.sakura-name .profile-name, [data-cosmetic-name=blossom-gradient], [data-collection=sakura] .poster-name { color: #ffd2e4; text-shadow: none; }
 @supports (background-clip: text) {
   .profile-surface.sakura-name .profile-name, [data-cosmetic-name=blossom-gradient], [data-collection=sakura] .poster-name { background-image: linear-gradient(110deg, #ffe3d7, #ffacd6, #ddd3ff); background-clip: text; -webkit-text-fill-color: transparent; }
@@ -132,3 +126,17 @@
   .cosmetic-frame::after, .cosmetic-effect .neon-banner::before, [data-ornament]::after { display: none; }
   .profile-surface.cosmetic-name .profile-name, [data-cosmetic-name], .collectibles [data-collection] .poster-name { color: CanvasText; -webkit-text-fill-color: CanvasText; text-shadow: none; background-image: none; filter: none; animation: none; }
 }
+
+/* Fitting room: the catalogue on the left, a real profile card on the right. */
+.collectibles-layout { display: grid; gap: 1.25rem; align-items: start; }
+.collectibles { container-type: inline-size; }
+.collectibles-fitting { order: -1; justify-items: center; }
+@container (min-width: 760px) { .collectibles-layout { grid-template-columns: minmax(0, 1fr) 340px; } .collectibles-fitting { order: 0; position: sticky; top: 0; justify-items: stretch; } }
+.collectibles-fitting { display: grid; gap: .75rem; width: 100%; }
+.collectibles-fitting > [data-plate] { width: min(100%, 340px); }
+.collectibles-card { width: 340px; max-width: 100%; color: rgb(var(--text-primary)); }
+.collectibles-fake-button { padding: .5rem; border-radius: .5rem; text-align: center; font-size: 13px; font-weight: 500; background: rgb(255 255 255 / .06); border: 1px solid rgb(255 255 255 / .08); }
+.collectibles-sets button[data-premium] { flex-direction: column; align-items: stretch; gap: .35rem; padding: .35rem; width: 7.5rem; font-size: .72rem; letter-spacing: .14em; text-align: center; }
+.collectibles-sets button[data-premium] .collectibles-chip { width: 100%; height: 4.5rem; background-position: center 20%; }
+.collectibles-hero[data-premium] { min-height: 11rem; background: linear-gradient(90deg, #07060c 25%, transparent 70%), #07060c var(--cosmetic-scene) center 22% / cover no-repeat; }
+.collectibles-grid [data-collection] .collectibles-poster { height: 4.5rem; }

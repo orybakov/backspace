@@ -4,11 +4,27 @@ export const NEON_REVENANT = Object.freeze({
   plate: 'ghostline', name: 'chromatic',
 } as const);
 export type CosmeticSlot = keyof typeof NEON_REVENANT;
+/** Premium collections use painted artwork: a full-card background, a transparent avatar frame, animated particles, an ornate card border and a colour theme. */
 export const COSMETIC_COLLECTIONS = [
-  { theme: 'neon', title: 'NEON REVENANT', items: NEON_REVENANT },
-  { theme: 'void', title: 'VOID SOVEREIGN', items: {
+  { theme: 'void', title: 'VOID SOVEREIGN', premium: true, items: {
     avatar: 'astral-diadem', effect: 'void-portal', frame: 'observatory', plate: 'event-horizon', name: 'holographic',
   } },
+  { theme: 'inferno', title: 'INFERNO', premium: true, items: {
+    avatar: 'phoenix-crest', effect: 'ember-drift', frame: 'forged-iron', plate: 'burning-sky', name: 'molten-core',
+  } },
+  { theme: 'obsidian', title: 'OBSIDIAN', premium: true, items: {
+    avatar: 'kintsugi-star', effect: 'gold-dust', frame: 'art-deco', plate: 'obsidian-hall', name: 'gilded',
+  } },
+  { theme: 'lunar', title: 'LUNAR', premium: true, items: {
+    avatar: 'crescent-wreath', effect: 'moon-mist', frame: 'silver-filigree', plate: 'moonlit-lake', name: 'moonlight',
+  } },
+  { theme: 'glitch', title: 'GLITCH', premium: true, items: {
+    avatar: 'shard-halo', effect: 'data-rain', frame: 'holo-shard', plate: 'wire-city', name: 'rgb-split',
+  } },
+  { theme: 'bloodmoon', title: 'BLOOD MOON', premium: true, items: {
+    avatar: 'kitsune-mask', effect: 'falling-maple', frame: 'lacquer-knot', plate: 'crimson-shrine', name: 'blood-ink',
+  } },
+  { theme: 'neon', title: 'NEON REVENANT', items: NEON_REVENANT },
   { theme: 'sakura', title: 'SAKURA.EXE', items: {
     avatar: 'circuit-blossom', effect: 'sakura-rain', frame: 'lacquer-garden', plate: 'petal-stream', name: 'blossom-gradient',
   } },
@@ -49,6 +65,10 @@ export const COSMETIC_SLOTS = Object.keys(NEON_REVENANT) as CosmeticSlot[];
 
 export function cosmeticTheme(slot: CosmeticSlot, id: unknown) {
   return COSMETIC_COLLECTIONS.find(collection => collection.items[slot] === id)?.theme;
+}
+
+export function isPremiumCosmetic(slot: CosmeticSlot, id: unknown) {
+  return COSMETIC_COLLECTIONS.some(collection => 'premium' in collection && collection.items[slot] === id);
 }
 
 export function isCosmetics(value: unknown): value is Cosmetics {

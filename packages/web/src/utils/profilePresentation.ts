@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { cosmeticTheme, decodeProfileStyle, DEFAULT_PROFILE_STYLE, type User } from '@backspace/shared';
+import { cosmeticTheme, decodeProfileStyle, isPremiumCosmetic, DEFAULT_PROFILE_STYLE, type User } from '@backspace/shared';
 import { readableAccent } from '../platform/appearance';
 
 export const PROFILE_PALETTES = {
@@ -23,9 +23,10 @@ export function profilePresentation(user: Pick<User, 'profileStyle' | 'accentCol
     ...(preset.background !== 'default' ? { background: `linear-gradient(145deg, ${palette[0]}, ${palette[1]} 78%)` } : {}),
   } as CSSProperties;
   const cosmetics = user.cosmetics;
-  const layers = (['effect', 'frame', 'name'] as const).flatMap(slot => {
+  const layers = (['effect', 'frame', 'name', 'plate'] as const).flatMap(slot => {
     const theme = cosmeticTheme(slot, cosmetics?.[slot]);
-    return theme ? [`cosmetic-${slot}`, `${theme}-${slot}`] : [];
+    if (!theme) return [];
+    return [`cosmetic-${slot}`, `${theme}-${slot}`, ...(isPremiumCosmetic(slot, cosmetics?.[slot]) ? [`premium-${slot}`] : [])];
   }).join(' ');
   return {
     className: `profile-surface profile-bg-${preset.background} profile-decor-${preset.decoration} profile-name-${preset.name} profile-status-${preset.status} ${layers}`,

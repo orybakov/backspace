@@ -273,6 +273,7 @@ export function UserProfileModal() {
     <div className="fixed inset-0 z-[200] flex items-center justify-center animate-fade-in">
       <div className="absolute inset-0 bg-black/50" onClick={closeModal} />
       <div data-public-profile className={`relative max-w-lg w-full mx-4 max-h-[calc(calc(100*var(--app-vh))-2rem)] flex flex-col glass-modal rounded-lg animate-slide-up overflow-hidden ${presentation.className}`} style={presentation.style}>
+        <span aria-hidden="true" className="cosmetic-fx"><i /></span>
         {/* Banner */}
         <div
           className="neon-banner h-[100px] flex-shrink-0 relative"

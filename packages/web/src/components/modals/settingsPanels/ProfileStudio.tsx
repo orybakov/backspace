@@ -92,10 +92,11 @@ export function ProfileStudio({ user, style, onChange, onReset, bannerSrc, banne
             <span>{t('profileStudio.preview')}</span><span className="glass-pill rounded-full px-2 py-1 text-txt-primary">{t('profileStudio.live')}</span>
           </div>
           <div data-profile-preview className={`${presentation.className} profile-studio-preview-card bg-surface-channel`} style={presentation.style}>
+            <span aria-hidden="true" className="cosmetic-fx"><i /></span>
             <div className="neon-banner h-[112px]" style={bannerSrc
               ? { backgroundImage: `url(${bannerSrc})`, backgroundSize: 'cover', backgroundPosition: 'center' }
               : { background: presentation.banner ?? bannerFallback }} />
-            <div className="px-5 pb-5">
+            <div className="relative px-5 pb-5">
               <Avatar src={avatarSrc} name={name} size={80} userId={user.homeUserId ?? user.id} user={user} profileFrame={presentation.frame}
                 status={user.status} ring={{ width: 4, color: 'rgba(20,20,26,0.85)' }} className="mt-[-44px] mb-3" />
               <Username username={name} className="profile-name text-[20px] font-semibold leading-tight" />

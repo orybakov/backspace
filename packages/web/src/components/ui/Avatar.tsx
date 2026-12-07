@@ -1,5 +1,6 @@
 import React from 'react';
 import '../../styles/collectibles.css';
+import '../../styles/collectiblesPremium.css';
 import { cosmeticTheme, type User, type ProfileStyle } from '@backspace/shared';
 import { getAvatarGradient } from '../../utils/gradients';
 

@@ -46,29 +46,47 @@ export function CollectiblesPanel({ user }: { user: User }) {
     catch (error) { setFeedback(describeError(error)); }
     finally { setBusy(false); }
   }
+  const bannerStyle = user.banner
+    ? { backgroundImage: `url(${JSON.stringify(/^(?:https?:|\/)/.test(user.banner) ? user.banner : `/api/uploads/${user.banner}`)})`, backgroundPosition: 'center', backgroundSize: 'cover' }
+    : { background: presentation.banner ?? undefined };
   return <section className="collectibles space-y-4">
     <h2 className="text-lg font-semibold">{t('collectibles.title')}</h2>
-    <div className="collectibles-sets">{COSMETIC_COLLECTIONS.map(set => <button type="button" key={set.theme} data-collection={set.theme} aria-pressed={collection === set} onClick={() => { setCollection(set); setQuery(''); }}>
+    <div className="collectibles-sets">{COSMETIC_COLLECTIONS.map(set => <button type="button" key={set.theme} data-collection={set.theme} data-premium={'premium' in set || undefined} aria-pressed={collection === set} onClick={() => { setCollection(set); setQuery(''); }}>
       <span aria-hidden="true" className="collectibles-chip" />{set.title}</button>)}</div>
-    <header className="collectibles-hero" data-collection={collection.theme}><small>{t('collectibles.free')}</small><h3>{collection.title}</h3>
-      <button type="button" disabled={busy} onClick={() => choose(collection.items)}>{t('collectibles.trySet')}</button></header>
-    <input type="search" className="w-full rounded-md bg-surface-input px-3 py-2" aria-label={t('collectibles.search')} placeholder={t('collectibles.search')} value={query} onChange={e => setQuery(e.target.value)} />
-    <div className="collectibles-grid">{items.map(({ slot, id, theme, title }) => <button key={id} type="button" data-collection={theme} disabled={busy} aria-pressed={equipped[slot] === id} onClick={() => toggle(slot, id)}>
-      <span aria-hidden="true" className={`collectibles-poster poster-${slot}`}>{slot === 'name' ? 'Aa' : ''}</span>
-      <small>{term && `${title} · `}{t(`collectibles.${slot}`)} {equipped[slot] === id && '✓'}</small><strong>{itemTitle(id)}</strong>
-    </button>)}</div>{!items.length && <p>{t('collectibles.empty')}</p>}
-    <h3 className="text-sm font-semibold">{t('profileStudio.preview')}</h3>
-    <div className={`relative rounded-xl overflow-hidden ${presentation.className}`} style={presentation.style}>
-      <div className="neon-banner h-20 bg-surface-input" style={user.banner ? { backgroundImage: `url(${JSON.stringify(/^(?:https?:|\/)/.test(user.banner) ? user.banner : `/api/uploads/${user.banner}`)})`, backgroundPosition: 'center', backgroundSize: 'cover' } : { background: presentation.banner ?? undefined }} />
-      <div className="relative px-5 pb-4"><Avatar user={preview} src={user.avatar} name={name} size={64} status={user.status} profileFrame={presentation.frame} className="-mt-6" />
-        <div className="profile-name font-bold">{name}</div><small>@{user.username}</small></div>
+    <div className="collectibles-layout">
+      <div className="space-y-4 min-w-0">
+        <header className="collectibles-hero" data-collection={collection.theme} data-premium={'premium' in collection || undefined}><small>{'premium' in collection ? `${t('collectibles.premium')} · ${t('collectibles.free')}` : t('collectibles.free')}</small><h3>{collection.title}</h3>
+          <button type="button" disabled={busy} onClick={() => choose(collection.items)}>{t('collectibles.trySet')}</button></header>
+        <input type="search" className="w-full rounded-md bg-surface-input px-3 py-2" aria-label={t('collectibles.search')} placeholder={t('collectibles.search')} value={query} onChange={e => setQuery(e.target.value)} />
+        <div className="collectibles-grid">{items.map(({ slot, id, theme, title }) => <button key={id} type="button" data-collection={theme} disabled={busy} aria-pressed={equipped[slot] === id} onClick={() => toggle(slot, id)}>
+          <span aria-hidden="true" className={`collectibles-poster poster-${slot}`}>{slot === 'name' ? 'Aa' : ''}</span>
+          <small>{term && `${title} · `}{t(`collectibles.${slot}`)} {equipped[slot] === id && '✓'}</small><strong>{itemTitle(id)}</strong>
+        </button>)}</div>{!items.length && <p>{t('collectibles.empty')}</p>}
+      </div>
+      <aside className="collectibles-fitting" aria-label={t('collectibles.preview')}>
+        <h3 className="text-sm font-semibold">{t('collectibles.preview')}</h3>
+        <div className={`collectibles-card glass-modal relative rounded-[12px] overflow-hidden ${presentation.className}`} style={presentation.style}>
+          <span aria-hidden="true" className="cosmetic-fx"><i /></span>
+          <div className="neon-banner h-[80px]" style={bannerStyle} />
+          <div className="relative px-4 pb-4">
+            <Avatar user={preview} src={user.avatar} name={name} size={80} status={user.status} profileFrame={presentation.frame} ring={{ width: 4, color: 'rgba(20,20,26,0.85)' }} className="mt-[-44px] mb-3" />
+            <div className="profile-name text-[16px] font-semibold leading-tight">{name}</div>
+            <div className="text-[13px] text-txt-tertiary">@{user.username}</div>
+            <div className="border-t border-white/[0.06] my-3" />
+            <p className="text-[13px] text-txt-secondary whitespace-pre-wrap break-words">{user.bio || t('collectibles.previewBio')}</p>
+            <div className="border-t border-white/[0.06] my-3" />
+            <div aria-hidden="true" className="collectibles-fake-button">{t('collectibles.sendMessage')}</div>
+          </div>
+        </div>
+        <div className="flex items-center gap-3 rounded-lg px-3 py-2" data-plate={equipped.plate}>
+          <Avatar user={preview} src={user.avatar} name={name} size={32} status={user.status} /><span data-cosmetic-name={equipped.name} className="truncate">{name}</span></div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={busy || !dirty} onClick={apply}>{t('collectibles.apply')}</button>
+          <button type="button" disabled={busy || !dirty} onClick={() => choose(undefined)}>{t('collectibles.cancel')}</button>
+          <button type="button" disabled={busy || clearRequested || (!Object.keys(equipped).length && !hasSavedItems)} onClick={() => choose({})}>{t('collectibles.clear')}</button>
+        </div>
+        <p role="status" className="text-sm">{feedback}</p>
+      </aside>
     </div>
-    <div className="flex items-center gap-3 rounded-lg px-3 py-2" data-plate={equipped.plate}>
-      <Avatar user={preview} src={user.avatar} name={name} size={32} status={user.status} /><span data-cosmetic-name={equipped.name} className="truncate">{name}</span></div>
-    <div className="flex flex-wrap gap-2">
-      <button type="button" disabled={busy || !dirty} onClick={apply}>{t('collectibles.apply')}</button>
-      <button type="button" disabled={busy || !dirty} onClick={() => choose(undefined)}>{t('collectibles.cancel')}</button>
-      <button type="button" disabled={busy || clearRequested || (!Object.keys(equipped).length && !hasSavedItems)} onClick={() => choose({})}>{t('collectibles.clear')}</button>
-    </div><p role="status" className="text-sm">{feedback}</p>
   </section>;
 }

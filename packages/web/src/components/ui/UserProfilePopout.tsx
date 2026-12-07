@@ -144,6 +144,7 @@ export function UserProfilePopout({ user: propUser, onClose, anchor, placement =
       className={`fixed z-[200] w-[340px] max-w-[calc(var(--app-vw)*100_-_24px)] rounded-[12px] overflow-hidden animate-fade-in select-none glass-modal ${presentation.className}`}
       style={{ ...cardStyle, ...presentation.style }}
     >
+      <span aria-hidden="true" className="cosmetic-fx"><i /></span>
       {/* Banner */}
       <div
         className="neon-banner h-[80px] rounded-t-[12px]"
