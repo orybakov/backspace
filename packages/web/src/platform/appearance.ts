@@ -51,7 +51,24 @@ export function accessibleAccent(hex: string): number[] {
   return channels;
 }
 
+/** Hide or restore the release event locally; the event itself keeps running for everyone else. */
+function applySeason(preferences: AppearancePreferences, root: HTMLElement) {
+  if (!preferences.seasonal && root.dataset.event) {
+    root.dataset.eventPaused = root.dataset.event;
+    delete root.dataset.event;
+  } else if (preferences.seasonal && root.dataset.eventPaused) {
+    root.dataset.event = root.dataset.eventPaused;
+    delete root.dataset.eventPaused;
+  }
+}
+
+/** The release event, even while this device has its decorations switched off. */
+export function seasonalEvent(root = document.documentElement): string | undefined {
+  return root.dataset.event ?? root.dataset.eventPaused;
+}
+
 export function applyAppearance(preferences: AppearancePreferences, root = document.documentElement): void {
+  applySeason(preferences, root);
   const winter = root.dataset.event === 'winter-lights';
   for (const token of ownedTokens) root.style.removeProperty(token);
   if (!winter) {
@@ -77,10 +94,10 @@ export function isMotionReduced(): boolean {
 }
 
 export function initializeAppearance(): () => void {
-  if (document.documentElement.dataset.event === 'winter-lights') {
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#091720');
-  }
   applyAppearance(useAppearanceStore.getState());
+  if (document.documentElement.dataset.event === 'winter-lights') {
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#070f22');
+  }
   const unsubscribe = useAppearanceStore.subscribe(state => applyAppearance(state));
   // Keep device-local preferences coherent between tabs, without broadcasting
   // any appearance to the account, room, federation or other participants.

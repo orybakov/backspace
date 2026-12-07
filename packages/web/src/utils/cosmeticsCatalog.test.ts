@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { COSMETIC_COLLECTIONS, COSMETIC_SLOTS, cosmeticTheme, isPremiumCosmetic, readCosmetics } from '@backspace/shared';
 
 describe('cosmetic catalog', () => {
-  it('has eighteen complete collections with unique identifiers', () => {
-    expect(COSMETIC_COLLECTIONS).toHaveLength(18);
+  it('has nineteen complete collections with unique identifiers', () => {
+    expect(COSMETIC_COLLECTIONS).toHaveLength(19);
     const ids = COSMETIC_COLLECTIONS.flatMap(set => COSMETIC_SLOTS.map(slot => set.items[slot]));
-    expect(new Set(ids).size).toBe(18 * COSMETIC_SLOTS.length);
-    expect(new Set(COSMETIC_COLLECTIONS.map(set => set.theme)).size).toBe(18);
+    expect(new Set(ids).size).toBe(19 * COSMETIC_SLOTS.length);
+    expect(new Set(COSMETIC_COLLECTIONS.map(set => set.theme)).size).toBe(19);
   });
 
   it('mixes new collections slot by slot and rejects cross-slot ids', () => {
@@ -16,5 +16,7 @@ describe('cosmetic catalog', () => {
     expect(cosmeticTheme('plate', 'crimson-shrine')).toBe('bloodmoon');
     expect(isPremiumCosmetic('frame', 'observatory')).toBe(true);
     expect(isPremiumCosmetic('frame', 'revenant-chassis')).toBe(false);
+    expect(cosmeticTheme('avatar', 'frost-star-ring')).toBe('midnight');
+    expect(isPremiumCosmetic('plate', 'frost-panorama')).toBe(true);
   });
 });

@@ -9,9 +9,11 @@ export interface AppearancePreferences {
   accent: string | null;
   density: MessageDensity;
   animations: boolean;
+  /** Seasonal event decorations (art, snow, sleigh); local to this device. */
+  seasonal: boolean;
 }
 export const DEFAULT_APPEARANCE: AppearancePreferences = {
-  theme: 'aether', accent: null, density: 'comfortable', animations: true,
+  theme: 'aether', accent: null, density: 'comfortable', animations: true, seasonal: true,
 };
 
 export function normalizeAppearance(value: unknown): AppearancePreferences {
@@ -22,6 +24,7 @@ export function normalizeAppearance(value: unknown): AppearancePreferences {
       ? input.accent.toLowerCase() : null,
     density: input.density === 'compact' ? 'compact' : 'comfortable',
     animations: typeof input.animations === 'boolean' ? input.animations : true,
+    seasonal: typeof input.seasonal === 'boolean' ? input.seasonal : true,
   };
 }
 
@@ -65,7 +68,7 @@ export const useAppearanceStore = create<AppearanceState>()(persist(
     name: 'backspace-appearance',
     version: 1,
     storage: createJSONStorage(() => storage),
-    partialize: state => ({ theme: state.theme, accent: state.accent, density: state.density, animations: state.animations }),
+    partialize: state => ({ theme: state.theme, accent: state.accent, density: state.density, animations: state.animations, seasonal: state.seasonal }),
     merge: (stored, current) => ({ ...current, ...normalizeAppearance(stored) }),
     migrate: stored => normalizeAppearance(stored),
   },

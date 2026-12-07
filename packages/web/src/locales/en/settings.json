@@ -68,6 +68,8 @@
     "compact": "Compact",
     "animations": "Interface animations",
     "motionHint": "Your system’s reduced-motion preference always takes priority.",
+    "seasonal": "Seasonal decorations",
+    "seasonalHint": "Midnight Frost art, snowfall, the sleigh and fireworks. Turn off to use your own theme on this device.",
     "reset": "Reset appearance",
     "preview": "Live preview",
     "live": "Live",

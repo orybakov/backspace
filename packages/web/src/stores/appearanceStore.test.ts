@@ -9,17 +9,17 @@ describe('appearance preferences', () => {
     expect(normalizeAppearance(value)).toEqual(DEFAULT_APPEARANCE);
   });
   it('rejects arbitrary CSS and malformed preference values', () => {
-    expect(normalizeAppearance({ theme: 'url(evil)', accent: 'red; background:url(evil)', density: 'tiny', animations: 'false' }))
+    expect(normalizeAppearance({ theme: 'url(evil)', accent: 'red; background:url(evil)', density: 'tiny', animations: 'false', seasonal: 'no' }))
       .toEqual(DEFAULT_APPEARANCE);
   });
   it('keeps valid data and normalizes hex without restoring methods', () => {
     expect(normalizeAppearance({ theme: 'cyberpunk', accent: '#AABBCC', density: 'compact', animations: false, update: 'bad' }))
-      .toEqual({ theme: 'cyberpunk', accent: '#aabbcc', density: 'compact', animations: false });
+      .toEqual({ theme: 'cyberpunk', accent: '#aabbcc', density: 'compact', animations: false, seasonal: true });
   });
   it('persists and rehydrates all options, but no account data or functions', async () => {
-    useAppearanceStore.getState().update({ theme: 'oled', accent: '#167f94', density: 'compact', animations: false });
+    useAppearanceStore.getState().update({ theme: 'oled', accent: '#167f94', density: 'compact', animations: false, seasonal: false });
     const saved = localStorage.getItem('backspace-appearance')!;
-    expect(JSON.parse(saved)).toEqual({ state: { theme: 'oled', accent: '#167f94', density: 'compact', animations: false }, version: 1 });
+    expect(JSON.parse(saved)).toEqual({ state: { theme: 'oled', accent: '#167f94', density: 'compact', animations: false, seasonal: false }, version: 1 });
     useAppearanceStore.setState(DEFAULT_APPEARANCE);
     localStorage.setItem('backspace-appearance', saved);
     await useAppearanceStore.persist.rehydrate();

@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 20" fill="none">
-  <defs><linearGradient id="ice" x2="0" y2="1"><stop stop-color="#e3f2f4"/><stop offset="1" stop-color="#9fcfdb" stop-opacity=".1"/></linearGradient>
-    <linearGradient id="drift" x2="0" y2="1"><stop stop-color="#f7fbfb"/><stop offset="1" stop-color="#cfe3e6"/></linearGradient></defs>
-  <path fill="url(#ice)" d="m10 7 1.6 8L13 7Zm23 0 1.4 11L36 7Zm19 0 1.2 5L55 7Zm23 0 1.5 9L78 7Zm20 0 1 4 1.6-4Z"/>
-  <path fill="url(#drift)" d="M0 5C10 1 18 6 30 3s22 3 32 0 20 2 30-1 20 1 28 3v4C112 11 106 9 98 10S84 9 76 10 60 10 52 9 37 10 29 9 15 8 8 10 3 9 0 9Z"/>
-  <path stroke="#ffffff" stroke-opacity=".8" stroke-linecap="round" d="M4 4c8-2 15 1 24-1m14 1c8-2 13 1 20-1m14 0c8-2 14 1 22-1m10 0c5 0 8 1 11 2"/>
-</svg>

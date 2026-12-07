@@ -6,6 +6,9 @@ export const NEON_REVENANT = Object.freeze({
 export type CosmeticSlot = keyof typeof NEON_REVENANT;
 /** Premium collections use painted artwork: a full-card background, a transparent avatar frame, animated particles, an ornate card border and a colour theme. */
 export const COSMETIC_COLLECTIONS = [
+  { theme: 'midnight', title: 'MIDNIGHT FROST', premium: true, items: {
+    avatar: 'frost-star-ring', effect: 'midnight-snow', frame: 'pine-garland', plate: 'frost-panorama', name: 'winter-gold',
+  } },
   { theme: 'void', title: 'VOID SOVEREIGN', premium: true, items: {
     avatar: 'astral-diadem', effect: 'void-portal', frame: 'observatory', plate: 'event-horizon', name: 'holographic',
   } },

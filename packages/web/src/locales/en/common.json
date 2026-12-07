@@ -1,8 +1,8 @@
 {
   "winter": {
-    "season": "New Year event",
-    "title": "Winter Lights",
-    "preferences": "Winter Lights sets a festive palette across all spaces. Your theme and accent will return after the event.",
+    "season": "New Year {{year}}",
+    "title": "Midnight Frost",
+    "preferences": "Midnight Frost sets a festive palette across all spaces. Your theme and accent will return after the event.",
     "countdown_one": "{{count}} day until New Year",
     "countdown_other": "{{count}} days until New Year",
     "celebrate": "Happy New Year!"

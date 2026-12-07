@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { accessibleAccent, readableAccent, applyAppearance, initializeAppearance, isMotionReduced } from './appearance';
+import { accessibleAccent, readableAccent, applyAppearance, initializeAppearance, isMotionReduced, seasonalEvent } from './appearance';
 import { DEFAULT_APPEARANCE, useAppearanceStore } from '../stores/appearanceStore';
 
 beforeEach(() => { document.documentElement.removeAttribute('style'); useAppearanceStore.getState().reset(); });
@@ -20,6 +20,17 @@ describe('appearance runtime', () => {
     applyAppearance(prefs, root);
     expect(root.dataset.theme).toBe('oled');
     expect(root.style.getPropertyValue('--accent-primary')).toBe(savedAccent);
+  });
+  it('pauses the event decorations on this device and restores them when switched back on', () => {
+    const root = document.createElement('html');
+    root.dataset.event = 'winter-lights';
+    applyAppearance({ ...DEFAULT_APPEARANCE, theme: 'oled', seasonal: false }, root);
+    expect(root.dataset.event).toBeUndefined();
+    expect(root.dataset).toMatchObject({ eventPaused: 'winter-lights', theme: 'oled' });
+    expect(seasonalEvent(root)).toBe('winter-lights');
+    applyAppearance({ ...DEFAULT_APPEARANCE, theme: 'oled', seasonal: true }, root);
+    expect(root.dataset).toMatchObject({ event: 'winter-lights', theme: 'winter-lights' });
+    expect(root.dataset.eventPaused).toBeUndefined();
   });
   it('changes shared tokens and root attributes immediately, including OLED black', () => {
     applyAppearance({ ...DEFAULT_APPEARANCE, theme: 'oled', density: 'compact', animations: false });

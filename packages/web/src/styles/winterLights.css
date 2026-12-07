@@ -1,86 +1,225 @@
-/* One release-wide shell; never persist event colours into a user's theme. */
+/* Midnight Frost: one release-wide shell; never persist event colours into a user's theme.
+   Painted art lives in decorative layers beneath the interface (isolation + z-index: -1),
+   so it never takes pointer events or covers text. */
 html[data-event="winter-lights"] {
-  --bg-base: 9 23 32;
-  --bg-channel: 17 39 48;
-  --bg-chat: 14 29 39;
-  --bg-members: 18 39 47;
-  --bg-elevated: 29 53 60;
-  --bg-input: 12 30 37;
-  --border-hard: 45 71 77;
-  --border-soft: 53 79 82;
-  --text-primary: 246 245 230;
-  --text-message: 222 234 234;
-  --text-secondary: 187 207 208;
-  --text-tertiary: 157 183 186;
-  --text-category: 164 192 189;
-  --text-link: 167 224 238;
-  --accent-primary: 39 111 96;
-  --accent-primary-hover: 30 97 84;
-  --accent-primary-active: 23 80 70;
-  --accent-primary-foreground: 149 228 198;
-  --accent-amber: 249 212 150;
-  --accent-lavender: 232 203 161;
-  --interactive-hover: rgba(167, 224, 206, .085);
-  --interactive-selected: rgba(147, 214, 188, .18);
-  --interactive-muted: 54 80 84;
-  --glass-bg: rgba(18, 42, 49, .9);
-  --glass-modal-bg: rgba(15, 33, 42, .97);
-  --glass-border: rgba(174, 215, 202, .18);
-  --winter-lights: url('../assets/winter/lights.svg');
-  --winter-scene: url('../assets/winter/midnight.svg');
-  --winter-swag: url('../assets/winter/pine-swag.svg');
-  --winter-tree: url('../assets/winter/fair-tree.svg');
-  --winter-market: url('../assets/winter/market-square.svg');
-  --winter-snowcap: url('../assets/winter/snowcap.svg');
+  --bg-base: 7 14 32;
+  --bg-channel: 10 21 45;
+  --bg-chat: 9 18 39;
+  --bg-members: 10 20 43;
+  --bg-elevated: 22 38 70;
+  --bg-input: 13 26 53;
+  --border-hard: 27 46 84;
+  --border-soft: 40 64 106;
+  --text-primary: 244 247 255;
+  --text-message: 222 232 248;
+  --text-secondary: 180 198 226;
+  --text-tertiary: 142 164 200;
+  --text-category: 160 184 218;
+  --text-link: 140 210 255;
+  --accent-primary: 36 86 150;
+  --accent-primary-hover: 30 74 132;
+  --accent-primary-active: 24 62 112;
+  --accent-primary-foreground: 158 218 255;
+  --accent-amber: 243 199 106;
+  --accent-lavender: 240 210 150;
+  --interactive-hover: rgba(150, 200, 255, .08);
+  --interactive-selected: rgba(140, 200, 255, .16);
+  --interactive-muted: 44 66 104;
+  --glass-bg: rgba(12, 24, 50, .92);
+  --glass-modal-bg: rgba(10, 20, 42, .97);
+  --glass-border: rgba(160, 205, 255, .18);
+  --frost-gold: #f3c76a;
+  --frost-ice: #9fd8ff;
+  --frost-panorama: url('../assets/winter/frost/panorama.webp');
+  --frost-panorama-sm: url('../assets/winter/frost/panorama-sm.webp');
+  --frost-aurora: url('../assets/winter/frost/aurora.webp');
+  --frost-banner: url('../assets/winter/frost/banner.webp');
+  --frost-snowflake: url('../assets/winter/frost/snowflake-lg.webp');
+  --frost-crystals: url('../assets/winter/frost/ice-crystals.webp');
+  --frost-header-h: 132px;
 }
+@media (max-height: 820px) { html[data-event="winter-lights"] { --frost-header-h: 108px; } }
+@media (max-height: 640px) { html[data-event="winter-lights"] { --frost-header-h: 72px; } }
 
+/* ── Auth: the whole town behind a frosted card ─────────────────────────── */
 [data-event="winter-lights"] .winter-auth {
-  background: linear-gradient(0deg, #0d233357, #0c202a0a 50%, #0c202a6b), var(--winter-market) center bottom / max(100%, 980px) auto no-repeat, #15273f;
+  isolation: isolate;
+  background: linear-gradient(180deg, #050b1d33, #050b1d10 45%, #050b1dd9 92%), var(--frost-panorama) center 30% / cover no-repeat, #070f22;
+}
+[data-event="winter-lights"] .winter-auth::after {
+  content: ''; position: absolute; z-index: -1; inset: 0 auto auto 0; width: min(70 * var(--app-vw), 900px); aspect-ratio: 1200 / 460;
+  background: var(--frost-aurora) center / contain no-repeat; mix-blend-mode: screen; opacity: .5; pointer-events: none;
 }
 [data-event="winter-lights"] .winter-auth-card {
-  border: 1px solid #9dbcb955;
-  position: relative; border-radius: 18px;
-  background: var(--winter-lights) top center / 180px 16px repeat-x, #142e39;
-  box-shadow: 0 20px 70px #06141e66;
+  position: relative; border-radius: 18px; border: 1px solid #f3c76a55;
+  background: linear-gradient(180deg, #0d1c3cf2, #0a1530f5);
+  box-shadow: 0 0 0 1px #9fd8ff14 inset, 0 24px 80px #02061299, 0 0 60px #5fb4ff1f;
 }
+
+/* ── Postcard: a crop of the town with a gilded ornament ─────────────────── */
 .winter-postcard {
-  display: grid; gap: .25rem; flex-shrink: 0;
-  min-height: 116px; padding: 12px 0 0; margin: 8px; overflow: hidden;
-  color: #ffefd2; border: 1px solid #92b9b64d; border-radius: 12px;
-  background: url('../assets/winter/postage.svg') right 4px top 3px / 64px auto no-repeat, linear-gradient(105deg, #193e43, #253641);
-  align-content: stretch;
+  position: relative; display: grid; gap: .25rem; flex-shrink: 0; align-content: start;
+  min-height: 118px; padding: 12px 0 10px; margin: 8px; overflow: hidden;
+  color: #fff3d6; border: 1px solid #f3c76a59; border-radius: 12px;
+  background: linear-gradient(90deg, #081228f0 22%, #081228a6 58%, #08122833), var(--frost-panorama-sm) 68% 34% / auto 175% no-repeat, #0a1530;
+  box-shadow: inset 0 1px 0 #ffffff14, 0 6px 24px #02061266;
 }
-.winter-postcard :is(small, strong) { margin-inline: 12px 67px; min-width: 0; overflow-wrap: anywhere; }
 .winter-postcard::after {
-  content: ''; margin-top: 5px; height: 70px; border-top: 1px solid #dab37e;
-  background: var(--winter-market) 61% 48% / max(100%, 350px) auto no-repeat, #283c4c;
+  content: ''; position: absolute; inset: auto 10px 4px; height: 20px; pointer-events: none;
+  background: var(--frost-banner) center / contain no-repeat; opacity: .9;
 }
-html[data-viewport="mobile"] .winter-postcard::after {
-  height: 90px; background-size: max(100%, 430px) auto;
+.winter-postcard :is(small, strong) { margin-inline: 12px; min-width: 0; overflow-wrap: anywhere; text-shadow: 0 1px 3px #000c; }
+.winter-postcard small { font-size: .62rem; font-weight: 650; letter-spacing: .14em; text-transform: uppercase; color: #bfe6ff; }
+.winter-postcard strong {
+  font-family: Georgia, 'Times New Roman', serif; font-size: 1.32rem; line-height: 1.15; font-weight: 600;
+  background: linear-gradient(100deg, #fffaf0, #ffe2a3 50%, #fff1cc); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 1px 2px #000b);
 }
-@media (min-height: 541px) and (max-height: 680px) {
-  .winter-postcard { min-height: 0; }
-  .winter-postcard::after, html[data-viewport="mobile"] .winter-postcard::after { height: 48px; }
+html[data-viewport="mobile"] .winter-postcard { min-height: 128px; }
+@media (max-height: 540px) { .winter-postcard { display: none; } }
+.winter-countdown {
+  justify-self: start; margin: 4px 12px 18px; padding: 2px 9px; border-radius: 999px;
+  font-size: .7rem; font-weight: 700; color: #241806; background: linear-gradient(90deg, #ffe1a0, #f3c76a 60%, #e6a94e);
+  box-shadow: 0 0 12px #f3c76a55;
 }
-.winter-postcard small { font-size: .62rem; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; }
-.winter-postcard strong { font-family: Georgia, serif; font-size: 1.28rem; line-height: 1.2; }
+
+/* ── Space rail and channel sidebar ──────────────────────────────────────── */
 [data-event="winter-lights"] :is(.visual-space-rail, .winter-mobile-rail) {
-  padding-top: 25px;
-  background: var(--winter-swag) left top / 155px auto repeat-x, var(--winter-tree) center 80% / 95% auto no-repeat, linear-gradient(175deg, #173d41, #10242e 62%, #183e40);
+  background: radial-gradient(140% 30% at 50% 0%, #1d3f7a66, transparent 70%), radial-gradient(160% 22% at 50% 100%, #3a8fd033, transparent 70%), linear-gradient(180deg, #091431, #060d22);
+  box-shadow: inset -1px 0 0 #9fd8ff14;
 }
-[data-event="winter-lights"] :is(.visual-content-header, .winter-mobile-header, .winter-friends-header) {
-  height: 66px; padding-top: 18px;
-  background: var(--winter-swag) center top / 172px auto repeat-x, linear-gradient(90deg, #143538, #132c39);
-  box-shadow: inset 0 -1px 0 #a6c8bd80;
+[data-event="winter-lights"] .visual-space-rail [aria-current="page"] {
+  box-shadow: 0 0 0 2px #f3c76acc, 0 0 16px 3px #6cc4ff55;
 }
+[data-event="winter-lights"] .visual-channel-sidebar {
+  position: relative; isolation: isolate;
+  background: radial-gradient(120% 40% at 0% 100%, #1e4a8a33, transparent 70%), linear-gradient(180deg, #0b1734, #09132b);
+}
+[data-event="winter-lights"] .visual-channel-sidebar::after {
+  content: ''; position: absolute; z-index: -1; left: var(--frost-rail-offset, 0); bottom: 64px; width: 210px; aspect-ratio: 640 / 581;
+  background: url('../assets/winter/frost/branch-bl.webp') left bottom / contain no-repeat; opacity: .72; pointer-events: none;
+}
+html[data-viewport="desktop"][data-event="winter-lights"] .visual-channel-sidebar { --frost-rail-offset: 72px; }
 [data-event="winter-lights"] .visual-channel-sidebar > div:first-child {
-  background: var(--winter-lights) center top / 144px 10px repeat-x, #173039;
+  background: linear-gradient(180deg, #0f2147, #0b1836); box-shadow: inset 0 -1px 0 #f3c76a40;
 }
-/* A full square on wide surfaces; a bakery window in narrow postcards. */
+[data-event="winter-lights"] .visual-channel-sidebar [aria-current="page"] {
+  position: relative; color: #fff;
+  background: linear-gradient(100deg, transparent 30%, #d9f1ff2e 45%, transparent 60%) 200% 0 / 300% 100% no-repeat, linear-gradient(90deg, #5fb4ff38, #5fb4ff12 70%, transparent);
+  box-shadow: inset 2px 0 0 var(--frost-gold), inset 0 0 0 1px #9fd8ff2e, 0 0 14px #5fb4ff1f;
+}
+[data-event="winter-lights"] .visual-channel-sidebar [aria-current="page"] svg { color: #bfe6ff; }
+
+/* ── Channel header: the painted panorama with aurora, ornaments and sky effects ── */
+[data-event="winter-lights"] .visual-content-header {
+  position: relative; isolation: isolate; height: var(--frost-header-h); align-items: flex-end; padding-bottom: 12px;
+  background: linear-gradient(180deg, #07102200 30%, #070f2266 62%, #070f22e6 92%), var(--frost-panorama) center 24% / cover no-repeat, #0a1633;
+  border-bottom: 1px solid #f3c76a3d; box-shadow: 0 1px 0 #9fd8ff14, 0 10px 30px -18px #000;
+}
+[data-event="winter-lights"] .visual-content-header > div:not(.frost-sky) span { text-shadow: 0 1px 3px #000d, 0 0 12px #000a; }
+[data-event="winter-lights"] .visual-content-header button {
+  background-color: #07102299; box-shadow: inset 0 0 0 1px #9fd8ff1f;
+}
+.frost-sky { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.frost-sky canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.frost-sky > i { position: absolute; display: block; pointer-events: none; }
+.frost-sky-aurora {
+  left: 4%; top: -62%; width: 46%; aspect-ratio: 1200 / 460;
+  background: var(--frost-aurora) center / contain no-repeat; mix-blend-mode: screen; opacity: .42; transform-origin: 30% 0;
+  -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent 78%); mask-image: linear-gradient(180deg, #000 45%, transparent 78%);
+}
+.frost-sky-stars {
+  inset: 0 0 45%; opacity: .7;
+  background-image: radial-gradient(1.2px 1.2px at 22px 18px, #fff 60%, transparent), radial-gradient(1px 1px at 96px 42px, #dff2ff 60%, transparent),
+    radial-gradient(1.4px 1.4px at 160px 12px, #ffe9b8 60%, transparent), radial-gradient(1px 1px at 230px 36px, #fff 60%, transparent);
+  background-size: 260px 60px;
+}
+.frost-sky-stars-b { background-position: 120px 20px; opacity: .45; }
+.frost-branch { background: center / contain no-repeat; filter: drop-shadow(0 4px 8px #0008); }
+.frost-branch-tl { left: -14px; top: -52px; width: 158px; aspect-ratio: 640 / 548; background-image: url('../assets/winter/frost/branch-tl.webp'); }
+.frost-branch-tr { right: -12px; top: -76px; width: 220px; aspect-ratio: 640 / 503; background-image: url('../assets/winter/frost/branch-tr.webp'); }
+.frost-pendant {
+  top: 0; width: 40px; height: 74px; right: 250px; transform-origin: 50% 0;
+  background: url('../assets/winter/frost/star.webp') center bottom / 100% auto no-repeat, linear-gradient(#e8c77a, #b08c45) center top / 1px calc(100% - 34px) no-repeat;
+  filter: drop-shadow(0 2px 3px #000c) drop-shadow(0 0 8px #ffcf7a88);
+}
+.frost-pendant-lantern {
+  right: 316px; width: 24px; height: 88px; --sway: 2.4deg; animation-delay: -2.2s;
+  background-image: url('../assets/winter/frost/lantern.webp'), linear-gradient(#e8c77a, #b08c45);
+  background-size: 100% auto, 1px calc(100% - 50px);
+}
+.frost-pendant-small { right: 196px; width: 26px; height: 52px; animation-delay: -4s; background-size: 100% auto, 1px calc(100% - 22px); }
+.frost-pendant::after {
+  content: ''; position: absolute; left: 50%; bottom: 0; width: 56px; height: 56px; translate: -50% 25%; border-radius: 50%;
+  background: radial-gradient(closest-side, #ffd98a55, transparent); opacity: .7;
+}
+@media (max-height: 820px) {
+  .frost-branch-tl { top: -64px; width: 136px; }
+  .frost-branch-tr { top: -92px; width: 196px; }
+  .frost-pendant { height: 58px; } .frost-pendant-lantern { height: 66px; } .frost-pendant-small { height: 40px; }
+}
+@media (max-height: 640px) { .frost-pendant, .frost-branch-tl { display: none !important; } .frost-branch-tr { top: -110px; } }
+
+/* Narrow and mobile headers keep the panorama without the hanging ornaments. */
+[data-event="winter-lights"] :is(.winter-mobile-header, .winter-friends-header) {
+  position: relative; height: 66px; padding-top: 18px;
+  background: linear-gradient(180deg, #07102233, #070f22d9 85%), var(--frost-panorama-sm) center 42% / cover no-repeat, #0a1633;
+  border-bottom: 1px solid #f3c76a3d;
+}
+[data-event="winter-lights"] :is(.winter-mobile-header, .winter-friends-header) :is(h1, h2, span) { text-shadow: 0 1px 3px #000d; }
+
+/* ── Conversation surfaces ───────────────────────────────────────────────── */
+[data-event="winter-lights"] .visual-chat {
+  background: radial-gradient(70% 40% at 100% 0%, #1a3a7026, transparent 70%), radial-gradient(60% 35% at 0% 100%, #2a6fb31a, transparent 70%), linear-gradient(180deg, #0a1530, #08112a);
+}
+[data-event="winter-lights"] :is(.visual-channel-intro, .visual-voice-card, .interface-studio > div:first-child) {
+  position: relative; border: 1px solid #f3c76a47; border-radius: 16px; padding: 1.1rem 1.2rem;
+  background: linear-gradient(90deg, #0b1838 30%, #0b1838d9 60%, #0b183873),
+    var(--frost-aurora) right -60px top -40% / auto 150% no-repeat, radial-gradient(60% 90% at 85% 50%, #1d4a8a66, transparent), #0b1838;
+  box-shadow: inset 0 1px 0 #ffffff12, 0 10px 40px -20px #000;
+}
+[data-event="winter-lights"] .visual-channel-intro {
+  margin: 16px 16px 4px; padding-right: 190px;
+  background: var(--frost-snowflake) right 28px center / auto min(78%, 150px) no-repeat, linear-gradient(90deg, #0b1838 30%, #0b1838d9 60%, #0b183873),
+    var(--frost-aurora) right -60px top -40% / auto 150% no-repeat, radial-gradient(60% 90% at 85% 50%, #1d4a8a66, transparent), #0b1838;
+}
+/* Narrow screens: the snowflake shrinks into the corner beside the channel emblem, clear of the title. */
+@media (max-width: 720px) {
+  [data-event="winter-lights"] .visual-channel-intro { padding-right: 1.2rem; background-position: right 14px top 14px, 0 0, right -60px top -40%, 0 0; background-size: 64px auto, auto, auto 150%, auto; }
+}
+html[data-viewport="mobile"][data-event="winter-lights"] .visual-channel-intro { padding-right: 1.2rem; background-position: right 14px top 14px, 0 0, right -60px top -40%, 0 0; background-size: 64px auto, auto, auto 150%, auto; }
+[data-event="winter-lights"] .visual-channel-intro > div:first-child {
+  background: radial-gradient(circle, #1b3a70, #0c1a3a); box-shadow: 0 0 0 1px #f3c76a66, 0 0 18px #5fb4ff40; color: #ffe2a3;
+}
+[data-event="winter-lights"] .visual-channel-intro h3 {
+  background: linear-gradient(100deg, #fff8e6, #ffe2a3 45%, #cfeaff); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+[data-event="winter-lights"] .visual-composer {
+  border: 1px solid #9fd8ff3d; background-color: #0d1b3af2;
+  box-shadow: inset 0 1px 0 #ffffff12, 0 10px 30px -10px #02061299, 0 0 0 1px #00000033;
+}
+[data-event="winter-lights"] .visual-composer:focus-within {
+  border-color: #f3c76a8c; box-shadow: inset 0 1px 0 #ffffff12, 0 0 0 3px #f3c76a24, 0 0 22px -4px #5fb4ff55;
+}
+[data-event="winter-lights"] .visual-composer :is(textarea, [contenteditable="true"]):focus-visible { outline: none !important; }
+[data-event="winter-lights"] :is(button, input, select, a, textarea, [contenteditable="true"], [role="button"]):focus-visible {
+  outline: 2px solid rgb(var(--accent-amber)) !important; outline-offset: 2px;
+}
+[data-event="winter-lights"] .visual-member-list {
+  position: relative; isolation: isolate;
+  background: radial-gradient(120% 28% at 100% 0%, #2a5fa833, transparent 70%), linear-gradient(180deg, #0b1734, #09132b);
+}
+[data-event="winter-lights"] .visual-member-list::after {
+  content: ''; position: sticky; z-index: -1; display: block; top: calc(100% - 190px); margin: -200px 0 0 auto; width: 228px; aspect-ratio: 640 / 503;
+  background: url('../assets/winter/frost/branch-br.webp') right bottom / contain no-repeat; opacity: .7; pointer-events: none;
+}
+
+/* Wide empty states get the town; narrow ones keep the mascot. */
 [data-event="winter-lights"] .winter-friends-empty::before {
-  content: ''; width: min(760px, 98%); aspect-ratio: 760 / 240; margin-bottom: 12px;
-  border: 1px solid #bdab85; border-radius: 12px;
-  background: var(--winter-market) center / cover no-repeat;
+  content: ''; width: min(760px, 98%); aspect-ratio: 3 / 1; margin-bottom: 12px;
+  border: 1px solid #f3c76a66; border-radius: 14px;
+  background: var(--frost-panorama) center 40% / cover no-repeat;
+  box-shadow: 0 16px 50px -20px #000, 0 0 40px #5fb4ff1f;
 }
 [data-event="winter-lights"] .winter-friends-empty > .winter-empty-mascot { display: none; }
 [data-event="winter-lights"] .winter-friends-empty.py-16 { padding-block: 1.5rem; }
@@ -88,82 +227,58 @@ html[data-viewport="mobile"] .winter-postcard::after {
   [data-event="winter-lights"] .winter-friends-empty::before { display: none; }
   [data-event="winter-lights"] .winter-friends-empty > .winter-empty-mascot { display: block; }
 }
-[data-event="winter-lights"] :is(.visual-channel-intro, .visual-voice-card, .interface-studio > div:first-child) {
-  background: linear-gradient(90deg, #142e39 33%, #142e39c9 69%, #142e39a8), var(--winter-scene) right center / cover no-repeat;
-  border: 1px solid rgb(var(--border-soft)); border-radius: 14px; padding: 1rem;
-}
-[data-event="winter-lights"] .visual-composer { border: 1px solid rgb(var(--border-soft)); }
-[data-event="winter-lights"] .visual-composer:focus-within,
-[data-event="winter-lights"] :is(button, input, select, a, textarea, [contenteditable="true"], [role="button"]):focus-visible {
-  outline: 2px solid rgb(var(--accent-amber)) !important; outline-offset: 2px;
-}
-@media (max-height: 540px) { .winter-postcard { display: none; } }
-
-.winter-countdown {
-  justify-self: start; margin: 2px 12px 0; padding: 2px 8px; border-radius: 999px;
-  font-size: .7rem; font-weight: 650; color: #2a1d18; background: linear-gradient(90deg, #f6d28e, #f0b979);
-}
-
-/* Twinkling bulbs: two offset glow layers over the pine swag. */
-[data-event="winter-lights"] :is(.visual-content-header, .winter-mobile-header, .winter-friends-header) { position: relative; }
-[data-event="winter-lights"] :is(.visual-content-header, .winter-mobile-header, .winter-friends-header)::before,
-[data-event="winter-lights"] :is(.visual-content-header, .winter-mobile-header, .winter-friends-header)::after {
-  content: ''; position: absolute; inset: 0 0 auto; height: 26px; pointer-events: none;
-  background: url('../assets/winter/swag-glow-a.svg') center top / 172px auto repeat-x;
-  animation: winter-twinkle 2.6s ease-in-out infinite alternate;
-}
-[data-event="winter-lights"] :is(.visual-content-header, .winter-mobile-header, .winter-friends-header)::after {
-  background-image: url('../assets/winter/swag-glow-b.svg'); animation-delay: -1.3s;
-}
-@keyframes winter-twinkle { from { opacity: .25; } to { opacity: 1; } }
 
 /* Snow settles on floating glass: composer, user panel, dialogs and auth cards. */
 [data-event="winter-lights"] .winter-cap { position: relative; }
 [data-event="winter-lights"] :is(.winter-cap, .visual-composer, .glass-modal:not(.profile-surface), .winter-auth-card)::before {
-  content: ''; position: absolute; z-index: 2; inset: -9px 8px auto; height: 24px; pointer-events: none;
-  background: var(--winter-snowcap) left top / 210px 35px repeat-x;
-  filter: drop-shadow(0 2px 2px #0a1a2255);
+  content: ''; position: absolute; z-index: 2; inset: -8px 6px auto; height: 22px; pointer-events: none;
+  background: url('../assets/winter/frost/snow-ledge.webp') left top / auto 100% repeat-x;
+  filter: drop-shadow(0 2px 2px #050b1d66);
 }
 [data-event="winter-lights"] .glass-modal:not(.profile-surface)::before { inset-block-start: 0; }
 
-/* Frost creeps into the chat corners as background art beneath the conversation. */
-[data-event="winter-lights"] .visual-chat {
-  background-image: url('../assets/winter/frost-tr.svg'), url('../assets/winter/frost-bl.svg');
-  background-position: right 0 top 48px, left bottom; background-size: 240px 240px; background-repeat: no-repeat;
-}
-
-/* A fireplace keeps the empty activity column company. */
+/* A lantern keeps the empty activity column company. */
 [data-event="winter-lights"] .winter-quiet::before {
-  content: ''; display: block; width: 100%; aspect-ratio: 220 / 190; margin-bottom: 14px;
-  background: url('../assets/winter/hearth.svg') center / contain no-repeat;
+  content: ''; display: block; width: 100%; height: 150px; margin-bottom: 14px;
+  background: url('../assets/winter/frost/lantern.webp') center / auto 120px no-repeat, radial-gradient(closest-side, #ffcf7a33, transparent) center / 150px 150px no-repeat;
 }
 
+/* ── Snowfall overlay ───────────────────────────────────────────────────── */
 .winter-atmosphere { position: fixed; inset: 0; z-index: 95; pointer-events: none; overflow: hidden; }
-.winter-atmosphere canvas { width: 100%; height: 100%; opacity: .85; }
-.winter-sleigh {
-  position: absolute; top: 7%; left: 0; width: 240px; aspect-ratio: 300 / 70;
-  background: url('../assets/winter/sleigh.svg') center / contain no-repeat;
-  transform: translateX(-280px); animation: winter-sleigh 55s linear 6s infinite;
-  filter: drop-shadow(0 0 6px #ffd98a66);
-}
-@keyframes winter-sleigh {
-  0% { transform: translate(-280px, 30px) rotate(-3deg); }
-  12% { transform: translate(calc(50 * var(--app-vw) - 120px), -6px) rotate(-1deg); }
-  24%, 100% { transform: translate(calc(100 * var(--app-vw) + 40px), -34px) rotate(-4deg); }
-}
+.winter-atmosphere canvas { width: 100%; height: 100%; }
 html[data-animations="off"] .winter-atmosphere { display: none; }
-@media (prefers-reduced-motion: reduce) {
-  .winter-atmosphere { display: none; }
-  [data-event="winter-lights"] :is(.visual-content-header, .winter-mobile-header, .winter-friends-header)::before,
-  [data-event="winter-lights"] :is(.visual-content-header, .winter-mobile-header, .winter-friends-header)::after { animation: none; opacity: .6; }
+@media (prefers-reduced-motion: reduce) { .winter-atmosphere { display: none; } }
+
+/* ── Motion: only with the user's and the system's consent ──────────────── */
+@media (prefers-reduced-motion: no-preference) and (not (forced-colors: active)) {
+  html[data-event="winter-lights"]:not([data-animations="off"]) .frost-sky-aurora { animation: frost-aurora 34s ease-in-out infinite alternate; }
+  html[data-event="winter-lights"]:not([data-animations="off"]) .frost-sky-stars { animation: frost-twinkle 3.2s ease-in-out infinite alternate; }
+  html[data-event="winter-lights"]:not([data-animations="off"]) .frost-sky-stars-b { animation-duration: 4.6s; animation-delay: -2s; }
+  html[data-event="winter-lights"]:not([data-animations="off"]) .frost-pendant { animation: frost-sway 5.5s ease-in-out infinite alternate; }
+  html[data-event="winter-lights"]:not([data-animations="off"]) .frost-pendant-lantern { animation-duration: 6.8s; }
+  html[data-event="winter-lights"]:not([data-animations="off"]) .frost-pendant::after { animation: frost-glow 2.4s ease-in-out infinite alternate; }
+  html[data-event="winter-lights"]:not([data-animations="off"]) .visual-channel-sidebar [aria-current="page"] { animation: frost-sheen 7s ease-in-out infinite; }
+  html[data-event="winter-lights"]:not([data-animations="off"]) .winter-countdown { animation: frost-glow-chip 3s ease-in-out infinite alternate; }
+  html[data-event="winter-lights"]:not([data-animations="off"]) .winter-auth::after { animation: frost-aurora 40s ease-in-out infinite alternate; }
 }
+@keyframes frost-aurora {
+  0% { transform: translateX(0) scaleY(1); opacity: .32; }
+  50% { opacity: .55; }
+  100% { transform: translateX(22%) scaleY(1.12); opacity: .38; }
+}
+@keyframes frost-twinkle { from { opacity: .2; } to { opacity: .85; } }
+@keyframes frost-sway { from { transform: rotate(calc(var(--sway, 3deg) * -1)); } to { transform: rotate(var(--sway, 3deg)); } }
+@keyframes frost-glow { from { opacity: .35; } to { opacity: .95; } }
+@keyframes frost-sheen { 0%, 55% { background-position: 200% 0, 0 0; } 100% { background-position: -100% 0, 0 0; } }
+@keyframes frost-glow-chip { from { box-shadow: 0 0 6px #f3c76a33; } to { box-shadow: 0 0 16px #f3c76a88; } }
+
 @media (forced-colors: active) {
-  .winter-postcard { min-height: 0; padding-block: 8px; }
-  .winter-postcard :is(small, strong) { margin-inline: 12px; }
-  .winter-postcard::after, .winter-atmosphere, .winter-quiet::before { display: none; }
+  .winter-postcard { min-height: 0; padding-block: 8px; background: Canvas; }
+  .winter-postcard strong { color: CanvasText; background: none; filter: none; }
+  .winter-postcard::after, .winter-atmosphere, .winter-quiet::before, .frost-sky { display: none; }
   .winter-countdown { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
-  [data-event="winter-lights"] :is(.winter-cap, .visual-composer, .glass-modal:not(.profile-surface), .winter-auth-card, .visual-content-header, .winter-mobile-header, .winter-friends-header)::before,
-  [data-event="winter-lights"] :is(.visual-content-header, .winter-mobile-header, .winter-friends-header)::after { display: none; }
-  [data-event="winter-lights"] .visual-chat { background-image: none; }
-  [data-event="winter-lights"] :is(.winter-postcard, .winter-auth, .winter-auth-card, .visual-space-rail, .winter-mobile-rail, .visual-content-header, .winter-friends-header, .winter-mobile-header, .visual-channel-sidebar > div:first-child, .visual-channel-intro, .visual-voice-card, .interface-studio > div:first-child) { background: Canvas; color: CanvasText; }
+  [data-event="winter-lights"] :is(.winter-cap, .visual-composer, .glass-modal:not(.profile-surface), .winter-auth-card)::before,
+  [data-event="winter-lights"] :is(.visual-channel-sidebar, .visual-member-list, .winter-auth)::after { display: none; }
+  [data-event="winter-lights"] .visual-channel-intro h3 { color: CanvasText; background: none; }
+  [data-event="winter-lights"] :is(.winter-postcard, .winter-auth, .winter-auth-card, .visual-space-rail, .winter-mobile-rail, .visual-content-header, .winter-friends-header, .winter-mobile-header, .visual-channel-sidebar, .visual-channel-sidebar > div:first-child, .visual-channel-intro, .visual-voice-card, .interface-studio > div:first-child, .visual-chat, .visual-member-list) { background: Canvas !important; }
 }

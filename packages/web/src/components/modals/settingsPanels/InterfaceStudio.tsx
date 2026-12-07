@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { THEMES, useAppearanceStore } from '../../../stores/appearanceStore';
 import { THEME_ACCENTS } from '../../../platform/appearance';
+import { useWinterEvent, winterEventAvailable } from '../../../hooks/useWinterEvent';
 
 const STUDIO_NAME = 'Interface Studio';
 const PREVIEW_NAMES = ['Alex', 'Sam'] as const;
@@ -14,11 +15,13 @@ const THEME_SWATCHES = {
 
 export function InterfaceStudio() {
   const { t } = useTranslation(['settings', 'common']);
-  const winter = document.documentElement.dataset.event === 'winter-lights';
+  const winter = useWinterEvent();
+  const seasonAvailable = winterEventAvailable();
   const theme = useAppearanceStore(state => state.theme);
   const accent = useAppearanceStore(state => state.accent);
   const density = useAppearanceStore(state => state.density);
   const animations = useAppearanceStore(state => state.animations);
+  const seasonal = useAppearanceStore(state => state.seasonal);
   const storageAvailable = useAppearanceStore(state => state.storageAvailable);
   const update = useAppearanceStore(state => state.update);
   const reset = useAppearanceStore(state => state.reset);
@@ -86,6 +89,14 @@ export function InterfaceStudio() {
             <span><span id="studio-motion-label" className="block text-sm font-semibold text-txt-primary">{t('studio.animations')}</span>
               <span id="studio-motion-hint" className="block text-xs text-txt-secondary mt-1">{t('studio.motionHint')}</span></span>
           </label>
+          {seasonAvailable && (
+            <label className="flex items-start gap-3 p-3 rounded-xl bg-surface-channel cursor-pointer">
+              <input type="checkbox" aria-labelledby="studio-season-label" aria-describedby="studio-season-hint" checked={seasonal} onChange={event => update({ seasonal: event.target.checked })}
+                className="h-4 w-4 mt-1 shrink-0 accent-accent-primary" />
+              <span><span id="studio-season-label" className="block text-sm font-semibold text-txt-primary">{t('studio.seasonal')}</span>
+                <span id="studio-season-hint" className="block text-xs text-txt-secondary mt-1">{t('studio.seasonalHint')}</span></span>
+            </label>
+          )}
           <button type="button" onClick={reset} className="w-full px-4 py-2.5 rounded-lg bg-surface-elevated text-sm text-txt-primary hover:bg-interactive-active">{t('studio.reset')}</button>
         </div>
         <aside className="studio-preview min-w-0" aria-label={t('studio.preview')}>

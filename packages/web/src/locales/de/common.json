@@ -1,8 +1,8 @@
 {
   "winter": {
-    "season": "Neujahrsfest",
-    "title": "Winterlichter",
-    "preferences": "Die Winterlichter gelten in allen Bereichen. Nach dem Fest erscheinen dein Design und deine Akzentfarbe wieder.",
+    "season": "Neujahr {{year}}",
+    "title": "Midnight Frost",
+    "preferences": "Midnight Frost gilt in allen Bereichen. Nach dem Fest erscheinen dein Design und deine Akzentfarbe wieder.",
     "countdown_one": "Noch {{count}} Tag bis Neujahr",
     "countdown_other": "Noch {{count}} Tage bis Neujahr",
     "celebrate": "Frohes neues Jahr!"

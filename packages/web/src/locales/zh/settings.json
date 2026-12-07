@@ -68,6 +68,8 @@
     "compact": "紧凑",
     "animations": "界面动画",
     "motionHint": "系统的减少动态效果设置始终优先。",
+    "seasonal": "节日装饰",
+    "seasonalHint": "Midnight Frost 插画、飘雪、雪橇与烟花。关闭后，此设备将使用你自己的主题。",
     "reset": "重置外观",
     "preview": "实时预览",
     "live": "实时",

@@ -29,6 +29,7 @@ import { joinVoiceChannel } from '../../utils/voice';
 import { SearchPopover } from '../chat/SearchPopover';
 import { isDmChannel, getChannelOrigin } from '../../stores/spaceStore';
 import { usePointerReveal, VOICE_CHROME_ATTR } from '../../hooks/usePointerReveal';
+import { FrostSky } from '../ui/FrostSky';
 
 /**
  * Voice channel header, in both of its shapes.
@@ -450,6 +451,7 @@ export function MainContent() {
       return (
         <div className="visual-voice-lobby flex-1 flex flex-col bg-surface-base">
           <div className="visual-content-header h-12 px-5 flex items-center justify-between border-b border-border-hard flex-shrink-0 bg-surface-base">
+            <FrostSky />
             <div className="flex items-center gap-[10px]">
               <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" className="text-txt-tertiary">
                 <path d="M11 5L6 9H2V15H6L11 19V5ZM15.54 8.46C16.48 9.4 17 10.67 17 12S16.48 14.6 15.54 15.54L14.12 14.12C14.69 13.55 15 12.79 15 12S14.69 10.45 14.12 9.88L15.54 8.46Z" />
@@ -530,6 +532,7 @@ export function MainContent() {
   return (
     <div className="visual-chat flex-1 flex flex-col bg-surface-chat min-w-0 relative">
       <div className="visual-content-header h-12 px-5 flex items-center justify-between border-b border-border-hard flex-shrink-0 z-10 bg-surface-chat">
+        <FrostSky />
         <div className="flex items-center gap-[10px] min-w-0">
           <span className="text-[20px] font-medium text-txt-tertiary flex-shrink-0 leading-none">#</span>
           <span className="font-bold text-[15px] tracking-[-0.02em] text-txt-primary truncate leading-tight">{channel.name}</span>
