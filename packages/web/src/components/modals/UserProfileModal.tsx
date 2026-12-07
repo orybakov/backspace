@@ -77,7 +77,7 @@ export function UserProfileModal() {
   // different instance-local IDs/assets: keep the serving identity and only
   // adopt its canonical, asset-free style here.
   const user = loadedUser && canonicalUser
-    ? loadedUser.homeInstance ? { ...loadedUser, profileStyle: canonicalUser.profileStyle } : canonicalUser
+    ? loadedUser.homeInstance ? { ...loadedUser, profileStyle: canonicalUser.profileStyle, cosmetics: (canonicalUser.profileUpdatedAt ?? 0) >= (loadedUser.profileUpdatedAt ?? 0) && canonicalUser.cosmetics !== undefined ? canonicalUser.cosmetics : loadedUser.cosmetics } : canonicalUser
     : loadedUser;
   const [userOrigin, setUserOrigin] = useState('');
   const [activeTab, setActiveTab] = useState<Tab>('about');
@@ -275,7 +275,7 @@ export function UserProfileModal() {
       <div data-public-profile className={`relative max-w-lg w-full mx-4 max-h-[calc(calc(100*var(--app-vh))-2rem)] flex flex-col glass-modal rounded-lg animate-slide-up overflow-hidden ${presentation.className}`} style={presentation.style}>
         {/* Banner */}
         <div
-          className="h-[100px] flex-shrink-0 relative"
+          className="neon-banner h-[100px] flex-shrink-0 relative"
           style={bannerSrc
             ? { backgroundImage: `url(${bannerSrc})`, backgroundSize: 'cover', backgroundPosition: 'center' }
             : { background: presentation.banner ?? bannerFallback }

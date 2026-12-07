@@ -1,4 +1,20 @@
 {
+  "collectibles": {
+    "title": "Cosmetics shop",
+    "free": "Free collection",
+    "trySet": "Try on set",
+    "search": "Find an item",
+    "empty": "No matching items",
+    "avatar": "Avatar decoration",
+    "effect": "Profile effect",
+    "frame": "Profile frame",
+    "plate": "Member nameplate",
+    "name": "Name style",
+    "apply": "Apply selection",
+    "cancel": "Cancel try-on",
+    "clear": "Unequip all",
+    "saved": "Equipment saved."
+  },
   "profileStudio": {
     "title": "Profile Studio",
     "hint": "Build your personal card. Changes stay in preview until you save.",

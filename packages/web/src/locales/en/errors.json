@@ -1,4 +1,5 @@
 {
+  "cosmetics_invalid": "Unknown item or cosmetic slot.",
   "profile_style_invalid": "This profile style is not supported. Choose an available preset.",
   "generic": "Something went wrong.",
   "not_found": "That could not be found.",

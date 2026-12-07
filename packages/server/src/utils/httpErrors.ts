@@ -72,6 +72,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   banner_url_invalid: 'Banner URL must be a relative upload path or http/https URL',
   accent_color_invalid: 'Accent color must be a valid hex color (e.g. #ff0000)',
   avatar_color_invalid: 'Invalid avatar color',
+  cosmetics_invalid: 'Unknown cosmetic item or slot',
   profile_style_invalid: 'Invalid profile style: use supported version-1 presets',
   status_invalid: 'Invalid status',
   no_fields_to_update: 'No fields to update',

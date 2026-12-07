@@ -10,7 +10,7 @@ import { ensurePeered } from '../utils/federationPeering.js';
 import { lookupRemoteUser } from '../utils/federationLookup.js';
 import { resolveOriginFromHostname } from '../utils/federationOriginResolve.js';
 import { resolveOrCreateReplicatedUser, hydrateReplicatedUserProfile } from './federation.js';
-import { decodeProfileStyle, type FederationRelayEvent, type FederationRelayProfileSnapshot } from '@backspace/shared';
+import { readCosmetics, decodeProfileStyle, type FederationRelayEvent, type FederationRelayProfileSnapshot } from '@backspace/shared';
 import type {
   Friend,
   FriendRequest,
@@ -39,6 +39,7 @@ export function buildProfileSnapshot(user: typeof schema.users.$inferSelect): Fe
     banner: user.banner ?? null,
     bio: user.bio ?? null,
     profileStyle: decodeProfileStyle(user.profileStyle),
+    cosmetics: readCosmetics(user.cosmetics),
     status,
   };
 }
@@ -350,6 +351,7 @@ async function handleFederatedFriendRequest(
         banner: lookup.profile.banner,
         bio: lookup.profile.bio,
         ...(lookup.profile.profileStyle !== undefined ? { profileStyle: lookup.profile.profileStyle } : {}),
+        ...(lookup.profile.cosmetics !== undefined ? { cosmetics: lookup.profile.cosmetics } : {}),
         status: lookup.profile.status ?? null,
       },
       status: 'pending',
@@ -938,6 +940,7 @@ export async function socialRoutes(app: FastifyInstance): Promise<void> {
         avatarColor: u.avatarColor,
         bio: u.bio,
         profileStyle: u.profileStyle,
+        cosmetics: u.cosmetics,
         accentColor: u.accentColor,
         status: u.status,
         customStatus: u.customStatus,

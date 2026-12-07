@@ -93,6 +93,7 @@ function MemberSidebarRow({
 
   return (
     <div
+      data-plate={canonical.cosmetics?.plate}
       key={member.userId}
       onClick={(e) => onClickMember(e, canonical)}
       className={rowClass}
@@ -108,7 +109,7 @@ function MemberSidebarRow({
       <div className="flex-1 min-w-0">
         <Username
           username={displayName}
-          className={`text-[13.5px] leading-[1.2] font-medium truncate ${isOffline ? 'text-txt-tertiary' : (!colorStyle ? 'text-txt-primary' : '')}`}
+          className={`${!colorStyle && canonical.cosmetics?.name === 'chromatic' ? 'neon-row-name' : ''} text-[13.5px] leading-[1.2] font-medium truncate ${isOffline ? 'text-txt-tertiary' : (!colorStyle ? 'text-txt-primary' : '')}`}
           style={colorStyle}
         />
         {!isOffline && isFederationGlobeApplicable(canonical) && (

@@ -176,6 +176,7 @@ export function DmMemberRow({
     <div
       ref={rowRef}
       data-context-menu
+      data-plate={canonical.cosmetics?.plate}
       data-dm-member-row
       data-user-id={canonical.id}
       onContextMenu={handleContextMenu}
@@ -196,7 +197,7 @@ export function DmMemberRow({
         <div className="flex items-center gap-1.5 min-w-0">
           <Username
             username={displayName}
-            className={`text-[13.5px] leading-[1.2] font-medium truncate ${
+            className={`${canonical.cosmetics?.name === 'chromatic' ? 'neon-row-name' : ''} text-[13.5px] leading-[1.2] font-medium truncate ${
               isOffline ? 'text-txt-tertiary' : 'text-txt-primary'
             }`}
           />

@@ -1,4 +1,5 @@
 {
+  "cosmetics_invalid": "未知物品或装饰类型。",
   "profile_style_invalid": "不支持此个人资料样式。请选择可用的预设。",
   "generic": "出了点问题。",
   "not_found": "未找到请求的内容。",

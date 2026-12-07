@@ -1,4 +1,6 @@
 export * from './profileStyle.js';
+export * from './cosmetics.js';
+import type { Cosmetics } from './cosmetics.js';
 import type { ProfileStyle } from './profileStyle.js';
 
 // ─── Constants ──────────────────────────────────────────────────────────────
@@ -21,6 +23,7 @@ export interface User {
   bio: string | null;
   /** Optional for legacy producers; omission preserves, null resets. */
   profileStyle?: ProfileStyle | null;
+  cosmetics?: Cosmetics | null;
   status: UserStatus;
   customStatus: string | null;
   isAdmin: boolean;
@@ -618,6 +621,7 @@ export interface UpdateUserRequest {
   avatarColor?: string;
   bio?: string;
   profileStyle?: ProfileStyle | null;
+  cosmetics?: Cosmetics | null;
   customStatus?: string;
   status?: UserStatus;
   replicatedInstances?: ReplicatedInstance[];
@@ -758,6 +762,7 @@ export interface Friend {
   bio: string | null;
   /** Optional for legacy producers; omission preserves, null resets. */
   profileStyle?: ProfileStyle | null;
+  cosmetics?: Cosmetics | null;
   status: UserStatus;
   customStatus: string | null;
   createdAt: number;
@@ -776,6 +781,7 @@ export interface DiscoverUser {
   bio: string | null;
   /** Optional for legacy producers; omission preserves, null resets. */
   profileStyle?: ProfileStyle | null;
+  cosmetics?: Cosmetics | null;
   status: UserStatus;
   customStatus: string | null;
   createdAt: number;
@@ -1199,6 +1205,7 @@ export interface FederationRelayProfileSnapshot {
   banner?: string | null;
   bio?: string | null;
   profileStyle?: ProfileStyle | null;
+  cosmetics?: Cosmetics | null;
   // Current presence at the moment the snapshot was built. Optional for
   // backwards compatibility with peers that pre-date the field. Receivers use
   // this to seed the stub's status at creation time, so a freshly-friended
@@ -1234,6 +1241,7 @@ export interface FederationProfileUpdatePayload {
   bio: string | null;
   /** Optional for legacy producers; omission preserves, null resets. */
   profileStyle?: ProfileStyle | null;
+  cosmetics?: Cosmetics | null;
 }
 
 /**
@@ -1357,6 +1365,7 @@ export interface FederationUserLookupProfile {
   bio: string | null;
   /** Optional for legacy producers; omission preserves, null resets. */
   profileStyle?: ProfileStyle | null;
+  cosmetics?: Cosmetics | null;
   // Carried so the requester can seed the stub's status at creation time.
   // Optional for backwards compat with peers that pre-date the field.
   status?: 'online' | 'idle' | 'dnd' | 'offline' | null;

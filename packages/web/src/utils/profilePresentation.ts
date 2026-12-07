@@ -11,7 +11,7 @@ export const PROFILE_PALETTES = {
 } as const;
 
 /** Validate again at rendering boundary: an older or malformed peer is harmless. */
-export function profilePresentation(user: Pick<User, 'profileStyle' | 'accentColor'>) {
+export function profilePresentation(user: Pick<User, 'profileStyle' | 'accentColor' | 'cosmetics'>) {
   const preset = decodeProfileStyle(user.profileStyle) ?? DEFAULT_PROFILE_STYLE;
   const palette = PROFILE_PALETTES[preset.background];
   const color = user.accentColor && /^#[\da-f]{6}$/i.test(user.accentColor) ? user.accentColor : '#b4a6ff';
@@ -22,8 +22,10 @@ export function profilePresentation(user: Pick<User, 'profileStyle' | 'accentCol
     '--profile-to': palette[1],
     ...(preset.background !== 'default' ? { background: `linear-gradient(145deg, ${palette[0]}, ${palette[1]} 78%)` } : {}),
   } as CSSProperties;
+  const cosmetics = user.cosmetics;
+  const layers = [cosmetics?.effect === 'neon-storm' && 'neon-effect', cosmetics?.frame === 'revenant-chassis' && 'neon-frame', cosmetics?.name === 'chromatic' && 'neon-name'].filter(Boolean).join(' ');
   return {
-    className: `profile-surface profile-bg-${preset.background} profile-decor-${preset.decoration} profile-name-${preset.name} profile-status-${preset.status}`,
+    className: `profile-surface profile-bg-${preset.background} profile-decor-${preset.decoration} profile-name-${preset.name} profile-status-${preset.status} ${layers}`,
     style,
     banner: preset.background !== 'default' ? `linear-gradient(120deg, ${palette[0]}, ${palette[1]})` : null,
     frame: preset.frame,

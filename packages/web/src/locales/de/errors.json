@@ -1,4 +1,5 @@
 {
+  "cosmetics_invalid": "Unbekannter Gegenstand oder Ausstattungstyp.",
   "profile_style_invalid": "Dieser Profilstil wird nicht unterstützt. Wähle eine verfügbare Vorlage.",
   "generic": "Etwas ist schiefgelaufen.",
   "not_found": "Das wurde nicht gefunden.",

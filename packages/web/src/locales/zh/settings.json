@@ -1,4 +1,20 @@
 {
+  "collectibles": {
+    "title": "装饰商店",
+    "free": "免费收藏",
+    "trySet": "试穿整套",
+    "search": "查找装饰",
+    "empty": "没有匹配的装饰",
+    "avatar": "头像装饰",
+    "effect": "资料特效",
+    "frame": "资料边框",
+    "plate": "成员铭牌",
+    "name": "名称样式",
+    "apply": "应用选择",
+    "cancel": "取消试穿",
+    "clear": "全部卸下",
+    "saved": "装饰已保存。"
+  },
   "profileStudio": {
     "title": "个人资料工坊",
     "hint": "设计你的卡片。保存前，更改仅显示在预览中。",

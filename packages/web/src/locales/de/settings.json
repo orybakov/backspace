@@ -1,4 +1,20 @@
 {
+  "collectibles": {
+    "title": "Kosmetikgalerie",
+    "free": "Kostenlose Kollektion",
+    "trySet": "Set anprobieren",
+    "search": "Objekt suchen",
+    "empty": "Keine passenden Objekte",
+    "avatar": "Avatarschmuck",
+    "effect": "Profileffekt",
+    "frame": "Profilrahmen",
+    "plate": "Namensplakette",
+    "name": "Namensstil",
+    "apply": "Auswahl anwenden",
+    "cancel": "Anprobe verwerfen",
+    "clear": "Alles ablegen",
+    "saved": "Ausstattung gespeichert."
+  },
   "profileStudio": {
     "title": "Profil-Studio",
     "hint": "Gestalte deine Karte. Änderungen bleiben bis zum Speichern in der Vorschau.",

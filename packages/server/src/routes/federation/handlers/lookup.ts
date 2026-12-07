@@ -1,4 +1,4 @@
-import { decodeProfileStyle } from '@backspace/shared';
+import { readCosmetics, decodeProfileStyle } from '@backspace/shared';
 import { getDb, schema } from '../../../db/index.js';
 import { and, eq, isNull, or } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -68,6 +68,7 @@ export function registerLookupRoutes(app: FastifyInstance): void {
             banner: user.banner,
             bio: user.bio,
             profileStyle: decodeProfileStyle(user.profileStyle),
+            cosmetics: readCosmetics(user.cosmetics),
             status: user.status as 'online' | 'idle' | 'dnd' | 'offline' | null,
           },
         },
@@ -134,6 +135,7 @@ export function registerLookupRoutes(app: FastifyInstance): void {
             banner: user.banner,
             bio: user.bio,
             profileStyle: decodeProfileStyle(user.profileStyle),
+            cosmetics: readCosmetics(user.cosmetics),
           },
         },
       });

@@ -6,7 +6,7 @@ import { getDb, schema } from '../db/index.js';
 import { authenticate, verifyPassword, hashPassword, signJwt } from '../utils/auth.js';
 import { connectionManager } from '../ws/handler.js';
 import type { UpdateUserRequest, VerifyPasswordRequest, VerifyPasswordResponse, ChangePasswordRequest, ChangePasswordResponse, DeleteAccountRequest, FederationCredentialRequest, FederationCredentialResponse, ReplicatedInstance, SpaceLayoutItem, SpaceFolder, Activity, FederationIdentityDeleteRequest, FederationIdentityDeleteResponse, FederationIdentityDeleteResult, FederationProfileUpdatePayload } from '@backspace/shared';
-import { AVATAR_COLORS, isProfileStyle, encodeProfileStyle, decodeProfileStyle } from '@backspace/shared';
+import { AVATAR_COLORS, isCosmetics, encodeCosmetics, isProfileStyle, encodeProfileStyle, readCosmetics, decodeProfileStyle } from '@backspace/shared';
 import { sanitizeUser } from '../utils/sanitize.js';
 import { deleteUploadFile, deleteAttachmentByFilename } from '../utils/fileCleanup.js';
 import { tombstoneUser, collectDeletionBroadcastTargets, collectProfileBroadcastTargetIds } from '../utils/userDeletion.js';
@@ -215,8 +215,11 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.patch<{ Body: UpdateUserRequest }>('/api/users/@me', { preHandler: authenticate }, async (request, reply) => {
-    const { displayName, avatar, banner, accentColor, avatarColor, bio, customStatus, status, replicatedInstances, homeUserId, profileUpdatedAt, discoverable, showActivity, profileStyle } = request.body;
+    const { displayName, avatar, banner, accentColor, avatarColor, bio, customStatus, status, replicatedInstances, homeUserId, profileUpdatedAt, discoverable, showActivity, profileStyle, cosmetics } = request.body;
     // Validate before resizing uploads, writing rows or queuing any federation effects.
+    if (cosmetics !== undefined && cosmetics !== null && !isCosmetics(cosmetics)) {
+      return sendError(reply, 400, 'cosmetics_invalid');
+    }
     if (profileStyle !== undefined && profileStyle !== null && !isProfileStyle(profileStyle)) {
       return sendError(reply, 400, 'profile_style_invalid');
     }
@@ -227,7 +230,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
     // Fetch the current user row upfront — used for:
     // 1. Write-protection guard (replicated users can't update durable fields)
     // 2. Change detection (only relay if values actually differ)
-    const DURABLE_PROFILE_FIELDS = ['displayName', 'avatar', 'banner', 'accentColor', 'avatarColor', 'bio', 'profileStyle'] as const;
+    const DURABLE_PROFILE_FIELDS = ['displayName', 'avatar', 'banner', 'accentColor', 'avatarColor', 'bio', 'profileStyle', 'cosmetics'] as const;
     const preUpdateUser = db.select().from(schema.users).where(eq(schema.users.id, request.userId)).get();
     if (!preUpdateUser) {
       return sendError(reply, 404, 'user_not_found');
@@ -244,6 +247,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       }
     }
 
+    if (cosmetics !== undefined) updateData.cosmetics = encodeCosmetics(cosmetics);
     if (profileStyle !== undefined) updateData.profileStyle = encodeProfileStyle(profileStyle);
 
     if (displayName !== undefined) {
@@ -416,6 +420,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
             avatarColor: preUpdateUser.avatarColor,
             bio: preUpdateUser.bio,
             profileStyle: decodeProfileStyle(preUpdateUser.profileStyle),
+            cosmetics: readCosmetics(preUpdateUser.cosmetics),
           };
 
           appendMutationLog(
@@ -466,7 +471,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
     }
 
     // Detect profile changes and stamp timestamp
-    const hasProfileChange = ['displayName', 'avatar', 'banner', 'accentColor', 'avatarColor', 'bio', 'customStatus', 'profileStyle'].some(f => f in updateData);
+    const hasProfileChange = ['displayName', 'avatar', 'banner', 'accentColor', 'avatarColor', 'bio', 'customStatus', 'profileStyle', 'cosmetics'].some(f => f in updateData);
     const hasDurableChange = DURABLE_PROFILE_FIELDS.some(f => f in updateData);
     if (hasDurableChange) {
       (updateData as Record<string, unknown>).profileUpdatedAt = Math.max(Date.now(), (preUpdateUser.profileUpdatedAt ?? 0) + 1);
@@ -584,6 +589,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           avatarColor: updatedUser!.avatarColor,
           bio: updatedUser!.bio,
           profileStyle: sanitized.profileStyle ?? null,
+          cosmetics: sanitized.cosmetics ?? null,
         };
 
         appendMutationLog(

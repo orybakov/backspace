@@ -383,9 +383,12 @@ export const useSpaceStore = create<SpaceState>((set, get) => ({
     next.set(key, {
       // Legacy producers omit the optional field. Preserve known account style;
       // a native/home delivery with explicit null still authoritatively resets.
-      user: user.profileStyle === undefined && existing
-        ? { ...user, profileStyle: existing.user.profileStyle }
-        : user,
+      user: existing && ((user.profileStyle === undefined && existing.user.profileStyle !== undefined) ||
+        (user.cosmetics === undefined && existing.user.cosmetics !== undefined)) ? {
+        ...user,
+        ...(existing && user.profileStyle === undefined ? { profileStyle: existing.user.profileStyle } : {}),
+        ...(existing && user.cosmetics === undefined ? { cosmetics: existing.user.cosmetics } : {}),
+      } : user,
       deliveredBy: deliveringOrigin,
       isHome: incomingIsHome,
       updatedAt: Date.now(),

@@ -134,6 +134,13 @@
       "when": 1791983519513,
       "tag": "0018_profile_studio",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1796640513379,
+      "tag": "0019_neon_collectibles",
+      "breakpoints": true
     }
   ]
 }

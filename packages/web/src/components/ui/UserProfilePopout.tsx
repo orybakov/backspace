@@ -146,7 +146,7 @@ export function UserProfilePopout({ user: propUser, onClose, anchor, placement =
     >
       {/* Banner */}
       <div
-        className="h-[80px] rounded-t-[12px]"
+        className="neon-banner h-[80px] rounded-t-[12px]"
         style={bannerSrc
           ? { backgroundImage: `url(${bannerSrc})`, backgroundSize: 'cover', backgroundPosition: 'center' }
           : { background: presentation.banner ?? bannerFallback }

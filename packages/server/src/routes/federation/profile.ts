@@ -11,7 +11,7 @@ import { connectionManager } from '../../ws/handler.js';
 import { and, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { isProfileStyle, encodeProfileStyle, type FederationRelayEvent, type FederationRelayProfileSnapshot } from '@backspace/shared';
+import { isProfileStyle, encodeCosmetics, encodeProfileStyle, type FederationRelayEvent, type FederationRelayProfileSnapshot } from '@backspace/shared';
 import { extractDomain } from './identity.js';
 
 /**
@@ -74,6 +74,10 @@ export async function hydrateReplicatedUserProfile(
     updates.profileStyle = encodeProfileStyle(profile.profileStyle);
   }
 
+  if (trustedStyleHome && !user.profileUpdatedAt && !user.cosmetics && profile.cosmetics) {
+    updates.cosmetics = encodeCosmetics(profile.cosmetics);
+  }
+
   if (Object.keys(updates).length === 0) return user;
 
   db.update(schema.users)
@@ -88,6 +92,7 @@ export async function hydrateReplicatedUserProfile(
         ? isNull(schema.users.profileUpdatedAt)
         : eq(schema.users.profileUpdatedAt, user.profileUpdatedAt),
       ...('profileStyle' in updates ? [isNull(schema.users.profileStyle)] : []),
+      ...('cosmetics' in updates ? [isNull(schema.users.cosmetics)] : []),
     ))
     .run();
 
@@ -315,6 +320,7 @@ export async function processProfileUpdateEvent(
       avatarColor: payload.avatarColor,
       bio: payload.bio,
       ...(payload.profileStyle !== undefined ? { profileStyle: encodeProfileStyle(payload.profileStyle) } : {}),
+      ...(payload.cosmetics !== undefined ? { cosmetics: encodeCosmetics(payload.cosmetics) } : {}),
       profileUpdatedAt: payload.profileUpdatedAt,
     })
     .where(and(

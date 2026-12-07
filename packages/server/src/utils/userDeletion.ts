@@ -270,6 +270,7 @@ export function tombstoneUser(uid: string, options?: TombstoneOptions): string[]
       banner: null,
       bio: null,
       profileStyle: null,
+      cosmetics: null,
       customStatus: null,
       accentColor: null,
       avatarColor: null,

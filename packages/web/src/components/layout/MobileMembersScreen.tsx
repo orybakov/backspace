@@ -93,6 +93,7 @@ function MobileMemberRow({
     <div
       onClick={() => onClickMember(member.userId)}
       className={rowClass}
+      data-plate={canonical.cosmetics?.plate}
     >
       <Avatar
         src={canonical.avatar}
@@ -105,7 +106,7 @@ function MobileMemberRow({
       <div className="flex-1 min-w-0">
         <Username
           username={displayName}
-          className={`text-[13.5px] leading-[1.2] font-medium truncate ${isOffline ? 'text-txt-tertiary' : (!colorStyle ? 'text-txt-primary' : '')}`}
+          className={`${!colorStyle && canonical.cosmetics?.name === 'chromatic' ? 'neon-row-name' : ''} text-[13.5px] leading-[1.2] font-medium truncate ${isOffline ? 'text-txt-tertiary' : (!colorStyle ? 'text-txt-primary' : '')}`}
           style={colorStyle}
         />
         {!isOffline && isFederationGlobeApplicable(canonical) && (

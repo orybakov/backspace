@@ -10,7 +10,7 @@ import * as schema from '../db/schema.js';
 import { setWorkerId } from '../utils/snowflake.js';
 import { signJwt, hashPassword, verifyPassword } from '../utils/auth.js';
 import { sanitizeUser } from '../utils/sanitize.js';
-import { DEFAULT_PROFILE_STYLE, encodeProfileStyle } from '@backspace/shared';
+import { DEFAULT_PROFILE_STYLE, encodeProfileStyle, NEON_REVENANT } from '@backspace/shared';
 import { connectionManager } from '../ws/handler.js';
 
 setWorkerId(23);
@@ -160,6 +160,20 @@ describe('Profile Studio — existing PATCH flow', () => {
     method: 'PATCH', url: '/api/users/@me', headers: { Authorization: `Bearer ${token}` }, payload,
   });
   const row = () => testDb.select().from(schema.users).where(eq(schema.users.id, DETACHED_ID)).get()!;
+  it('saves independent public equipment, preserves unrelated fields and broadcasts reset', async () => {
+    expect((await patch({ profileStyle: style, bio: 'Keep me' })).statusCode).toBe(200);
+    expect((await patch({ cosmetics: NEON_REVENANT })).json().cosmetics).toEqual(NEON_REVENANT);
+    await patch({ customStatus: 'Trying it on' });
+    expect(JSON.parse(row().cosmetics!)).toEqual(NEON_REVENANT);
+    expect((await patch({ cosmetics: { avatar: 'spectral-crown' } })).json().cosmetics).toEqual({ avatar: 'spectral-crown' });
+    const reset = (await patch({ cosmetics: null })).json();
+    expect(reset).toMatchObject({ cosmetics: null, profileStyle: style, bio: 'Keep me' });
+    expect(row().cosmetics).toBeNull();
+    expect(connectionManager.sendToUser).toHaveBeenCalledWith(DETACHED_ID, expect.objectContaining({ type: 'user_updated', user: expect.objectContaining({ cosmetics: null }) }));
+    expect((await patch({ cosmetics: { avatar: 'ghostline' }, bio: 'discard' })).statusCode).toBe(400);
+    expect(row().bio).toBe('Keep me');
+    expect((await patch({ cosmetics: NEON_REVENANT }, federatedToken())).statusCode).toBe(403);
+  });
   it('detached owner saves style; omission preserves; null resets and broadcasts', async () => {
     vi.mocked(connectionManager.sendToUser).mockClear();
     const save = await patch({ profileStyle: style });

@@ -1,4 +1,4 @@
-import { decodeProfileStyle, type User, type ReplicatedInstance } from '@backspace/shared';
+import { readCosmetics, decodeProfileStyle, type User, type ReplicatedInstance } from '@backspace/shared';
 import { schema } from '../db/index.js';
 
 export function sanitizeUser(row: typeof schema.users.$inferSelect, isSelf = false): User {
@@ -14,6 +14,7 @@ export function sanitizeUser(row: typeof schema.users.$inferSelect, isSelf = fal
       avatarColor: null,
       bio: null,
       profileStyle: null,
+      cosmetics: null,
       status: 'offline',
       customStatus: null,
       isAdmin: false,
@@ -47,6 +48,7 @@ export function sanitizeUser(row: typeof schema.users.$inferSelect, isSelf = fal
     avatarColor: (row.avatarColor as User['avatarColor']) ?? null,
     bio: row.bio ?? null,
     profileStyle: decodeProfileStyle(row.profileStyle),
+    cosmetics: readCosmetics(row.cosmetics),
     status: (row.status ?? 'offline') as User['status'],
     customStatus: row.customStatus,
     isAdmin: row.isAdmin === 1,

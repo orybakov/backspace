@@ -7,6 +7,7 @@ import { api } from '../../api/client';
 import type { InstanceInfoResponse } from '@backspace/shared';
 import { useUIStore } from '../../stores/uiStore';
 import { useAuthStore } from '../../stores/authStore';
+import { CollectiblesPanel } from './settingsPanels/CollectiblesPanel';
 import { AccountPanel } from './settingsPanels/AccountPanel';
 import { AppearancePanel } from './settingsPanels/AppearancePanel';
 import { VoicePanel } from './settingsPanels/VoicePanel';
@@ -21,7 +22,7 @@ import { useInstanceUpdateBadge } from '../../hooks/useInstanceUpdateBadge';
 import { SettingsSectionsProvider, useSettingsSectionsContext } from './SettingsSectionsContext';
 import { HiButton } from '../telemetry/answers/HiButton';
 
-type SettingsTab = 'account' | 'appearance' | 'voice' | 'privacy' | 'connections' | 'keybinds' | 'desktop' | 'instance';
+type SettingsTab = 'account' | 'collectibles' | 'appearance' | 'voice' | 'privacy' | 'connections' | 'keybinds' | 'desktop' | 'instance';
 
 export function SidebarSubLinks() {
   const ctx = useSettingsSectionsContext();
@@ -103,7 +104,7 @@ export function UserSettingsModal() {
   useEffect(() => {
     if (isOpen) {
       const requested = modalData.tab as SettingsTab | undefined;
-      if (requested && ['account', 'voice', 'privacy', 'connections', 'keybinds', 'instance'].includes(requested)) {
+      if (requested && ['account', 'collectibles', 'voice', 'privacy', 'connections', 'keybinds', 'instance'].includes(requested)) {
         // Only allow instance tab for admins
         if (requested === 'instance' && !isAdmin) {
           setTab('account');
@@ -158,7 +159,8 @@ export function UserSettingsModal() {
           <div className="glass-bubble rounded-lg p-2 flex-1 flex flex-col">
             <div className="text-[10px] font-semibold text-txt-tertiary uppercase tracking-wider px-3 py-1">{t('settings:nav.userSettings')}</div>
             <button onClick={() => handleTabClick('account')} aria-current={tab === 'account' ? 'page' : undefined} className={tabClass('account')}>{t('settings:nav.tabs.account')}</button>
-            <button onClick={() => handleTabClick('appearance')} aria-current={tab === 'appearance' ? 'page' : undefined} className={tabClass('appearance')}>{t('settings:nav.tabs.appearance')}</button>
+            <button onClick={() => handleTabClick('collectibles')} aria-current={tab === 'collectibles' ? 'page' : undefined} className={tabClass('collectibles')}>{t('settings:collectibles.title')}</button>
+              <button onClick={() => handleTabClick('appearance')} aria-current={tab === 'appearance' ? 'page' : undefined} className={tabClass('appearance')}>{t('settings:nav.tabs.appearance')}</button>
             <button onClick={() => handleTabClick('voice')} className={tabClass('voice')}>{t('settings:nav.tabs.voice')}</button>
             <button onClick={() => handleTabClick('privacy')} className={tabClass('privacy')}>{t('settings:nav.tabs.privacy')}</button>
 
@@ -222,6 +224,7 @@ export function UserSettingsModal() {
             <div className="glass-bubble rounded-lg p-2 space-y-0.5">
               <div className="text-[10px] font-semibold text-txt-tertiary uppercase tracking-wider px-3 py-1">{t('settings:nav.userSettings')}</div>
               <button onClick={() => handleTabClick('account')} aria-current={tab === 'account' ? 'page' : undefined} className={tabClass('account')}>{t('settings:nav.tabs.account')}</button>
+              <button onClick={() => handleTabClick('collectibles')} aria-current={tab === 'collectibles' ? 'page' : undefined} className={tabClass('collectibles')}>{t('settings:collectibles.title')}</button>
               <button onClick={() => handleTabClick('appearance')} aria-current={tab === 'appearance' ? 'page' : undefined} className={tabClass('appearance')}>{t('settings:nav.tabs.appearance')}</button>
               <button onClick={() => handleTabClick('voice')} className={tabClass('voice')}>{t('settings:nav.tabs.voice')}</button>
               <button onClick={() => handleTabClick('privacy')} className={tabClass('privacy')}>{t('settings:nav.tabs.privacy')}</button>
@@ -275,6 +278,7 @@ export function UserSettingsModal() {
                 </button>
               )}
               {tab === 'account' && <AccountPanel />}
+              {tab === 'collectibles' && user && <CollectiblesPanel key={user.id} user={user} />}
               {tab === 'appearance' && <AppearancePanel />}
               {tab === 'voice' && <VoicePanel />}
               {tab === 'privacy' && <PrivacyPanel />}

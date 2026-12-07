@@ -3,7 +3,7 @@ import { getDb } from '../db/index.js';
 import * as schema from '../db/schema.js';
 import { buildFederationHeaders, getOurOrigin } from './federationAuth.js';
 import { federationFetch } from './federationFetch.js';
-import { isProfileStyle, type FederationUserLookupProfile, type FederationUserLookupResponse } from '@backspace/shared';
+import { readCosmetics, isProfileStyle, type FederationUserLookupProfile, type FederationUserLookupResponse } from '@backspace/shared';
 
 const LOOKUP_TIMEOUT_MS = 10_000;
 
@@ -87,7 +87,7 @@ export async function lookupRemoteUser(peerOrigin: string, username: string): Pr
     ok: true,
     homeUserId: json.user.homeUserId,
     username: json.user.username,
-    profile: json.user.profile,
+    profile: { ...json.user.profile, ...(json.user.profile.cosmetics !== undefined ? { cosmetics: readCosmetics(json.user.profile.cosmetics) } : {}) },
   };
 }
 
@@ -153,6 +153,6 @@ export async function lookupRemoteUserByHomeId(peerOrigin: string, homeUserId: s
     ok: true,
     homeUserId: json.user.homeUserId,
     username: json.user.username,
-    profile: json.user.profile,
+    profile: { ...json.user.profile, ...(json.user.profile.cosmetics !== undefined ? { cosmetics: readCosmetics(json.user.profile.cosmetics) } : {}) },
   };
 }

@@ -4,6 +4,7 @@ import { useUIStore } from '../../stores/uiStore';
 import { useAuthStore } from '../../stores/authStore';
 import { api } from '../../api/client';
 import { AccountPanel } from '../modals/settingsPanels/AccountPanel';
+import { CollectiblesPanel } from '../modals/settingsPanels/CollectiblesPanel';
 import { AppearancePanel } from '../modals/settingsPanels/AppearancePanel';
 import { VoicePanel } from '../modals/settingsPanels/VoicePanel';
 import { ConnectionsPanel } from '../modals/settingsPanels/ConnectionsPanel';
@@ -21,6 +22,7 @@ interface MobileSettingsScreenProps {
 }
 
 type PanelTitleKey =
+  | 'settings:collectibles.title'
   | 'settings:nav.tabs.account'
   | 'settings:nav.tabs.appearance'
   | 'settings:nav.tabs.voice'
@@ -39,9 +41,10 @@ type PanelTitleKey =
  */
 const panelConfig: Record<
   string,
-  { titleKey: PanelTitleKey; body: (instanceVersion: string | null) => React.ReactNode }
+  { titleKey: PanelTitleKey; body: (instanceVersion: string | null, user: ReturnType<typeof useAuthStore.getState>['user']) => React.ReactNode }
 > = {
   account: { titleKey: 'settings:nav.tabs.account', body: () => <AccountPanel /> },
+  collectibles: { titleKey: 'settings:collectibles.title', body: (_, user) => user && <CollectiblesPanel key={user.id} user={user} /> },
   appearance: { titleKey: 'settings:nav.tabs.appearance', body: () => <AppearancePanel /> },
   voice: { titleKey: 'settings:nav.tabs.voice', body: () => <VoicePanel /> },
   privacy: { titleKey: 'settings:nav.tabs.privacy', body: () => <PrivacyPanel /> },
@@ -100,7 +103,8 @@ const sectionIcons: Record<string, React.ReactNode> = {
 export function MobileSettingsScreen({ initialPanel }: MobileSettingsScreenProps) {
   const { t } = useTranslation(['mobile', 'settings', 'common']);
   const pushMobileScreen = useUIStore((s) => s.pushMobileScreen);
-  const isAdmin = useAuthStore((s) => s.user?.isAdmin);
+  const user = useAuthStore((s) => s.user);
+  const isAdmin = user?.isAdmin;
   const updateBadge = useInstanceUpdateBadge();
 
   // The browser's Desktop panel builds its download links from the instance
@@ -128,7 +132,7 @@ export function MobileSettingsScreen({ initialPanel }: MobileSettingsScreenProps
       <div className="flex flex-col h-full bg-surface-base">
         <MobileScreenHeader title={t(panel.titleKey)} rightActions={<TransferIndicator />} />
         <div className="flex-1 overflow-y-auto p-4">
-          {panel.body(instanceVersion)}
+          {panel.body(instanceVersion, user)}
         </div>
       </div>
     );
@@ -144,6 +148,7 @@ export function MobileSettingsScreen({ initialPanel }: MobileSettingsScreenProps
   // binding that can never fire.
   const sections = [
     { id: 'account', label: t('settings:nav.tabs.account') },
+    { id: 'collectibles', label: t('settings:collectibles.title') },
     { id: 'appearance', label: t('settings:nav.tabs.appearance') },
     { id: 'voice', label: t('settings:nav.tabs.voice') },
     { id: 'privacy', label: t('settings:nav.tabs.privacy') },

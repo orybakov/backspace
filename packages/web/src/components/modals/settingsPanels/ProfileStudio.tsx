@@ -92,7 +92,7 @@ export function ProfileStudio({ user, style, onChange, onReset, bannerSrc, banne
             <span>{t('profileStudio.preview')}</span><span className="glass-pill rounded-full px-2 py-1 text-txt-primary">{t('profileStudio.live')}</span>
           </div>
           <div data-profile-preview className={`${presentation.className} profile-studio-preview-card bg-surface-channel`} style={presentation.style}>
-            <div className="h-[112px]" style={bannerSrc
+            <div className="neon-banner h-[112px]" style={bannerSrc
               ? { backgroundImage: `url(${bannerSrc})`, backgroundSize: 'cover', backgroundPosition: 'center' }
               : { background: presentation.banner ?? bannerFallback }} />
             <div className="px-5 pb-5">
