@@ -9,6 +9,7 @@ import './styles/appearance.css';
 import './styles/profileStudio.css';
 import './styles/visualFidelity.css';
 import './styles/winterLights.css';
+import { WinterAtmosphere } from './components/ui/WinterAtmosphere';
 import { initializeInterfaceScale } from './platform/interfaceScale';
 import { initializeAppearance } from './platform/appearance';
 
@@ -133,6 +134,7 @@ function render(): void {
       <ErrorBoundary>
         <BrowserRouter>
           <App />
+          <WinterAtmosphere />
         </BrowserRouter>
       </ErrorBoundary>
     </React.StrictMode>

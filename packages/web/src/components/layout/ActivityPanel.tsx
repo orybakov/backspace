@@ -153,7 +153,7 @@ export function ActivityPanel() {
         <h3 className="text-[20px] font-bold text-txt-primary mb-4 px-2">{t('social:activity.title')}</h3>
 
         {activeFriends.length === 0 && onlineFriends.length === 0 && offlineFriends.length === 0 ? (
-          <div className="text-center py-8">
+          <div className="winter-quiet text-center py-8">
             <div className="text-[16px] font-bold text-txt-primary mb-1">{t('social:activity.quietTitle')}</div>
             <div className="text-[14px] text-txt-tertiary max-w-[200px] mx-auto">
               {t('social:activity.quietDescription')}

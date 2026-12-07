@@ -2,7 +2,9 @@
   "winter": {
     "season": "新年活动",
     "title": "冬夜灯火",
-    "preferences": "冬夜灯火为所有空间启用节日配色。活动结束后，将恢复你的主题和强调色。"
+    "preferences": "冬夜灯火为所有空间启用节日配色。活动结束后，将恢复你的主题和强调色。",
+    "countdown_other": "距离新年还有 {{count}} 天",
+    "celebrate": "新年快乐！"
   },
   "appName": "Backspace",
   "actions": {

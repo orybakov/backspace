@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 70" fill="none">
+  <defs>
+    <g id="deer" fill="#e8d5b3">
+      <path d="M0 22q8-6 22-6l8-8 4 2-5 8 4 4-4 2-4-2q-5 6-16 7l-4 12-3-1 2-11-5 1-6 10-3-1 5-10Z"/>
+      <path d="m30 8-3-7m3 7 3-6m-2 6 6-4" stroke="#e8d5b3" stroke-width="1.5" stroke-linecap="round"/>
+    </g>
+    <radialGradient id="glow"><stop stop-color="#fff2c7"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
+  </defs>
+  <g fill="#ffe9b4"><circle cx="8" cy="50" r="1.4"/><circle cx="22" cy="44" r="1"/><circle cx="35" cy="52" r="1.6"/><circle cx="51" cy="42" r="1.1"/><circle cx="64" cy="48" r="1.8"/></g>
+  <path d="M14 47q30-6 60-3" stroke="#ffe9b4" stroke-opacity=".5" stroke-dasharray="2 5"/>
+  <path d="M118 46 196 30m-56 13 56-14m-26 9 26-9" stroke="#c9a874"/>
+  <use href="#deer" x="168" y="14"/><use href="#deer" x="206" y="10"/><use href="#deer" x="244" y="5"/>
+  <circle cx="275" cy="13" r="7" fill="url(#glow)"/><circle cx="275" cy="13" r="2" fill="#ff7a63"/>
+  <path d="M80 37h42l-6 15H92q-12 0-12-15Z" fill="#c4474b"/><path d="M76 56h46q8 0 9-6" stroke="#e2bb79" stroke-width="2.5" stroke-linecap="round"/><path d="M88 59v-5m20 5v-5" stroke="#e2bb79" stroke-width="2"/>
+  <path d="M84 39h36" stroke="#f1d39a" stroke-width="1.5"/><path d="M98 24h10l3 13H96Z" fill="#c4474b"/><circle cx="103" cy="21" r="4.5" fill="#f2d7bf"/><path d="M97 20q6-11 12 1" fill="#c4474b"/><circle cx="110" cy="13" r="2" fill="#fff"/><path d="M98 25q5 8 10 0" fill="#fff"/>
+  <path d="M84 31h11v7H84z" fill="#3f7b62"/><path d="M89 31v7" stroke="#e8c27e"/>
+</svg>
