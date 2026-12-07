@@ -23,7 +23,8 @@ A client learns who is sitting in a space's voice channels from the WS `ready`
 payload at connect time. Joining a space *without reloading* therefore needs the
 same bootstrap for the new space, or its voice channels render empty until a
 refresh. The server pushes a scoped `space_voice_state` snapshot from
-`ConnectionManager.addUserSpace` (the single join chokepoint), built by
+`ConnectionManager.addUserSpace` (the single join chokepoint), and after a role
+change to each member it may reach (`space_access_changed`), built by
 `buildSpaceVoiceState(spaceId, userId)` — the same VIEW_CHANNEL-filtered helper
 that feeds `ready`. The client applies it via `utils/voiceStateSync.applySpaceVoiceState`.
 See `docs/systems/websocket.md` → "Mid-session space join" for the full rationale
@@ -31,7 +32,7 @@ See `docs/systems/websocket.md` → "Mid-session space join" for the full ration
 
 ### Microphone pre-arm (iOS user-gesture discipline)
 
-`utils/voice.joinVoiceChannel` fires `AudioContext.resume()` and `AudioManager.setInputDevice(inputDeviceId)` (which ends in `getUserMedia({audio:…})`) **synchronously inside** the click handler, before the `connectFn(channelId)` call. iOS Safari only surfaces the microphone permission prompt when `getUserMedia` is invoked from inside an active user-gesture; the original flow only acquired the mic in `useLiveKit`'s `syncMic` effect, which fires AFTER `room.connect()` resolves (token fetch + WS handshake) — many awaits past the gesture window. iOS PWA standalone is especially strict and would silently never surface the prompt; the user would see "Waiting for others to join…" indefinitely until they locked/unlocked the device (which iOS treats as a fresh activation).
+`utils/voice.preArmMicrophone` (called by `joinVoiceChannel`, `startDmCall`, `joinDmCall` and `acceptIncomingDmCall`) fires `AudioContext.resume()` and `AudioManager.setInputDevice(inputDeviceId)` (which ends in `getUserMedia({audio:…})`) **synchronously inside** the click handler, before the `connectFn(channelId)` call. iOS Safari only surfaces the microphone permission prompt when `getUserMedia` is invoked from inside an active user-gesture; the original flow only acquired the mic in `useLiveKit`'s `syncMic` effect, which fires AFTER `room.connect()` resolves (token fetch + WS handshake), many awaits past the gesture window. iOS PWA standalone is especially strict and would silently never surface the prompt; the user would see "Waiting for others to join…" indefinitely until they locked/unlocked the device (which iOS treats as a fresh activation).
 
 Pre-arm is fire-and-forget: the mic acquisition runs in parallel with the LiveKit handshake, and `AudioManager.inputSwitchChain`'s serialization guarantees `useLiveKit.syncMic`'s subsequent call short-circuits on the already-acquired `currentStream` (no double prompt, no second `getUserMedia`).
 
@@ -70,6 +71,8 @@ disconnect, displacement, and rejected joins remain terminal and clean up
 immediately — a join refused for the room the user is still holding ends that
 session on the spot rather than letting it idle out the grace period.
 
+A short LiveKit reconnect is not a leave for the sounds: `SoundController` counts the user in the room while `voiceConnectionStatus` is `reconnecting` (`isInVoiceRoom`), so neither the disconnect nor the join cue plays, and it keeps its participant and stream-watcher baselines until the room is connected again (a full reconnect drops every remote participant in between). `useLiveKit` sets `isLiveKitConnected` and the status in one update, for a signal resume (`SignalReconnecting`) as for a full reconnect. A reconnect that gives up plays the disconnect cue.
+
 On the client, a LiveKit disconnect is terminal only for `DUPLICATE_IDENTITY`,
 `PARTICIPANT_REMOVED` and `ROOM_DELETED`. Every other reason keeps
 `currentVoiceChannelId` so the session can be resumed, and surfaces a Retry
@@ -84,19 +87,80 @@ current channel as a reconnect whenever `voiceConnectionStatus` is
 
 States: `ringing` → `active` → destroyed
 
-| Event | Action | State |
-|-------|--------|-------|
-| `dm_call_start` | Room created, caller bound, 60s timeout starts | ringing |
-| `dm_call_incoming` | Broadcast to DM members (excludes caller) | ringing |
-| `dm_call_accept` | First accept: ringing→active. Late joins welcome (group DM) | active |
-| `dm_call_reject` | Room destroyed, caller unbound | — |
-| `dm_call_end` | All participants unbound, room destroyed | — |
-| Timeout (60s) | Auto-cleanup if still ringing, broadcast `dm_call_ended` | — |
+A call's rules depend on its conversation. A 1-on-1 call ends when either side
+ends or declines it. A group call is shared: members come and go, and it ends
+only when nobody is left in it. The room records which kind it is when it is
+created (`DmRoomMeta.group`, from `isGroupConversation` in
+`utils/dmConversation.ts`: every DM row that may not be a 1-on-1, so an owned
+row or a row with a UUID key).
+
+| Event | 1-on-1 | Group | State |
+|-------|--------|-------|-------|
+| `dm_call_start` | Room created, caller bound, 60s timeout starts | same | ringing |
+| `dm_call_incoming` | Broadcast to DM members (excludes caller) | same | ringing |
+| `dm_call_accept` | First accept: ringing→active, caller and acceptor seated | same; later accepts join the running call (late join) | active |
+| `dm_call_reject` | Room destroyed, `dm_call_rejected` to all members | Decliner added to `declinedUserIds`, `dm_call_rejected` to the decliner only. If the call still rings and every member but the caller has declined, it ends as in a 1-on-1. Ignored from the caller or a participant | destroyed, or unchanged |
+| `dm_call_end` | Room destroyed, `dm_call_ended` to all members | From the caller of a call nobody joined: ends it. From a participant: that participant leaves (`voice_state_update` leave), and the call ends when it was the last one. From anyone else: ignored | destroyed, or unchanged |
+| Timeout (60s) | Still ringing: room destroyed, `dm_call_ended` | same (nobody but the caller joined) | destroyed |
+
+Ends go through `ConnectionManager.endDmRoom`, which unbinds the voice
+sessions, sends a `voice_state_update` leave for each participant still
+seated, then the end event. A ringing call its caller leaves behind by
+starting another call or joining a voice channel ends the same way, through
+`endRingingCallsPlacedBy`, and its end is relayed to the peers. A leave the
+ConnectionManager makes itself (voice-session grace, account deletion, a
+relayed seat moving a member out of another room) goes through
+`leaveCurrentRoomAnnounced`, which tells the room's viewers and ends a DM call
+it leaves empty. The group
+rules live in `leaveGroupDmCall` and `declineGroupDmCall` on the
+ConnectionManager, used by both the local handlers (`ws/events.ts`) and the
+relayed ones (`routes/federation/events/calls.ts`).
+
+**Starting a call in a DM that has one.** `dm_call_start` in a DM whose call
+is hosted here joins that call for a member who is not in it (the same path as
+`dm_call_accept`), so two members pressing call at once end up in one call. A
+member already in it (a participant, or the caller of a call still ringing,
+from another tab) gets `error { code: 'dm_call_in_progress', dmChannelId }` on
+the sending socket only. So does any member while the DM's call hosted on
+another instance is live: a second call here would split the conversation, and
+the host minted the room tokens when its call started, so a late join through
+this instance is not possible. The client clears its calling state on that
+refusal. That call counts as live while its record here still rings (the
+host's end or the 60 s ring timeout ends that), or while a member here is in
+it (`FederatedCallEntry.joinedUserIds`). The starter's own place in it counts
+only while another of their sessions holds it: the socket that starts a call
+holds none, and a place no voice session holds any more is gone, so the
+starter leaves it first (`leaveJoinedFederatedCall`). Any other record is one
+the host's end never replaced (a 1.8.0 host ends a call on a voice-session
+grace or a voice channel join without telling its peers, and a relay can be
+lost). It is dropped, and the start goes on. This holds for 1-on-1 and group
+calls alike.
+
+**Client.** The DM header call button (desktop `MainContent`, mobile
+`MobileChatScreen`) becomes a join button when the DM's instance reports
+people in its call (`voiceUsers` for the DM id, `isDmCallRunning`).
+`joinDmCall` does what accepting a ring does: sets `activeDmCall`, sends
+`dm_call_accept` and connects within the click. A call that is still ringing
+has nobody seated, so the button still reads start there; the server turns that
+start into a join. `dm_call_accepted`, `dm_call_ended` and `dm_call_rejected`
+change the client's call state only when they name the call it holds
+(`dmCallEventIsOurs`: the DM id, or the conversation key through the DM list).
+Every member of a DM hears each accept (late joins included) and the call's
+end, and a member calling another DM, in another call, or in a voice channel
+must stay where it is.
+
+A refused `dm_call_accept` carries a code too, on the sending socket only:
+`dm_call_not_found` when the call is gone by the time the accept arrives,
+`not_dm_member`, or `validation_failed`, with the call id the client sent in
+`dmChannelId`. A client that joined that call on its side (`joinDmCall`, the
+incoming modal) leaves it again on `dm_call_not_found` or `not_dm_member`.
 
 **Edge cases:**
-- Starting new call cancels any other ringing calls by same caller
+- Starting a new call, or joining a voice channel, ends any other call the same caller still rings, and the end is relayed to the peers (`endRingingCallsPlacedBy`; the voice join seats the user first, so the end does not unbind the new session)
 - Socket close during ringing → auto-cleanup
-- Participants drop to 0 in active state → room destroyed
+- Socket close during ringing also relays the end to the peers
+- Participants drop to 0 in active state → room destroyed, also when the last one leaves through a voice-session grace expiry, by joining another room, or through account deletion (`forceDisconnectUser`), and the end is relayed to the peers (the ring-timeout fan-out hook covers the ConnectionManager's own ends)
+- `ready` does not report a ringing group call to a member who declined it, so a reload within the ring does not ring them again
 
 ---
 
@@ -123,13 +187,39 @@ All `dm_call_*` signaling events (`start`, `accept`, `reject`, `end`) are relaye
 | `host_unreachable` | true | A FederatedCallEntry's `federatedCallHost` peer transitions out of `active`, OR the 30s sentinel detects a non-active host for an existing entry. | Clear `activeDmCall` + `incomingCall`, disconnect LK, warning toast (*"Call ended — {label} became unreachable."*). |
 | `no_recipient` | true | Remote returned 200 but had no reachable recipient (Path A: all members offline; Path B: zero participant matches). Caller fast-fails within the relay round-trip; ring room destroyed. | Clear `outgoingCall`, disconnect LK, warning toast (*"{peerLabel} couldn't ring anyone."*). Folds into multi-failure info copy when not the sole failure. |
 
+A `start` failure with the reason `identity_not_accepted` was never sent: the caller is a federated account here whose home is a third instance, which that peer does not accept from this instance (federation.md, "Who a call relay names"). It is terminal or not like any other start failure, and its toast is the generic *"Call to {peerLabel} could not be placed."*. An `accept` relay to the host fails the same way, terminal, when the host would accept no name for the member.
+
 **Accept-rollback semantics.** `handleDmCallAccept` Path 2 transitions the `FederatedCallEntry` to active and broadcasts `dm_call_accepted` optimistically so the acceptor's UI flips immediately. If the B→host relay fails, the server clears the entry, fans `dm_call_undeliverable { phase: 'accept', terminal: true }` out to all ringed users on B (via `sendToFederatedCallUsers`), and the client tears its call state back down.
 
 **Reject / end are optimistic.** Local state is cleared before the relay is awaited because the user's intent is to terminate. If the relay fails, the originator receives an informational `dm_call_undeliverable { terminal: false }` so they know remote peers may briefly display stale state; no local rollback.
 
-**Ring-timeout fan-out.** When the host's 60 s ringing timeout fires without an accept, `dm_call_end` is fanned out to all remote peers so stranded Path-A/B ringees on other instances exit their ring state instead of lingering. Registered via `connectionManager.setRingTimeoutFanoutHook` from the WS events module.
+**Group calls across instances.** The group rules above hold on both sides
+when both run this version. `FederationCallPayload.perMember` says so on the
+wire: the host sets it on a group call's `dm_call_start` ("I apply the group
+rules and relay the end to every peer"), and an entry holder sets it on a
+group member's relayed `dm_call_accept` ("I will tell you when this member
+leaves, also when they just go away"), `dm_call_end` and `dm_call_reject`
+("only this member left or declined; I keep the call for my other members").
+Peers up to 1.8.0 never send it.
 
-**Remaining edge.** When a non-host participant ends an active call and the relay to the host fails, the host's `activeDmCall` marker lingers until manual end — LK `ParticipantDisconnected` tears down the voice UI but does not clear the DM-call marker on the host side. This is the caller-side mirror of the remote-participant problem and is not covered by the Remote-Participant Host Unreachable Eviction mechanism above (which only reasons about FederatedCallEntry state). Tracked separately.
+- *Host.* A relayed `dm_call_accept` of a group call that carries `perMember` seats the remote member in the room under their local row (`DmRoomMeta.remoteParticipants` records the peer that relayed them), so the room is not empty while they are in it and voice states list them. A seat they hold in another room here is left first, and told (`leaveCurrentRoomAnnounced`), so that room cannot stay active and empty. An accept without `perMember` (a 1.8.0 peer, or any 1-on-1) seats nobody: such a sender does not relay a member's leave when they close the tab, so the call ends with its last seated participant, as in 1.8.0. A relayed `dm_call_end` with `perMember` takes that member out and ends the call only when they were the last one in; a relayed `dm_call_reject` with `perMember` only records the decline. Either one from a member who is not in the call changes nothing. When a group call ends, `dm_call_end` goes to every peer that homes a member, the sender too, since its other members may still be ringing. Every relay the host signs names, per peer, a user that peer accepts (`callRelayActor` in `utils/callFanout.ts`): the member whose action it was when they are homed on the host or on that peer, the caller otherwise, and nothing is sent to a peer that accepts neither. A peer refuses an actor homed on a third instance, so a relayed accept or 1-on-1 end passed on to the other peers names the caller, not the remote member who acted; the accept says who answered in `answeredBy`. The start follows the same rule, so a federated account here whose home is a third instance cannot ring members on other peers (federation.md, "Who a call relay names"). When a peer leaves `active`, `onPeerDeactivated` calls `dropRemoteCallParticipants`, which takes that peer's members out of the calls hosted here and ends a call it leaves empty.
+- *Entry holder.* `FederatedCallEntry.group` is set only for a group call whose `dm_call_start` carried `perMember`. `handleDmCallAccept` Path 2 records the acceptor in `FederatedCallEntry.joinedUserIds` (any call) and binds their voice session to the accepting socket (`setVoiceWs`); a `voice_status` from a new socket rebinds it after a reconnect. Before that the acceptor leaves the voice room they hold here and any other call hosted on a peer. Path 2 `dm_call_end` from a joined member drops them and relays the end with `perMember`; from anyone else it is ignored and nothing is relayed. Path 2 `dm_call_reject` from a member not in the call removes them from `ringedUserIds`, sends `dm_call_rejected` to that member only and relays the decline with `perMember`. In both cases the entry stays for its other members until the host's own `dm_call_end` says the call is over.
+- *A member who goes away.* A joined member also leaves without hanging up: their voice session is gone past the reconnect grace (a closed tab, a reload, a lost network), they join a voice channel or another call here, they send `voice_leave` here (the client does when it joins voice on another instance), or their account is deleted. `leaveJoinedFederatedCall` (registered as `setFederatedCallLeaveHook` for the ConnectionManager's own cases) takes them out of `joinedUserIds`. In a group call it relays `dm_call_end` with `perMember`, so the host drops their seat and ends the call with its last participant. In any other call (a 1-on-1, or a group call from a 1.8.0 host) nothing is relayed, as in 1.8.0, where only a hang-up ends such a call: the member only stops counting as in the call here, which is what lets a later start through (see "Starting a call in a DM that has one").
+
+How a 1.8.0 peer and this version meet:
+
+| Case | What happens |
+|------|--------------|
+| Host here, a member on a 1.8.0 peer joins | The 1.8.0 accept has no `perMember`, so the member is not seated, as with a 1.8.0 host. The call ends with its last seated participant; voice states do not list them. |
+| Host here, a member on a 1.8.0 peer hangs up | The 1.8.0 peer ends the call for all its own members and relays the end without `perMember`. Its members were never seated, so members here and on other peers stay in. (A seat that peer relayed in with `perMember` before, if any, is taken out, and a call that leaves empty ends.) |
+| Host here, a member on a 1.8.0 peer declines | The 1.8.0 peer stops the ring for all its members and relays the decline without `perMember`. The host records the decline; the call goes on. A ringing call ends on its 60 s timeout unless someone answers. |
+| Host here, call ends | The end reaches a 1.8.0 peer as before; it ends the call for its members. |
+| Host on a 1.8.0 peer, members here | The `dm_call_start` has no `perMember`, so the entry here keeps the 1.8.0 rules: a member's end or decline ends the call for every member here and is relayed, without `perMember` on the accept, end or decline. The 1.8.0 host ends the whole call on it, as it always did. A member who goes away without hanging up only leaves the entry here; nothing is relayed. |
+| Accepts in either direction | A 1.8.0 host does not seat remote acceptors. A host here seats only an acceptor of a group call whose accept carries `perMember`, which only this version sends. |
+
+**Ring-timeout fan-out.** When the host's 60 s ringing timeout fires without an accept, `dm_call_end` is fanned out to all remote peers so stranded Path-A/B ringees on other instances exit their ring state instead of lingering. Registered via `connectionManager.setRingTimeoutFanoutHook` from the WS events module. The same hook (`fanOutCallEnd`) relays the other ends the host makes on its own: a ringing caller's socket closing, the last participant's voice grace running out, account deletion, a peer's participants dropped by `dropRemoteCallParticipants`, a relayed seat that empties another call, and a group call ended by a relayed end or decline.
+
+**Remaining edge.** A remote participant's leave reaches the host only through a relayed `dm_call_end`, sent on a hang-up or when their entry holder sees them go (above). If that relay fails while the peer stays `active`, the host keeps them seated and the group call does not end when everyone else leaves; it ends when the peer stops being active or the server restarts. The other direction: if the host's final `dm_call_end` does not reach an entry holder, its entry no longer refuses a start once nobody there is in the call, and it is dropped once its 60 s ring window has closed (`dropFederatedCallIfIdle`). When a non-host participant ends an active 1-on-1 call and the relay to the host fails, the host's `activeDmCall` marker lingers until manual end: LK `ParticipantDisconnected` tears down the voice UI but does not clear the DM-call marker on the host side. This is the caller-side mirror of the remote-participant problem and is not covered by the Remote-Participant Host Unreachable Eviction mechanism above (which only reasons about FederatedCallEntry state). Tracked separately.
 
 ### Remote-Participant Host Unreachable Eviction
 
@@ -158,12 +248,15 @@ Path B enables calls to ring for federated users even when no local DM channel h
 The in-memory call state (`FederatedCallEntry`) is keyed by `federatedId` (not `dmChannelId`):
 
 - `dmChannelId` is **nullable** — null for Path B scenarios where no local DM channel exists
-- `ringedUserIds` tracks all users who were notified of the incoming call, used for end-call cleanup
+- `ringedUserIds` tracks all users who were notified of the incoming call, used for end-call cleanup. A group decliner is removed from it
+- `joinedUserIds` tracks the local users in the call through this instance, each with their voice session bound here; in a group call only they can end their part of it, and while it is non-empty (or the call still rings) a start in the DM is refused
+- `group` is set at creation when the conversation is a group (from the local row, or from the key's shape when there is none, Path B) and the host's `dm_call_start` carried `perMember`
+- The 60 s ring window set at creation keeps running after the first accept: members here who were rung may still answer until it closes. A call still ringing then ends; an answered one with nobody here in it is dropped silently, at once if that happens after the window (`leaveFederatedCallEntry` / `dropFederatedCallIfIdle`). Silent, because a member in the call through another instance must not be told it ended
 - `callerId`, `callerHomeUserId`, `callerHomeInstance` identify the caller across instances
 
 ### Late-Bind dmChannelId
 
-When `findOrCreateDmChannel` creates a local DM channel during an active federated call (e.g., the first message arrives while a call is ringing), it binds the `dmChannelId` on the existing `FederatedCallEntry`. This transitions the call from Path B to Path A delivery without interrupting the call.
+When the relayed first message creates a local 1-on-1 copy (`findOrCreateOneOnOne`, then `lateBindFederatedCall` in `processCreateEvent`) during an active federated call (e.g., the first message arrives while a call is ringing), it binds the `dmChannelId` on the existing `FederatedCallEntry`. This transitions the call from Path B to Path A delivery without interrupting the call.
 
 ### Token Generation & Room Identity
 
@@ -189,9 +282,17 @@ When `findOrCreateDmChannel` creates a local DM channel during an active federat
 
 ### Client-Side Call Routing
 
-**`callOrigin`:** Set to the WS origin that delivered the `dm_call_incoming` event (the home instance), NOT the call host URL. Accept/reject/end route through this WS. The home instance's server finds the `FederatedCallEntry` and relays to the host via S2S HTTP. This is reliable regardless of whether the client has a multi-instance WS to the host.
+**Each call slot carries its own reference (`DmCallRef`, `stores/voiceStore.ts`).** `incomingCall` and `activeDmCall` hold `dmChannelId` (the conversation's id on the instance the call goes through, null only when that instance has no copy, Path B), `federatedCallId` (the call's key) and `callOrigin`; a ring also holds its LiveKit credentials (`livekit`) until the connect uses them once. `outgoingCall` is always hosted on the conversation's own instance. A ring that arrives during a call therefore never changes where the call's hang-up goes or which token a Retry uses. `dmChannelId` never holds the key: `utils/dmCall.ts` derives the origin (`dmCallOrigin`), the id LiveKit connects under (`dmCallRoomKey`, the key for Path B) and the conversation the client can open (`dmCallChannelId`, the copy another connection has under the key, used by "return to call", the DM headers and the mobile call screens through `useActiveDmCall`).
 
-**`handleAccept`:** Sets `activeDmCall` and clears `incomingCall` directly in the click handler — does not wait for the server's `dm_call_accepted` response (races with `connectFn`'s async AudioContext resume).
+**`callOrigin`:** Set to the WS origin that delivered the `dm_call_incoming` event (the home instance), NOT the call host URL. Null means the conversation's own origin. Accept/reject/end route through this WS. The home instance's server finds the `FederatedCallEntry` and relays to the host via S2S HTTP. This is reliable regardless of whether the client has a multi-instance WS to the host. `sendDmCallEnd` is the one place a client ends a call; every hang-up goes through `handleDisconnectAction`.
+
+**Accepting (`acceptIncomingDmCall`):** Sets `activeDmCall` from the ring and clears `incomingCall` directly in the click handler. It does not wait for the server's `dm_call_accepted` response (races with `connectFn`'s async AudioContext resume). Starting, joining and accepting a call arm the microphone inside the tap (`preArmMicrophone`, see "Microphone pre-arm"). The desktop video button starts or joins the same call and turns the camera on once LiveKit has connected (`turnCameraOnInDmCall`).
+
+**`dm_call_accepted` enters the call only for the caller** (the session with `outgoingCall`, when the event names that call). An acceptor entered it in the click. Being LiveKit-connected says nothing: a session sitting in a voice channel while the call was answered on another device stays out.
+
+**Who answered.** The server names the member who answered in `dm_call_accepted.answeredBy`, by federated identity (`userRelayIdentity` for a member here; the relayed `answeredBy`, or `acceptor` from a 1.9.0 peer, for a member elsewhere). The client clears `incomingCall`, and with it the ringtone, only when the event names the ringing call and the member who answered is the signed-in user (`acceptStopsRing`, `isMyIdentity`: home user id and home host). In a group call another member's answer therefore leaves the ring on, so this member can still join until the ring window closes; the user's own answer on another session stops it. An event without `answeredBy` (a server up to 1.9.0) stops it as before.
+
+**One call at a time across instances.** Joining a voice channel on another instance than the DM call goes through sends `voice_leave` to the call's instance (which leaves the call there as a voice join would) and cancels a call still ringing there; entering a DM call sends `voice_leave` to a voice channel on another instance than the call's (`clearSpaceVoiceForDmCall`). On the same instance the server's own `voice_join` / `dm_call_accept` does it. A `ready` from an origin that reports no call tears down only a call that goes through that origin.
 
 **Passive ready handler:** On page refresh/restart, the ready payload includes active calls but the client does NOT auto-connect to LiveKit. Users must re-accept. This prevents identity slot wars when the same user has multiple sessions.
 
@@ -203,7 +304,7 @@ When `findOrCreateDmChannel` creates a local DM channel during an active federat
 
 ### SoundController Federation Awareness
 
-The `SoundController` uses `isSelf(id)` which checks against BOTH `currentUser.id` (local snowflake) and `currentUser.homeUserId` (federated home ID). In federated calls, `updateParticipants` resolves identity to the local snowflake when `activeDmCall` is set, but reverts to raw `homeUserId` when it's cleared during disconnect. Both formats must be recognized as "self" to prevent phantom join/leave sounds.
+A participant id is the call's instance's row id, or, in a federated call while the DM is not resolved (when `activeDmCall` is cleared during disconnect), the LiveKit identity's home user id. `SoundController`'s `isSelf(id)` accepts both: the id the call's instance gave the user (`getMyUserIdForOrigin` of `voiceSessionOrigin`: the voice channel's origin, or the DM call's `dmCallOrigin`; `''` when there is no call, so the session row's `id` counts only when there is no call or the call is on the page's instance) and the user's home identity id (`homeIdentityOf(user, '').userId`). Without either, the user's own join and leave would play the sounds for someone else's. The identity rule is client-federation.md §5.
 
 **Disconnect teardown:** `roomRef` is set to `null` before calling `destroyRoom()`. This prevents `ParticipantDisconnected` events (fired during teardown) from triggering `updateParticipants`, which would cause `user_leave` sounds for departing participants alongside the disconnect sound.
 
@@ -220,7 +321,7 @@ Three independent muting mechanisms:
 
 ### 1. User Self-Mute/Deafen
 - Client toggles in `voiceStore`
-- Broadcasts via `voice_status` WS event
+- Broadcasts via `voice_status` WS event. Every control goes through `handleMuteAction` / `handleDeafenAction` (`utils/voiceActions.ts`): the desktop control bar, the channel sidebar, and through `toggleMuteFromControl` / `toggleDeafenFromControl` (which read the space restrictions with `getSpaceEnforcementState`) the mobile call screen, the mobile mini bar and the keybinds. The store's `toggleMic` / `toggleDeafen` alone change only local state
 - If also space-muted, remains effectively muted
 
 ### 2. Space Mute/Deafen (moderator, persisted)
@@ -241,6 +342,7 @@ Three independent muting mechanisms:
 ### Move & Disconnect
 - `voice_move`: Requires MOVE_MEMBERS. Same space only. Preserves voice status.
 - `voice_disconnect`: Requires DISCONNECT_MEMBERS. Full teardown.
+- Space mute/deafen, move and disconnect of another member also require outranking them in the role hierarchy (permissions.md, "Role hierarchy"); a refusal is a WS `error` with `code: 'role_hierarchy'`.
 
 ---
 
@@ -317,6 +419,12 @@ ScreenShareConfig {
 - `allowCustomBitrate` toggle
 - `bitrateMatrixOverrides` (JSON sparse overrides)
 
+**Whose limits apply.** The instance that issued the LiveKit token, not the user's home: its SFU carries the stream and its admin set the caps. `useLiveKit.connect` records that origin in `voiceStore.livekitHostOrigin` when it fetches the token (`getApiForOrigin(getChannelOrigin(channelId))`, for space channels and DM calls alike; `''` = home) and asks that instance for its document with `settingsStore.fetchStreamingLimitsFor(origin)` on every join. A token relayed through S2S for a federated DM call hosted elsewhere records `null`: the client holds no session there, so the defaults apply. `utils/streamHostLimits.ts` resolves the recorded origin: `getStreamHostLimits()` feeds `buildScreenShareOptions` and `resolveNativeOverdrive`, and `useStreamHostLimits()` feeds `StreamQualityControls`, `StreamTile`'s quality label and the live-settings effect in `useLiveKit`, whose dependencies include the limits so a document that arrives after the share started is applied to the running encoder. Home's document stays in `settingsStore.streamingLimits` (it also carries home's discovery flags); others live in `settingsStore.streamingLimitsByOrigin`. A failed refresh keeps the last document that host sent; an origin that never answered falls back to the defaults, never to home's document. `StreamHostSubtitle` shows "Limits set by <host>" under the Stream Settings title (popover and setup drawer) when the host is not home, and the custom-bitrate line names the host.
+
+**Effective config, never written back.** `effectiveScreenShareConfig(config, limits)` (`utils/screenShare.ts`, pure) fits the saved config to the host's limits at use time: nearest allowed height (a disallowed `'native'` becomes the highest allowed height, and only-native allowed gives `'native'`), nearest allowed frame rate, and the custom bitrate dropped where not allowed or clamped to the range. An empty allowlist leaves its value alone. `buildScreenShareOptions`, `resolveNativeOverdrive`, the highlighted pills and the stream tile label all use it. Nothing writes the fitted values into `screenShareConfig`: the saved choice is the user's, so a strict host (or a stricter home policy) caps this stream without lowering the next one. Only a click in the controls saves.
+
+**Enforcement is client-side only.** LiveKit's `VideoGrant` has no bitrate, resolution or frame-rate field, and the publish goes from the client straight to the SFU without passing the Backspace server, so no instance can enforce these caps on a modified client. The host's server takes part only when it issues the token. Server-side enforcement would need a LiveKit feature, not a Backspace protocol change.
+
 ### Start flow — `ScreenShareSetup` (stage, then publish)
 
 Every screen share starts from one screen, `ScreenShareSetup` (mounted once in `App.tsx`, opened through `screenShareSetupStore`). The control-bar button, the keybind, the mobile call screen and "Change stream" on the local tile all open it; nothing calls capture directly.
@@ -327,7 +435,7 @@ The pipeline in `utils/screenShare.ts` is **stage → publish**:
 |------|----------|--------------|
 | Stage | `stageScreenCapture()` | `getDisplayMedia()` with constraints built from `screenShareConfig`. Returns a live but **unpublished** `MediaStream`, previewed in the setup screen. Browsers open their native prompt here, so it must run inside a click. |
 | Tune | `applyStagedCaptureConfig(stream)` | Re-applies resolution/frame rate/content hint to the staged track when the config changes. Local only, no SFU renegotiation — the reason quality can be adjusted after picking. |
-| Publish | `publishScreenShare(room, stream)` | `publishTrack()` for the video track (source `ScreenShare`; codec, `screenShareEncoding`, dynacast-managed VP8 simulcast backup) and the audio track if present (source `ScreenShareAudio`; high-quality stereo music preset). Sets `isScreenSharing`, retries sender parameters until the sender is ready, and re-asserts them after bandwidth estimation converges. |
+| Publish | `publishScreenShare(room, stream, { sourceId, pickerMode })` | `publishTrack()` for the video track (source `ScreenShare`; codec, `screenShareEncoding`, dynacast-managed VP8 simulcast backup) and, when System Audio is on at Start, the audio track if present (source `ScreenShareAudio`; high-quality stereo music preset). Audio captured while the toggle is now off is not published: it is stopped where the desktop app can capture it again, and set aside elsewhere. Sets `isScreenSharing`, retries sender parameters until the sender is ready, and re-asserts them after bandwidth estimation converges. |
 | Cancel | `stopStagedCapture(stream)` | Stops the staged tracks. Closing the setup screen never sends a frame. |
 
 The card is a fixed, near-viewport `glass-modal` surface (viewport width minus 6 rem, capped at `max-w-6xl`, 88 % of the app-scaled height) so the layout never jumps with its content. Where the app lists sources, a segmented control under the header switches **Screens / Windows** (with a window search field on the Windows tab). Browsers and system-picker mode have no such control: their picker decides, and the stage reports what came back instead. The source area is a **stage**: the app's thumbnail grid, or in browsers and system-picker mode an empty stage (monitor illustration, "Choose screen" button) that becomes the full-size live preview once staged.
@@ -345,15 +453,58 @@ Source picking differs by platform, the rest of the screen is identical (drawer,
 - **Electron, system picker (`getScreenSharePickerMode()` → `'system'`, i.e. a Wayland session):** the compositor's screencast portal picks. Listing sources would open the portal on every open, so nothing is enumerated; the "Choose" card (hint: "Your system will ask…") calls `getDisplayMedia()`, the main process enumerates inside the request, the portal returns the single chosen screen or window, and main answers with it directly (no one-tile grid). The renderer sends `setScreenShareAudioPreference(shareAudio)` ahead of the request since no tile carries it. One source per share is inherent to the portal; there is no app-wide grant.
 - **Browser (Voice deployment patch):** tune quality and audio before choosing. The "Choose" card calls `getDisplayMedia()` inside the click; when its promise resolves, `stage()` immediately awaits the shared `handleStart()` publication handler. No second Start click, focus event, timer or React effect is required, so publication continues when Chrome focuses the selected tab. The browser's native picker and consent remain mandatory. Electron retains staged preview and explicit Start. Closing setup while the picker is pending invalidates the generation and stops late capture; a changed/missing room is rejected before publication. A synchronous publication guard prevents duplicate starts; Cancel/Escape and the browser's Stop sharing remain available during negotiation. Publication checks track liveness and the setup generation, room object and voice intent (channel/DM/call origin/call id) before and after each publish await. A stale completion independently rolls back published audio and video without setting the global sharing flag. Failed publication releases all staged tracks. On success ownership transfers to LiveKit before setup closes.
 
-A `shareAudio` change after staging cannot be applied to the held stream (audio is decided at capture); the screen shows a note and the user re-picks. Codec changes while live go through `republishScreenShare(room)`: the same `MediaStreamTrack` is unpublished and published again under the new options, so no re-capture and no second prompt. `handleScreenShareUnpublished` ignores the unpublish that this swap emits.
+A `shareAudio` change after staging is honoured at Start where it can be: turned off, the staged audio is not published; turned on, the desktop app adds loopback audio right after Start when the capture came from a tile it listed in picker mode `'app'` (`canAddScreenShareAudioLater(selectedId, pickerMode)`). Only where that does not apply (browsers, system-picker and prompted desktop captures) does the screen show the re-pick note. `handleStart` passes the tile's id and the picker mode to `publishScreenShare` for that reason. Codec changes while live go through `republishScreenShare(room)`: the same `MediaStreamTrack` is unpublished and published again under the new options, so no re-capture and no second prompt. `handleScreenShareUnpublished` ignores the unpublish that this swap emits.
 
 **Who broadcasts the stop.** `voice_status` is what carries `isScreenSharing` to clients that are not in the LiveKit room (`MobileSpacesScreen`, `MobileVoiceJoinSheet` read `wsStatus?.isScreenSharing`), so every stop has to emit it or a stale "sharing" indicator stays up. `stopScreenShare()` and `handleScreenShareUnpublished()` each call `broadcastVoiceStatus()` themselves rather than leaving it to their callers, which covers all four routes: the control-bar button, the stream-tile "Stop Streaming" item, `changeScreenShare()`, and the OS/browser stop bar arriving via `RoomEvent.LocalTrackUnpublished`. Callers must not repeat it.
 
 Exactly one broadcast per stop. `unpublishTrack` emits `LocalTrackUnpublished` *synchronously*, so an explicit stop reaches `handleScreenShareUnpublished()` in the middle of `stopScreenShare()`; a `_stopping` flag makes the handler defer to the caller, the same way `_republishing` makes it ignore a codec swap. Unpublishing is per publication rather than per loop, so a throw on the video track cannot leave the screen-share audio published after `isScreenSharing` has already gone false. A republish whose fresh publish fails broadcasts too — the swap suppressed the handler and a publish that never landed emits no rollback event, so nothing else would. All three are pinned by `utils/screenShare.stopPaths.test.ts`.
 
-`useLiveKit` also drops the local stream from the watched set on `LocalTrackUnpublished`, and that half honours `isScreenShareRepublishing()` as well, or a codec toggle makes your own tile flicker (only `LocalTrackPublished` puts it back).
+`handleScreenShareUnpublished(room)` returns whether the share is over, and `useLiveKit` drops the local stream from the watched set on `LocalTrackUnpublished` only when it is. A republish (a codec swap, a full reconnect) keeps it, or your own tile would flicker until `LocalTrackPublished` puts it back.
 
-`StreamQualityControls` is the shared quality panel (resolution, frame rate, content mode, codec, bitrate, system audio, plus the admin-limit clamp effect); `ScreenShareSetup` and `ScreenShareSettingsPopover` both render it.
+**A share, not a publication.** `participants[].isScreenSharing` says whether a participant's share is live, and a republish of the same share does not end it. Every consumer (the stream tiles, the `stream_started` / `stream_ended` cues, the sharer's watcher set in `SoundController`) reads that one field, and `updateParticipants` fills it from the authority each side has:
+
+- **Our own share** (`isLocal`): `voiceStore.isScreenSharing`, the lifecycle `utils/screenShare.ts` keeps. It turns true once `publishScreenShare` has published, stays true through a republish of the same share, and turns false on `stopScreenShare`, `handleScreenShareUnpublished` (OS stop bar, source ended), a republish whose fresh publish fails, or a full reconnect that did not bring the share back. `updateParticipants` re-runs when it changes. `connect()` clears it (and `isCameraOn`) before the first participant update of a new room, since nothing is published there yet. Two things republish a share:
+  - Our codec swap, `republishScreenShare`: its unpublish runs under `_republishing`.
+  - A full LiveKit reconnect. livekit-client (2.22.3, `Room.handleSignalRestarted` → `LocalParticipant.republishAllTracks`) unpublishes every local track while the room is `Reconnecting`, publishes the same tracks again, and only then goes `Connected`; a republish that throws is logged and the room goes `Connected` anyway, a restart that fails ends in `Disconnected`. A screen-share unpublish seen while `Reconnecting` therefore only records the room (`_reconnectingRoom`). `settleScreenShareAfterReconnect(room)`, called by `useLiveKit` on `Connected` and on `Disconnected`, ends the share with its usual broadcast when no `ScreenShare` publication came back, and turns the System Audio switch off when the audio did not come back. A source that ends during a reconnect is caught the same way: nothing publishes it again.
+- **A remote share**: a `ScreenShare` publication exists (subscribed or not), or the sharer announced a republish and the tracker below is bridging its gap.
+
+So the sharer hears no `stream_ended` / `stream_started` for its own codec change, and its watcher set is not cleared: `SoundController` clears it only when the sharer's own share really starts or ends. Viewers who resume after the republish stay in it, and their later "Stop Watching" plays `stream_user_left` as usual. Mixed versions: a viewer older than `stream_republish` loses the stream at the republish without sending `watching: false` (automatic teardowns never ping, see `docs/systems/sounds.md`), so it stays in the sharer's set until it watches and stops again or leaves; the only effect is a missing `stream_user_joined` when it clicks Watch again.
+
+**Viewers across a republish.** A viewer sees a republish as one publication removed and another added, the same shape as a share ending and a new one starting. Before it unpublishes, `republishScreenShare` sends `{ type: 'stream_republish' }` on the reliable data channel (wire format in `utils/streamWatchProtocol.ts`, listed with `stream_watch` in `docs/systems/sounds.md`). A send failure is logged and the swap goes ahead. The viewer side is `StreamRepublishTracker` (`utils/streamRepublish.ts`), keyed by the sharer's LiveKit identity. There is one per room, created in `connect()` and kept in a module-level `WeakMap<Room, StreamRepublishTracker>`: the room's event handlers use their own room's tracker, and `updateParticipants` looks up the current room's. The remote-track handlers (`TrackPublished`, `TrackUnpublished`, `ParticipantDisconnected`, `DataReceived`) act only while their room is `roomRef.current`, so a replaced room's teardown events cannot end, bridge or cancel a share in the room the user is now in.
+
+| Viewer event | Tracker | Effect |
+|---|---|---|
+| `stream_republish` received | `announced` (window starts) | none yet |
+| `TrackUnpublished` (ScreenShare) while announced | `bridging` (window restarts) | the watch, stream volume and stream mute are kept; `updateParticipants` keeps `isScreenSharing` true for the sharer, so the tile stays and no `stream_ended` / `stream_started` cue fires |
+| `TrackUnpublished` (ScreenShare) with no announcement | none | the share ends: unwatch, clear volume and mute, as before the message existed |
+| another `stream_republish` while bridging (codec toggled again before the new track arrived) | stays `bridging`, window restarts, the further republish is remembered | none yet |
+| `TrackPublished` (ScreenShare) while bridging | cleared, or back to `announced` when a further republish was remembered | subscribed when the viewer is watching; the `ScreenShareAudio` that follows is subscribed by the existing watch-state branch |
+| `STREAM_REPUBLISH_WINDOW_MS` (15 s) passes while bridging | cleared | the share ends, with its `stream_ended` cue |
+| the window passes while only announced, or a new publication arrives first | cleared | nothing |
+| `ParticipantDisconnected` while bridging | cleared | the share ends |
+
+The window is 15 s because livekit-client fails a publication the server has not accepted within 10 s. A republish that fails therefore leaves viewers with a stalled tile for up to 15 s before the share ends.
+
+Only a removal that follows the announcement bridges, which keeps mixed versions safe. An older viewer does not recognise the message (it matches neither `stream_watch` nor `deafen`) and loses the stream as before. A newer viewer watching an older sharer never gets an announcement, so every removal ends the share. If the announcement arrives after the removal (the data channel and the signal channel are separate paths), the share has already ended and the late announcement lapses with its window. The viewer is not re-subscribed and no state is left stuck. The resume sends no `stream_watch` ping, so the viewer plays no cue of its own.
+
+**Viewers across a full reconnect.** A full LiveKit reconnect cannot be bridged that way. livekit-client (2.22.3) replaces the reconnecting participant on the server, so every other client sees the sharer leave (each publication removed, then `ParticipantDisconnected`) and join again, and on its own side `Room.handleRestarting` drops every remote participant before the room goes `Reconnecting`. The connection is already gone when this starts, so nothing can be announced first. Viewers remember instead: `StreamResumeMemory` (`utils/streamResume.ts`, one per room like the republish tracker, in the module-level `_resumeMemories`), keyed by the sharer's LiveKit identity, which survives the reconnect.
+
+| Event on the viewer | Memory | Effect |
+|---|---|---|
+| `TrackUnpublished` (ScreenShare) not bridged, or the sharer leaving while bridged, and the viewer was watching | remembered for `STREAM_RESUME_WINDOW_MS` (15 s) with its stream volume and mute | the share ends as before (`stream_ended`, watch dropped) |
+| `stream_stop` from the sharer, before or after the removal | forgotten, or the removal that follows is not remembered | none |
+| `stream_resume` from the sharer while remembered | waits for the publication | once the sharer has a ScreenShare publication (now or on `TrackPublished`): watch, volume and mute restored, subscribed, `stream_watch { watching: true }` sent so the sharer's watcher set has the viewer again. No viewer cue |
+| the viewer's own room goes `Reconnecting` | windows wait (`hold`) | none |
+| the viewer's own room is `Connected` after that | every remembered share waits for its publication, whatever the sharer runs | as for `stream_resume`; publications already in the room are resumed at once, later ones on `TrackPublished` |
+| the window passes, or the room goes away | forgotten | none |
+
+The sharer sends `stream_resume` from `settleScreenShareAfterReconnect` when its full reconnect published the share again and the room is `Connected`, and `stream_stop` whenever its share ends for good (`stopScreenShare`, before unpublishing and without waiting for the data channel; `endLocalShare`; a failed republish). On its own side a `ParticipantDisconnected` while its room is not `Connected` may be the reconnect's own unwind, so the viewer is not evicted from the watcher set then. Every return to `Connected` runs `retainWatchers`, which keeps only the viewers present: a viewer gone after a full reconnect, or one that really left during a signal resume (livekit-client's signal is live again before the room is `Connected`), plays `stream_user_left` then. A full reconnect that starts straight from `Connected` (no signal resume tried first) is not told apart: its viewers are evicted with the cue and come back with `stream_user_joined` when they resume.
+
+Mixed versions: an older sharer sends neither signal, so its viewers forget the share after the window and only their own full reconnect inside it resumes the watch. An older viewer ignores both and loses the share as before. A viewer that stopped watching is not remembered, and a new share started without a reconnect is never watched unasked.
+
+Stream state for a remote sharer is keyed by `resolveParticipantUserId(identity)`, the same function `updateParticipants` lists participants under and so the id `StreamTile` watches by. In a federated DM call it resolves the home id in the LiveKit identity to the DM member's local id. It reads the DM membership, not the participant list, because a sharer who leaves is dropped from that list by the first `TrackUnpublished` of the teardown, before the screen share's own removal and `ParticipantDisconnected` arrive.
+
+`StreamQualityControls` is the shared quality panel (resolution, frame rate, content mode, codec, bitrate, system audio; it shows the effective config and saves only on click); `ScreenShareSetup` and `ScreenShareSettingsPopover` both render it.
 
 ### Control-bar entry point (`VoiceControlBar`, `VoiceControls`)
 
@@ -372,18 +523,50 @@ Both control bars close the menu whenever `isScreenSharing` drops to `false`, so
 
 The "System audio" toggle in the quality panel adds an audio track to the screen-share publication. `stageScreenCapture` calls `navigator.mediaDevices.getDisplayMedia` directly (not through LiveKit) with constraints from `buildCaptureConstraints`, which include `restrictOwnAudio: true` when the toggle is on and `audio: false` when it is off. In Electron, the `setDisplayMediaRequestHandler` callback (`packages/desktop/src/main.ts`) returns `audio: 'loopback'` to opt into Chromium's system-audio loopback path.
 
-Electron 43.4+ honors `restrictOwnAudio` in this custom-handler path and selects loopback excluding the app's own playback on macOS and Windows. Linux keeps its existing loopback path; this Electron fix does not add own-audio exclusion there. Older Electron versions ignored the constraint ([electron/electron#52427](https://github.com/electron/electron/issues/52427), fixed by [#52455](https://github.com/electron/electron/pull/52455), with the 43.4.0 backport in [#52533](https://github.com/electron/electron/pull/52533)). The existing stereo capture and disabled voice processing remain unchanged; both display and window selections use the same request.
+Electron 43.4+ honors `restrictOwnAudio` in this custom-handler path: when the renderer sent it, the handler's `'loopback'` becomes Chromium's `loopbackWithoutChrome`, which leaves Backspace's own playback out ([electron/electron#52427](https://github.com/electron/electron/issues/52427), fixed by [#52455](https://github.com/electron/electron/pull/52455), backported to 43.4.0 in [#52533](https://github.com/electron/electron/pull/52533)). Blink only sends the constraint where `media::IsRestrictOwnAudioSupported()` holds (`media/base/media_switches.cc` and `third_party/blink/renderer/modules/mediastream/user_media_request.cc`, Chromium 150). Elsewhere it is dropped without an error and the capture is the whole output mix, the voice chat included, so viewers hear themselves:
 
-Own-audio exclusion applies to all audio played by Backspace, including remote voices, notification sounds, and in-app YouTube, Vimeo, or Spotify embeds. On macOS and Windows, viewers no longer hear those embeds through a system-audio share, unlike in Backspace 1.1.2; play the media in a separate application when its audio needs to be shared.
+| OS build | Backspace's own playback in System Audio | Why |
+|---|---|---|
+| Windows 11 (build 22000+) | left out (`excluded`) | WASAPI process loopback excluding the audio-service process tree. Chromium gates it on `base::win::Version::WIN11` |
+| Windows 10, any build (22H2 is 19045), and Server 2022 (20348) | included (`included`) | below the WIN11 gate. The OS API is documented from build 20348, but Chromium does not use it there, and no feature flag lifts the gate |
+| macOS 14.2+ | left out (`excluded`) | CoreAudio Tap excluding the audio-service process |
+| macOS 13.0 to 14.1 | included (`included`) | ScreenCaptureKit loopback; the constraint needs CoreAudio Tap and is dropped |
+| macOS 12 and earlier | no system audio (`unavailable`) | no loopback source |
+| Linux with PipeWire and `@vencord/venmic`, web client that opens the source | left out (`excluded`) | not Chromium's loopback: the desktop app builds the capture itself, see "Linux system-audio source" below |
+| Linux without PipeWire (PulseAudio only), without the module, in a Flatpak, or with a web client from before the source | included (`included`) | monitor of the default PulseAudio sink, no exclusion |
+
+`loopbackWithMute` is no alternative: it mutes the sharer's own output for the duration and still captures the whole mix. Forcing `'loopbackWithoutChrome'` from the handler on Windows 10 is not done: the id is undocumented, Windows 10 is below Microsoft's documented minimum for exclude-mode process loopback, and a failed activation could break System Audio for every Windows 10 user.
+
+The desktop app's main process classifies the machine with `ownAudioInSystemAudio(platform, systemVersion)` (`packages/desktop/src/systemAudioCapability.ts`, the table above as code) and the renderer reads it through `getSystemAudioCapability()` (desktop.md, "System audio and Backspace's own playback"). `StreamQualityControls` shows the result under the System Audio switch through `systemAudioNote(platform, capability, checked)` (`utils/systemAudioNote.ts`): `included` and `unavailable` are an amber warning shown whether the switch is on or off, so it is read before System Audio is turned on; `excluded` is a quiet line shown once it is on. A desktop build without the method, an unreadable version (`unknown`) and a browser keep the earlier per-platform notes, shown once the switch is on.
+
+Own-audio exclusion applies to all audio played by Backspace, including remote voices, notification sounds, and in-app YouTube, Vimeo, or Spotify embeds. Where it applies (Windows 11, macOS 14.2+), viewers no longer hear those embeds through a system-audio share, unlike in Backspace 1.1.2; play the media in a separate application when its audio needs to be shared.
+
+**Linux system-audio source (#358).** On Linux the loopback is the monitor of the whole mix, so Backspace's own voices would reach the viewers. Where PipeWire runs and `@vencord/venmic` (optional dependency, Linux only, MPL-2.0, prebuilt for x64 and arm64) loads, the desktop app builds the capture itself instead of using Chromium's `audio: 'loopback'`: `packages/desktop/src/systemAudio.ts` calls `PatchBay.link({ exclude, only_speakers: true, ignore_devices: true })`, which routes every playback stream except Backspace's into a virtual PipeWire source named `vencord-screen-share`. The addon defaults `only_default_speakers` to true when it is not passed, so, as with the loopback (the monitor of the default sink), only playback going to the default output device is captured. `exclude` lists the pid of every Electron process (`app.getAppMetrics()`) and the binary name (`application.process.binary`); either alone matches the audio-service stream, the second also covers a sandboxed process that reports a pid from its own namespace. The renderer (`utils/systemAudioSource.ts`, `acquireAppExcludedSystemAudio()`) calls the `startSystemAudio` bridge method, waits for the device to appear in `enumerateDevices()`, opens it with `getUserMedia` (echo cancellation, noise suppression and gain control off) and puts that track in the staged capture in place of the loopback track (`stageScreenCapture`) or returns it for a mid-stream toggle (`acquireScreenShareAudio`). The link is shared by every capture that holds it (a counter in `systemAudioSource.ts`: the first one starts it, the last one to stop, by any path that stops a capture track, calls `stopSystemAudio` and unlinks), so the setup screen discarding one preview never removes the source another reads; the main process also unlinks when the window is reloaded or navigates away (on `did-navigate`, or `did-fail-load` for the main frame, so a navigation that `will-navigate` refuses or that becomes a download leaves a running share alone), when the renderer crashes, and when the window closes or the app quits. The source is not offered in a Flatpak (`FLATPAK_ID` set; its PipeWire access is unchecked), where the Chromium loopback stays. The device is hidden from the microphone list and ignored by the hot-plug handler (`isAppSystemAudioSource`). When the source cannot be built (no PipeWire, module missing, link refused) `acquireAppExcludedSystemAudio()` returns `null` and the share keeps the loopback capture. `get-system-audio-capability` answers `excluded` while the source is available to a web client that says it opens the source (`getSystemAudioCapability(true)`, see `canOpenAppSystemAudioSource()`), so the stream settings do not warn; a web client from before the source keeps the loopback and is told `included`. If the source then fails at share time, the share falls back to the loopback and carries Backspace's playback although the note said otherwise. While a share with system audio runs, `vencord-screen-share` shows up as an input device in other applications.
 
 **External audio routing.** A third-party audio router can replay call audio through a different process, outside Backspace's own-audio exclusion. If viewers still hear themselves, check this route as well as the capture settings. On macOS with SoundSource, add Backspace to **Settings → Audio → Excluded Applications** to bypass SoundSource processing of Backspace; see the [SoundSource manual](https://rogueamoeba.com/support/manuals/soundsource/?page=settings). Own-audio exclusion does not guarantee removal of copies replayed by external audio routers.
 
 | Platform | Mechanism | Notes |
 |----------|-----------|-------|
 | Browser (Chrome/Edge) | `getDisplayMedia({ audio: true })` | Tab/window/system audio per the user's pick |
-| Electron / Windows | Chromium native loopback | Works out of the box |
-| Electron / macOS 13+ | CoreAudio Tap (Catap) | Requires `NSAudioCaptureUsageDescription` (set by `packages/desktop/electron-builder.yml#mac.extendInfo`) |
-| Electron / Linux | PulseAudio loopback | **Requires** the `PulseaudioLoopbackForScreenShare` Chromium feature flag — enabled at startup in `main.ts` for Linux. Works on PulseAudio and on PipeWire systems with the `pipewire-pulse` compat layer. PipeWire-only systems without pulse compat will fail. |
+| Electron / Windows | Chromium WASAPI loopback | Works out of the box; Backspace left out only on Windows 11 (table above) |
+| Electron / macOS 13+ | ScreenCaptureKit, CoreAudio Tap (Catap) from 14.2 | Requires `NSAudioCaptureUsageDescription` (set by `packages/desktop/electron-builder.yml#mac.extendInfo`) |
+| Electron / Linux | PipeWire virtual source without Backspace (`systemAudio.ts`, above); otherwise PulseAudio loopback | **Requires** the `PulseaudioLoopbackForScreenShare` Chromium feature flag, enabled at startup in `main.ts` for Linux. Works on PulseAudio and on PipeWire systems with the `pipewire-pulse` compat layer. PipeWire-only systems without pulse compat will fail. |
+
+**Changing the toggle mid-stream.** `syncScreenShareAudio(room)` (`utils/screenShare.ts`) makes the `ScreenShareAudio` publication follow `screenShareConfig.shareAudio`. The `screenShareConfig` effect in `useLiveKit` calls it first on every config change while sharing, on the same serialized chain as the other live updates. The video publication is never touched, so the stream does not restart. Its state is `voiceStore.screenShareAudio` (not persisted, null while not sharing):
+
+| State | Meaning | Toggle on | Toggle off |
+|-------|---------|-----------|------------|
+| `published` | audio track on the publication | nothing to do | unpublish; on the desktop app the track is stopped → `acquirable`, elsewhere it is set aside → `held` |
+| `held` | browser or portal capture withdrawn by the toggle: still captured, sent nowhere | publish the set-aside track → `published` | nothing to do |
+| `acquirable` | nothing captured; desktop app, source listed by the app (picker mode `'app'`) | `acquiring`: `preselectScreenSource(sourceId, true)`, a second `getDisplayMedia` answered by the main process without a picker, its video track stopped at once, its loopback audio published → `published` | nothing to do |
+| `acquiring` | that second capture is in flight, bounded by `SCREEN_SHARE_AUDIO_CAPTURE_TIMEOUT_MS` (10 s) | switch shows on, disabled, with "Adding system audio…" | a capture that lands after the toggle went off is stopped on the desktop app; one that lands after the share ended, or after the timeout, is stopped |
+| `unavailable` | nothing captured and no silent way to add it | switch disabled, with "can only be added when a stream starts" | nothing to do |
+
+The desktop app stops the track on "off" because it can capture loopback audio again without a prompt, so the OS capture indicator goes away; browsers grant audio only together with a capture's own prompt (`getDisplayMedia` has no audio-only form), so there the track is kept aside to make "on" possible again. System-picker (Wayland portal, or a session guessed to be one) and prompted (older desktop) captures would open the picker again, so those shares are `unavailable` when they have no audio. Turning audio off always works on every platform. While a share is live the switch shows what the share sends (`systemAudioSwitch()` in `StreamQualityControls.tsx`), not the preference, so a browser capture whose picker had audio unticked reads off. If adding audio fails or times out, the preference goes back to off and a toast says so.
+
+**The audio ends with the share.** Every end of a share (`stopScreenShare`, `handleScreenShareUnpublished(room)`, a failed republish) goes through `endScreenShareAudio(room)`, which unpublishes and stops the `ScreenShareAudio` publication whatever captured it and stops a set-aside track. `handleScreenShareUnpublished` takes the room for this reason: when the video ends by itself (the shared window closes, a display is unplugged) livekit-client unpublishes only the ended video, and audio added mid-stream comes from a second capture that does not end with it. `LocalTrackUnpublished` for `ScreenShareAudio` that does not come from these paths (livekit-client unpublishing an audio track whose source ended) goes to `handleScreenShareAudioUnpublished(room)`, so the switch never reads on while nothing is sent; during a full reconnect it defers to `settleScreenShareAfterReconnect`.
+
+Viewers: `TrackPublished` subscribes a `ScreenShareAudio` publication when the viewer is already watching that participant's stream (`watchingStreams`), since the watch click only subscribed what existed then. `TrackUnpublished` of the audio needs nothing special: `updateParticipants` drops `screenAudioTrack` and `GlobalAudioRenderer` stops playing it.
 
 **Failure handling.** When loopback is not supported, Chromium rejects the entire `getDisplayMedia` request — the source-picker selection has already been consumed, so silently retrying without audio would re-prompt the picker. `stageScreenCapture` (`utils/screenShare.ts`) instead surfaces a warning toast directing the user to turn off system audio if their system does not support loopback. We do **not** auto-mutate the user's `shareAudio` preference.
 

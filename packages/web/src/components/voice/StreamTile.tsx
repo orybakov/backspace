@@ -5,8 +5,10 @@ import { Avatar } from '../ui/Avatar';
 import { useVoiceStore } from '../../stores/voiceStore';
 import { useContextMenuStore, type ContextMenuItem } from '../../stores/contextMenuStore';
 import { getActiveRoom, setStreamSubscription } from '../../hooks/useLiveKit';
-import { stopScreenShare, changeScreenShare } from '../../utils/screenShare';
-import { encodeStreamWatch } from '../../utils/streamWatchProtocol';
+import { stopScreenShare, changeScreenShare, effectiveScreenShareConfig } from '../../utils/screenShare';
+import { useStreamHostLimits } from '../../utils/streamHostLimits';
+import { DEFAULT_STREAMING_LIMITS } from '../../stores/settingsStore';
+import { encodeStreamWatch, streamWatchFor, type StreamWatchTarget } from '../../utils/streamWatchProtocol';
 import { AudioManager } from '../../audio/AudioManager';
 import { getSfxVolume } from '../../utils/sfx';
 import { ScreenShareSettingsPopover } from './ScreenShareSettingsPopover';
@@ -21,6 +23,8 @@ import {
 interface StreamTileProps {
   tile: StreamTileType;
   large?: boolean;
+  edgeToEdge?: boolean;
+  chromeVisible?: boolean;
   stats: TrackStatsSnapshot | null;
 }
 
@@ -43,7 +47,10 @@ function StreamQualityItem() {
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const setCloseGuard = useContextMenuStore((s) => s.setCloseGuard);
-  const screenShareConfig = useVoiceStore((s) => s.screenShareConfig);
+  const savedConfig = useVoiceStore((s) => s.screenShareConfig);
+  const { limits } = useStreamHostLimits();
+  // The label names what the stream uses, not the saved choice a host may cap.
+  const screenShareConfig = effectiveScreenShareConfig(savedConfig, limits ?? DEFAULT_STREAMING_LIMITS);
 
   return (
     <div className="p-3">
@@ -184,19 +191,19 @@ function StreamAttenuationItem() {
  * the streamer), so the viewer gets identical feedback on every platform —
  * Safari and the Electron desktop app alike.
  */
-function handleViewerWatchToggle(streamerUserId: string, watching: boolean): void {
+function handleViewerWatchToggle(sharer: StreamWatchTarget, watching: boolean): void {
   AudioManager.getInstance().playSound(
     watching ? 'stream_user_joined' : 'stream_user_left',
     { volume: getSfxVolume() },
   );
   const room = getActiveRoom();
   if (!room) return;
-  const payload = encodeStreamWatch({ type: 'stream_watch', target: streamerUserId, watching });
+  const payload = encodeStreamWatch(streamWatchFor(sharer, watching));
   // Reliable delivery; data channels are room-scoped and small (under 1KB).
   void room.localParticipant.publishData(payload, { reliable: true });
 }
 
-export function StreamTile({ tile, large, stats }: StreamTileProps) {
+export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = true, stats }: StreamTileProps) {
   const { t } = useTranslation(['voice', 'common']);
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -349,7 +356,7 @@ export function StreamTile({ tile, large, stats }: StreamTileProps) {
             onClick: () => {
               useVoiceStore.getState().unwatchStream(userId);
               setStreamSubscription(getActiveRoom(), identity, false);
-              handleViewerWatchToggle(userId, false);
+              handleViewerWatchToggle({ userId, identity }, false);
             },
           });
         } else {
@@ -363,7 +370,7 @@ export function StreamTile({ tile, large, stats }: StreamTileProps) {
             onClick: () => {
               useVoiceStore.getState().watchStream(userId);
               setStreamSubscription(getActiveRoom(), identity, true);
-              handleViewerWatchToggle(userId, true);
+              handleViewerWatchToggle({ userId, identity }, true);
             },
           });
         }
@@ -407,16 +414,20 @@ export function StreamTile({ tile, large, stats }: StreamTileProps) {
   const handleWatch = useCallback(() => {
     useVoiceStore.getState().watchStream(userId);
     setStreamSubscription(getActiveRoom(), participant.identity, true);
-    handleViewerWatchToggle(userId, true);
+    handleViewerWatchToggle({ userId, identity: participant.identity }, true);
   }, [userId, participant.identity]);
 
   const hasVideo = liveScreenTrack !== null;
 
+  const overlayFade = chromeVisible ? 'opacity-100' : 'opacity-0 pointer-events-none';
+
   return (
     <div
       data-context-menu
-      className={`relative bg-surface-base rounded-xl overflow-hidden flex items-center justify-center group transition-all duration-200 ring-1 ring-white/[0.06] hover:ring-white/10 ${
-        'h-full w-full'
+      className={`relative overflow-hidden flex items-center justify-center group transition-all duration-200 h-full w-full ${
+        edgeToEdge
+          ? 'bg-black rounded-none ring-0'
+          : 'bg-surface-base rounded-xl ring-1 ring-white/[0.06] hover:ring-white/10'
       }`}
       onContextMenu={handleContextMenu}
     >
@@ -453,14 +464,14 @@ export function StreamTile({ tile, large, stats }: StreamTileProps) {
       )}
 
       {/* LIVE badge — top left */}
-      <div className="absolute top-2 left-2 px-1.5 py-0.5 bg-accent-rose rounded text-[11px] font-bold text-white uppercase tracking-wide">
+      <div className={`absolute top-2 left-2 px-1.5 py-0.5 bg-accent-rose rounded text-[11px] font-bold text-white uppercase tracking-wide transition-opacity duration-300 ease-out ${overlayFade}`}>
         {t('voice:badges.live')}
       </div>
 
       {/* Stream status — in focus mode this is the visual peer of the Grid
           action: same top edge, height, radius, and surface treatment. */}
       {(healthWarning || (qualityBadge && hasVideo)) && (
-        <div className={`absolute top-2 left-20 ${large ? 'right-24' : 'right-2'} flex items-start justify-end gap-1.5 pointer-events-none`}>
+        <div className={`absolute top-2 left-20 ${large ? 'right-24' : 'right-2'} flex items-start justify-end gap-1.5 pointer-events-none transition-opacity duration-300 ease-out ${overlayFade}`}>
           {healthWarning && (
             <div className={`${large ? 'h-7 rounded-lg' : 'rounded'} min-w-0 max-w-full px-2 bg-black/75 border border-status-idle/40 flex items-center text-[10px] leading-[15px] text-white/90 truncate`}>
               {t(STREAM_HEALTH_KEYS[healthWarning])}
@@ -478,7 +489,7 @@ export function StreamTile({ tile, large, stats }: StreamTileProps) {
       )}
 
       {/* Bottom overlay */}
-      {hasVideo && isWatching && <div data-testid="stream-tile-caption" className="absolute bottom-0 left-0 right-0 px-3 py-2 bg-gradient-to-t from-black/70 via-black/30 to-transparent">
+      {hasVideo && isWatching && <div data-testid="stream-tile-caption" className={`absolute bottom-0 left-0 right-0 px-3 py-2 bg-gradient-to-t from-black/70 via-black/30 to-transparent transition-opacity duration-300 ease-out ${overlayFade}`}>
         <div className="flex items-center gap-1.5 min-w-0">
           {/* Screen icon */}
           <svg

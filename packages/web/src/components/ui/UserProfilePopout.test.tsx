@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import type { User } from '@backspace/shared';
@@ -10,20 +10,44 @@ import type { User } from '@backspace/shared';
 vi.mock('../../stores/spaceStore', () => ({
   useSpaceStore: Object.assign(
     (selector: (s: Record<string, unknown>) => unknown) =>
-      selector({ addDmChannel: vi.fn(), findExistingDmForUser: vi.fn() }),
-    { getState: () => ({ addDmChannel: vi.fn(), findExistingDmForUser: vi.fn() }) },
+      selector({ upsertDmCopy: vi.fn(), findExistingDmForUser: vi.fn() }),
+    { getState: () => ({ upsertDmCopy: vi.fn(), findExistingDmForUser: vi.fn() }) },
   ),
   getApiForOrigin: () => ({ uploads: { url: (k: string) => `/uploads/${k}` } }),
-  resolveUserOrigin: () => 'local',
 }));
-vi.mock('../../api/client', () => ({ api: { dm: { create: vi.fn() } } }));
+// authStore imports voiceStore, which imports AudioManager and with it an
+// AudioWorklet module jsdom cannot evaluate.
+vi.mock('../../audio/AudioManager', () => ({
+  AudioManager: { getInstance: vi.fn().mockReturnValue({ setOutputDevice: vi.fn(), setVolume: vi.fn() }) },
+}));
+// `api/client` and `crossStoreResolvers` import each other, so the resolver
+// module can hold the unmocked client; route the page's own origin to the
+// mocked one, as `getApiForOrigin('')` does in the app.
+const pageApi = vi.hoisted(() => ({ client: null as unknown }));
+vi.mock('../../utils/crossStoreResolvers', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../utils/crossStoreResolvers')>();
+  return {
+    ...actual,
+    getApiForOrigin: (origin: string) => (origin ? actual.getApiForOrigin(origin) : pageApi.client),
+  };
+});
+// Keep the real HttpError class: describeError narrows on it when a request fails.
+vi.mock('../../api/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/client')>()),
+  api: { dm: { create: vi.fn() } },
+}));
 vi.mock('../../utils/mutuals', () => ({
   loadFederatedMutuals: vi.fn().mockResolvedValue({ mutualFriends: [], mutualSpaces: [] }),
 }));
 vi.mock('../../utils/userViewLookup', () => ({ useCanonicalUserView: (u: User) => u }));
+// Which status the dot shows for the signed-in user has its own tests (useShownStatus).
+vi.mock('../../hooks/useShownStatus', () => ({ useShownStatus: (_u: User, _origin: string, status: User['status']) => status }));
 
 import { UserProfilePopout } from './UserProfilePopout';
 import { useUIStore } from '../../stores/uiStore';
+import { useAuthStore } from '../../stores/authStore';
+import { api, HttpError } from '../../api/client';
+pageApi.client = api;
 
 const CARD_W = 340;
 const CARD_H = 420;
@@ -49,7 +73,7 @@ function setViewport(width: number, height: number) {
 function renderCard(anchor: ReturnType<typeof anchorAt>, placement?: 'left' | 'right') {
   return render(
     <MemoryRouter>
-      <UserProfilePopout user={makeUser()} onClose={() => {}} anchor={anchor} placement={placement} />
+      <UserProfilePopout user={makeUser()} origin="" onClose={() => {}} anchor={anchor} placement={placement} />
     </MemoryRouter>,
   );
 }
@@ -61,7 +85,7 @@ describe('UserProfilePopout', () => {
       isMobile: false,
       activeModal: null,
       modalData: {},
-      userProfilePopout: { user: null, anchor: null, placement: 'right' },
+      userProfilePopout: { user: null, anchor: null, placement: 'right', member: null },
     });
     // jsdom has no layout: give every element the card's real measured size so
     // the popout can place itself off its own dimensions.
@@ -88,7 +112,7 @@ describe('UserProfilePopout', () => {
     let closed = false;
     const { container } = render(
       <MemoryRouter>
-        <UserProfilePopout user={makeUser()} onClose={() => { closed = true; }} anchor={anchorAt(300, 200)} />
+        <UserProfilePopout user={makeUser()} origin="" onClose={() => { closed = true; }} anchor={anchorAt(300, 200)} />
       </MemoryRouter>,
     );
 
@@ -97,6 +121,62 @@ describe('UserProfilePopout', () => {
     expect(useUIStore.getState().activeModal).toBe('userProfile');
     expect(useUIStore.getState().modalData).toMatchObject({ userId: 'u-1' });
     expect(closed).toBe(true);
+  });
+
+  it('shows a display name that contains "@" in full, and splits only the username', () => {
+    const user: User = { ...makeUser(), displayName: 'ada@work', username: 'ada' };
+    const { container } = render(
+      <MemoryRouter>
+        <UserProfilePopout user={user} origin="" onClose={() => {}} anchor={anchorAt(300, 200)} />
+      </MemoryRouter>,
+    );
+    expect(container.textContent).toContain('ada@work');
+    expect(container.textContent).toContain('@ada');
+  });
+
+  it('tells the user why Send Message failed, and stays open', async () => {
+    vi.mocked(api.dm.create).mockRejectedValueOnce(new HttpError(404, 'User not found', null, 'user_not_found'));
+    const addToast = vi.fn();
+    useUIStore.setState({ addToast });
+    const onClose = vi.fn();
+    render(
+      <MemoryRouter>
+        <UserProfilePopout user={makeUser()} origin="" onClose={onClose} anchor={anchorAt(300, 200)} />
+      </MemoryRouter>,
+    );
+
+    await userEvent.click(screen.getByText('Send Message'));
+
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith('Could not open the conversation: No user with that name was found.', 'warning'));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("offers no Send Message on the user's own card (#325)", () => {
+    useAuthStore.setState({ user: makeUser(), myRowIds: new Map() });
+    try {
+      render(
+        <MemoryRouter>
+          <UserProfilePopout user={makeUser()} origin="" onClose={() => {}} anchor={anchorAt(300, 200)} />
+        </MemoryRouter>,
+      );
+      expect(screen.queryByText('Send Message')).toBeNull();
+    } finally {
+      useAuthStore.setState({ user: null });
+    }
+  });
+
+  it("offers Send Message on the card of another instance's user whose id equals the user's", () => {
+    useAuthStore.setState({ user: makeUser(), myRowIds: new Map() });
+    try {
+      render(
+        <MemoryRouter>
+          <UserProfilePopout user={makeUser()} origin="https://orbit.example" onClose={() => {}} anchor={anchorAt(300, 200)} />
+        </MemoryRouter>,
+      );
+      expect(screen.getByText('Send Message')).toBeInTheDocument();
+    } finally {
+      useAuthStore.setState({ user: null });
+    }
   });
 
   it('sits beside its anchor', () => {
@@ -125,5 +205,22 @@ describe('UserProfilePopout', () => {
     const top = parseFloat(card.style.top);
     expect(top).toBeGreaterThanOrEqual(8);
     expect(top + CARD_H).toBeLessThanOrEqual(700 - 8);
+  });
+
+  it('renders emoji shortcodes in the bio and custom status as emoji (issue #252)', () => {
+    const user: User = {
+      ...makeUser(),
+      customStatus: 'praying :pray:',
+      bio: '-Catholic :flag_va: :orthodox_cross: and `:smile:`',
+    };
+    const { getByText } = render(
+      <MemoryRouter>
+        <UserProfilePopout user={user} origin="" onClose={() => {}} anchor={anchorAt(300, 200)} />
+      </MemoryRouter>,
+    );
+
+    expect(getByText('praying 🙏')).toBeInTheDocument();
+    // Inline code stays literal: the bio shows what was typed between the backticks.
+    expect(getByText('-Catholic 🇻🇦 ☦️ and :smile:')).toBeInTheDocument();
   });
 });

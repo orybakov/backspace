@@ -1,29 +1,35 @@
-import { layoutRect, layoutPixels } from '../../platform/interfaceScale';
+import { isStickerMessage } from '../../utils/stickerMessages';
+import { StickerMessage } from './StickerMessage';
+import { useAuthorMenu } from './useAuthorMenu';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import { Trans, useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { formatters, useFormatters } from '../../i18n/formatters';
-import type { MessageWithUser, Embed, User } from '@backspace/shared';
+import type { MessageWithUser, Embed, Reaction, User } from '@backspace/shared';
 import { MarkdownRenderer } from './MarkdownRenderer';
-import { MentionBadge } from './MentionBadge';
+import { InlineMessageText } from './InlineMessageText';
 import { Avatar } from '../ui/Avatar';
 import { ProfileAvatar } from '../ui/ProfileAvatar';
-import { useContextMenuStore } from '../../stores/contextMenuStore';
+import { menuPositionFor, useContextMenuStore } from '../../stores/contextMenuStore';
 import { buildMessageMenuItems } from './messageMenuItems';
-import { useAuthStore } from '../../stores/authStore';
+import { useAuthStore, useSelfIdentity } from '../../stores/authStore';
 import { useChatStore } from '../../stores/chatStore';
-import { useSpaceStore } from '../../stores/spaceStore';
+import { selectMyRoleIdsInChannel, useSpaceStore } from '../../stores/spaceStore';
 import { useUIStore } from '../../stores/uiStore';
 import { AttachmentRenderer, attUrlOf } from './AttachmentRenderer';
 import { AttachmentProgress } from './AttachmentProgress';
 import { EmbedRenderer } from './EmbedRenderer';
-import { Username } from '../ui/Username';
+import { FederationGlobeIcon } from '../ui/Username';
+import { Tooltip } from '../ui/Tooltip';
 import { EmojiPicker } from './EmojiPicker';
+import { MobilePickerSheet } from './MobilePickerSheet';
+import { ReactionPickerPopover } from './ReactionPickerPopover';
 import { hasPermissionBit, PermissionBits } from '../../utils/permissions';
 import { isDeletedPartnerDm } from '../../utils/dmFormatters';
-import { isSelf, resolveDisplayIdentity } from '../../utils/identity';
+import { isFederationGlobeApplicable, isMine, spaceMemberName } from '../../utils/identity';
 import { useCanonicalUserView } from '../../utils/userViewLookup';
+import { useSelfIdInChannel } from '../../utils/channelUser';
+import { mentionsReader } from '../../utils/notificationFilters';
 import {
   isPendingMessage,
   usePendingMessageStore,
@@ -31,6 +37,9 @@ import {
   type PendingAttachmentView,
 } from '../../stores/pendingMessageStore';
 import { useTransferStore } from '../../stores/transferStore';
+import { useMessageJump } from './messageJumpContext';
+import { ReactionPill } from './ReactionPill';
+import { memberNameColor } from '../../utils/memberGroups';
 
 interface MessageProps {
   message: MessageWithUser | PendingMessageView;
@@ -68,6 +77,30 @@ function PendingAttachmentTile({ transferId }: PendingAttachmentTileProps) {
   );
 }
 
+/**
+ * A person's name in a message row (author, reply preview): the name as
+ * plain text, followed by the federation globe exactly when the person is
+ * from another instance (`isFederationGlobeApplicable`), with the full
+ * username as its tooltip. The same rule as the DM list and header.
+ */
+function PersonName({ name, person, className, style }: {
+  name: string;
+  person: Pick<User, 'username'>;
+  className: string;
+  style?: React.CSSProperties;
+}) {
+  return (
+    <span className={`inline-flex items-center gap-0.5 ${className}`} style={style}>
+      {name}
+      {isFederationGlobeApplicable(person) && (
+        <Tooltip content={person.username} position="top">
+          <FederationGlobeIcon />
+        </Tooltip>
+      )}
+    </span>
+  );
+}
+
 function formatMessageTimestamp(t: TFunction<['chat', 'common']>, fmt: typeof formatters, timestamp: number): string {
   const date = new Date(timestamp);
   const now = new Date();
@@ -85,16 +118,6 @@ function formatMessageTimestamp(t: TFunction<['chat', 'common']>, fmt: typeof fo
 
 function formatHoverTime(timestamp: number): string {
   return formatters.formatTime(timestamp);
-}
-
-/** Lightweight inline renderer that resolves <@userId> mentions to MentionBadge components. */
-function renderInlineWithMentions(content: string): React.ReactNode {
-  const parts = content.split(/(<@[a-zA-Z0-9_-]+>)/g);
-  return parts.map((part, i) => {
-    const match = part.match(/^<@([a-zA-Z0-9_-]+)>$/);
-    if (match) return <MentionBadge key={i} userId={match[1]!} />;
-    return part;
-  });
 }
 
 const GIF_URL_REGEX = /^https:\/\/(?:media\.tenor\.com|static\.klipy\.com)\/.+$/;
@@ -128,11 +151,15 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   const [editContent, setEditContent] = useState(message.content ?? '');
   const [isHovered, setIsHovered] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [showReactionPicker, setShowReactionPicker] = useState(false);
+  // The reaction picker, and what opened it: the "+" of the hover bar, or the
+  // message menu ('row'). On desktop it hangs off that button or the message
+  // row; on mobile it is a bottom sheet whatever opened it.
+  const [reactionPicker, setReactionPicker] = useState<'button' | 'row' | null>(null);
+  const showReactionPicker = reactionPicker !== null;
   const confirmDeleteTimeout = useRef<ReturnType<typeof setTimeout>>();
   const editTextareaRef = useRef<HTMLTextAreaElement>(null);
   const reactionPickerBtnRef = useRef<HTMLButtonElement>(null);
-  const reactionPickerRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
   const currentUser = useAuthStore((s) => s.user);
   const editMessage = useChatStore((s) => s.editMessage);
   const editingMessageId = useChatStore((s) => s.editingMessageId);
@@ -140,6 +167,8 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   const deleteMessage = useChatStore((s) => s.deleteMessage);
   const members = useSpaceStore((s) => s.members);
   const openUserProfile = useUIStore((s) => s.openUserProfile);
+  const isMobile = useUIStore((s) => s.isMobile);
+  const jumpToMessage = useMessageJump();
 
   const pending = isPendingMessage(message) ? message.__pending : null;
   const showInteractions = !pending;
@@ -179,7 +208,14 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   const channelKey: string = isPendingMessage(message)
     ? message.channelId || message.dmChannelId || ''
     : message.channelId || (message as MessageWithUser & { dmChannelId?: string }).dmChannelId || '';
-  const isAuthor = isSelf(message.user, currentUser);
+  // The instance that issued this message and its rows.
+  const messageOrigin = useSpaceStore((s) => s.channelOriginMap.get(channelKey) ?? '');
+  const self = useSelfIdentity();
+  const isAuthor = isMine(message.user, messageOrigin, self);
+  // The channel whose origin issued this message's ids; mentions resolve there.
+  const mentionChannelId = channelKey || null;
+  const selfIdHere = useSelfIdInChannel(mentionChannelId);
+  const myRoleIdsHere = useSpaceStore((s) => (mentionChannelId ? selectMyRoleIdsInChannel(s, mentionChannelId) : undefined));
   const startEditing = () => {
     setEditContent(message.content ?? '');
     setEditingMessage(message.id);
@@ -202,7 +238,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   // DISPLAY, but the add/toggle affordances are withdrawn since the server drops them.
   const isDeadDmThread = !!dmChannelId && (() => {
     const dm = dmChannels.find(d => d.id === dmChannelId);
-    return dm ? isDeletedPartnerDm(dm, currentUser) : false;
+    return dm ? isDeletedPartnerDm(dm, { self, origin: messageOrigin }) : false;
   })();
   const canManageMessages = hasPermissionBit(myChPerms, PermissionBits.MANAGE_MESSAGES);
   const canSendMessages = isDmMessage || hasPermissionBit(myChPerms, PermissionBits.SEND_MESSAGES);
@@ -214,19 +250,26 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   const setReplyTo = useChatStore((s) => s.setReplyTo);
   const markUnread = useChatStore((s) => s.markUnread);
 
+  // The reply belongs to the channel this message is in; its composer shows it.
+  const startReply = (): void => {
+    if (channelKey) setReplyTo(channelKey, message);
+  };
+
   const _FALLBACK_USER = { id: '', username: '', createdAt: 0, isAdmin: false, replicatedInstances: [] } as unknown as User;
   const _rawMsgUser = message.user ?? null;
-  const _canonicalMsgUser = useCanonicalUserView(_rawMsgUser ?? _FALLBACK_USER);
+  const _canonicalMsgUser = useCanonicalUserView(_rawMsgUser ?? _FALLBACK_USER, messageOrigin);
   const _rawReplyUser = (!isPendingMessage(message) && message.replyTo?.user) ? message.replyTo.user : null;
-  const _canonicalReplyUser = useCanonicalUserView(_rawReplyUser ?? _FALLBACK_USER);
-
-  const isOwnReaction = (r: { userId: string; user?: { id: string; username: string; homeInstance?: string | null } | null }) =>
-    r.user ? isSelf(r.user, currentUser) : r.userId === currentUser?.id;
+  const _canonicalReplyUser = useCanonicalUserView(_rawReplyUser ?? _FALLBACK_USER, messageOrigin);
 
   const toggleReaction = (emoji: string) => {
     // Read-only: a dead 1-on-1 DM accepts no reaction mutations (add OR remove).
     if (isDeadDmThread) return;
-    const hasReacted = message.reactions?.some(r => isOwnReaction(r) && r.emoji === emoji);
+    // Read from the store at call time: the context menu keeps the handlers
+    // of the render that opened it, whose `message` is older than a reaction
+    // added since. Only stored reactions count, the ones the pills show: a
+    // tap during an add's round trip is an add, which addReaction does not
+    // send a second time.
+    const hasReacted = useChatStore.getState().hasOwnReaction(message.id, emoji);
     if (hasReacted) {
       removeReaction(message.id, emoji);
     } else if (canAddReactions) {
@@ -234,15 +277,13 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
     }
   };
 
-  const reactionGroups = (message.reactions || []).reduce((acc, r) => {
-    const group = acc[r.emoji] || { count: 0, me: false };
-    group.count++;
-    if (isOwnReaction(r)) {
-      group.me = true;
-    }
-    acc[r.emoji] = group;
-    return acc;
-  }, {} as Record<string, { count: number; me: boolean }>);
+  // Reactions grouped by emoji, in the order each emoji first appeared.
+  const reactionGroups = new Map<string, Reaction[]>();
+  for (const r of message.reactions || []) {
+    const group = reactionGroups.get(r.emoji);
+    if (group) group.push(r);
+    else reactionGroups.set(r.emoji, [r]);
+  }
 
   // Auto-cancel delete confirmation after timeout
   const startDeleteConfirm = useCallback(() => {
@@ -261,44 +302,22 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   }, []);
 
   const isGifOnly = isGifOnlyMessage(message.content);
+  // A sticker draws its own image: no edit (its content is a token, not
+  // text), and no embed (an older instance unfurls the asset URL into one).
+  const isSticker = isStickerMessage(message.content);
+  const canEdit = isAuthor && !isSticker;
   const imageEmbedSourceUrl = isGifOnly ? null : getImageEmbedSourceUrl(message.content, message.embeds || []);
   // sourceUrl: the original URL for context menu Copy/Open Link actions
   const sourceUrl = isGifOnly
     ? (message.content?.trim() ?? null)
     : imageEmbedSourceUrl;
 
-  // Close reaction picker on outside click
-  useEffect(() => {
-    if (!showReactionPicker) return;
-    const handler = (e: MouseEvent) => {
-      if (reactionPickerRef.current?.contains(e.target as Node)) return;
-      if (reactionPickerBtnRef.current?.contains(e.target as Node)) return;
-      setShowReactionPicker(false);
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [showReactionPicker]);
-
-  // Close reaction picker on Escape
-  useEffect(() => {
-    if (!showReactionPicker) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowReactionPicker(false);
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [showReactionPicker]);
+  const closeReactionPicker = useCallback(() => setReactionPicker(null), []);
 
   const handleReactionEmojiSelect = useCallback((emoji: { native: string }) => {
     addReaction(message.id, emoji.native);
-    setShowReactionPicker(false);
+    setReactionPicker(null);
   }, [addReaction, message.id]);
-
-  const handleUsernameClick = (e: React.MouseEvent) => {
-    if (!message.user) return;
-    e.stopPropagation();
-    openUserProfile(message.user, e.currentTarget.getBoundingClientRect());
-  };
 
   const handleContextMenu = (e: React.MouseEvent) => {
     if (pending) {
@@ -314,6 +333,10 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
     const imgEl = (e.target as HTMLElement).closest('img') as HTMLImageElement | null;
     const isContentImage = imgEl && !imgEl.closest('[data-avatar]') && !imgEl.closest('[data-embed-thumbnail]');
     const imageUrl = isContentImage ? imgEl.src : null;
+    // Attachment previews may be thumbnails; collection always uses the original source.
+    const stickerSource = isContentImage ? imgEl.dataset.stickerSource : null;
+    // An attachment's alt is its file name; the collection keeps it without the extension.
+    const stickerName = isContentImage ? imgEl.alt.replace(/\.[^.]+$/, '').slice(0, 100) : undefined;
 
     // Detect right-click on a video/audio element and resolve its underlying attachment.
     // `message` is the persisted form here — pending messages return early above.
@@ -342,6 +365,8 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
       selectedText,
       previousMessageId,
       imageUrl,
+      stickerSource,
+      stickerName,
       sourceUrl,
       videoUrl: videoAtt ? attUrlOf(videoAtt.filename) : null,
       videoFilename: videoAtt ? videoAtt.originalName : null,
@@ -354,20 +379,20 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
       canAddReactions,
       canSendMessages,
       canManageMessages,
-      onReply: () => setReplyTo(message),
+      onReply: startReply,
       onEdit: startEditing,
       onDelete: () => deleteMessage(message.id, channelKey),
       onReaction: (emoji: string) => toggleReaction(emoji),
       onOpenEmojiPicker: () => {
-        // Close the context menu, then show the reaction picker
+        // Close the context menu, then show the reaction picker at the row
         useContextMenuStore.getState().close();
-        setShowReactionPicker(true);
+        setReactionPicker('row');
       },
       onMarkUnread: (msgId: string) => markUnread(channelKey, msgId),
     });
 
     if (items.length === 0) return;
-    useContextMenuStore.getState().open({ x: e.clientX, y: e.clientY }, items);
+    useContextMenuStore.getState().open(menuPositionFor(e), items);
   };
 
   const handleEditSubmit = async (e: React.KeyboardEvent) => {
@@ -383,42 +408,93 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
     }
   };
 
-  // Resolve display identity: replicated-self messages show home user's avatar/name.
-  // For non-self messages, further route through canonical user view cache so stale
-  // federated stubs are replaced with the best-known profile data.
-  const _resolvedIdentity = resolveDisplayIdentity(message.user, currentUser);
-  const displayIdentity = (!isSelf(_resolvedIdentity, currentUser) && _rawMsgUser)
-    ? _canonicalMsgUser
-    : _resolvedIdentity;
-  const displayName = displayIdentity.displayName ?? displayIdentity.username;
+  // Display identity: the user's own messages, from any instance, show their
+  // session row; anyone else's go through the userViews cache so a stale copy
+  // shows the best-known profile. `displayOrigin` issued the row shown.
+  const displayIdentity = isAuthor && currentUser
+    ? currentUser
+    : (_rawMsgUser ? _canonicalMsgUser : message.user);
+  const displayOrigin = isAuthor && currentUser ? '' : messageOrigin;
 
   const spaces = useSpaceStore((s) => s.spaces);
   const currentSpaceId = useSpaceStore((s) => s.currentSpaceId);
   const ownerId = spaces.find(s => s.id === currentSpaceId)?.ownerId;
 
+  // The author's row in the space's roster: it gives the name colour and the
+  // nickname. message.userId is the id on the space's instance, the id the
+  // loaded member list carries. A DM has no roster.
+  const spaceMemberOf = (userId: string) => (isDmMessage ? undefined : members.find(m => m.userId === userId));
+  const displayName = spaceMemberName(spaceMemberOf(message.userId), displayIdentity);
+
   const getMemberDisplayColor = (userId: string) => {
     if (isDmMessage) return { color: '#d8d8de' };
-    const member = members.find(m => m.userId === userId);
-    if (member?.roles && member.roles.length > 0) {
-      const sorted = [...member.roles].sort((a, b) => b.position - a.position);
-      return { color: sorted[0]!.color };
-    }
-    if (ownerId && userId === ownerId) return { color: '#fda4af' };
-    return { color: '#d8d8de' };
+    const member = spaceMemberOf(userId);
+    return { color: memberNameColor(member ?? { userId, roles: [] }, ownerId) ?? '#d8d8de' };
   };
 
   const roleColor = getMemberDisplayColor(message.userId);
 
+  // A space message's author is a member of the space it was posted in; the
+  // profile opened from it shows their roles there. message.userId is the id
+  // on the space's instance, the same id the loaded member list carries.
+  const authorMember = !isDmMessage && currentSpaceId
+    ? { spaceId: currentSpaceId, userId: message.userId }
+    : undefined;
+
+  const handleAuthorMenu = useAuthorMenu({
+    channelId: channelKey,
+    authorId: message.userId,
+    origin: messageOrigin,
+    isDm: isDmMessage,
+    canSend: canSendMessages && !isDeadDmThread && !pending,
+    isAuthor,
+  });
+
+  const handleUsernameClick = (e: React.MouseEvent | React.KeyboardEvent) => {
+    if (!message.user) return;
+    e.stopPropagation();
+    openUserProfile(message.user, messageOrigin, e.currentTarget.getBoundingClientRect(), undefined, authorMember);
+  };
+
+  // The name is the author's keyboard stop (the avatar beside it opens the
+  // same card and menu, so it stays out of the tab order): Enter and Space
+  // open the profile card like a click, and the menu key or Shift+F10 open
+  // the author menu like a right click.
+  const handleUsernameKeyDown = (e: React.KeyboardEvent<HTMLSpanElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleUsernameClick(e);
+    } else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+      handleAuthorMenu(e);
+    }
+  };
+
   const replyRoleColor = (msg: { userId: string }) => getMemberDisplayColor(msg.userId);
 
-  // Self-mention highlighting
-  const isMentioned = currentUser && message.content?.includes('<@' + currentUser.id + '>');
+  // Mention highlighting, by the rule the alert uses (`messageMentions`): a
+  // `<@id>` token for my id on the channel's origin, not my home id (#332),
+  // or a mass mention the space's instance stamped that reaches me
+  // (`@everyone`, `@here`, a role I hold there). Tokens inside code are not
+  // mentions (the shared scan in utils/mentionTokens.ts). A pending message
+  // has no stamps yet.
+  const stamped = isPendingMessage(message) ? undefined : message;
+  const isMentioned = mentionsReader({
+    myId: selfIdHere,
+    myRoleIds: myRoleIdsHere,
+    content: message.content,
+    mentionEveryone: stamped?.mentionEveryone,
+    mentionRoleIds: stamped?.mentionRoleIds,
+  });
 
   const content = (
     <div
+      ref={rowRef}
       id={`msg-${message.id}`}
+      role="article"
+      aria-label={t('chat:message.rowLabel', { author: displayName, time: formatMessageTimestamp(t, fmt, message.createdAt) })}
       data-message-group={isFirstInGroup || message.replyTo ? 'first' : 'continuation'}
-      className={`message-row group relative flex transition-colors ${
+      className={`message-row group relative flex transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-primary/60 ${
         isMentioned
           ? 'bg-accent-amber/10 border-l-2 border-l-accent-amber hover:bg-accent-amber/15'
           : 'hover:bg-[rgba(255,255,255,0.025)]'
@@ -440,12 +516,14 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
       {/* Avatar or timestamp column */}
       <div className="w-10 flex-shrink-0 flex items-start justify-start">
         {isFirstInGroup || message.replyTo ? (
-          <div className="mt-0.5">
+          <div className="mt-0.5 relative" data-poke-user={message.userId} onContextMenu={handleAuthorMenu}>
             <ProfileAvatar
               src={displayIdentity.avatar}
               name={displayName}
               size={40}
               user={displayIdentity}
+              origin={displayOrigin}
+              member={authorMember}
               className="hover:drop-shadow-md transition-all active:translate-y-[1px]"
             />
           </div>
@@ -459,31 +537,54 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
       {/* Content */}
       <div className="flex-1 min-w-0">
         {message.replyTo && (() => {
-          const _rawReply = resolveDisplayIdentity(message.replyTo.user, currentUser);
-          const replyIdentity = (!isSelf(_rawReply, currentUser) && _rawReplyUser)
-            ? _canonicalReplyUser
-            : _rawReply;
-          const replyDisplayName = replyIdentity.displayName ?? replyIdentity.username;
-          return (
-            <div className="flex items-center gap-1 mb-1 ml-[-4px] opacity-80 hover:opacity-100 cursor-pointer group/reply">
+          const replyTo = message.replyTo;
+          const replyIdentity = isMine(replyTo.user, messageOrigin, self) && currentUser
+            ? currentUser
+            : (_rawReplyUser ? _canonicalReplyUser : replyTo.user);
+          const replyDisplayName = spaceMemberName(spaceMemberOf(replyTo.userId), replyIdentity);
+          const preview = (
+            <>
               <Avatar src={replyIdentity.avatar} name={replyDisplayName} size={16} user={replyIdentity} />
-              <Username
-                username={replyDisplayName}
-                className="text-[14px] font-bold text-txt-primary hover:underline"
-                style={replyRoleColor(message.replyTo)}
+              <PersonName
+                name={replyDisplayName}
+                person={replyIdentity}
+                className="text-[14px] font-bold text-txt-primary"
+                style={replyRoleColor(replyTo)}
               />
-              <span className="text-[14px] text-txt-message truncate max-w-[400px] hover:text-txt-primary">
-                {message.replyTo.content ? renderInlineWithMentions(message.replyTo.content) : ''}
+              <span className="text-[14px] text-txt-message truncate max-w-[400px] group-hover/reply:text-txt-primary transition-colors">
+                {replyTo.content ? <InlineMessageText content={replyTo.content} channelId={mentionChannelId} /> : ''}
               </span>
-            </div>
+            </>
+          );
+          // Outside a message list (no jump handle) the preview stays inert.
+          if (!jumpToMessage) {
+            return <div className="flex items-center gap-1 mb-1 ml-[-4px] opacity-80 min-w-0">{preview}</div>;
+          }
+          return (
+            <button
+              type="button"
+              onClick={() => jumpToMessage(replyTo.id)}
+              className="group/reply flex items-center gap-1 max-w-full min-w-0 mb-1 ml-[-8px] pl-1 pr-1.5 rounded-md text-left opacity-80 hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-accent-primary/60 transition-opacity cursor-pointer"
+            >
+              <span className="sr-only">{t('chat:message.reply.jump')}</span>
+              {preview}
+            </button>
           );
         })()}
 
         {(isFirstInGroup || message.replyTo) && (
           <div className="flex items-baseline gap-2 mb-0.5">
-            <span onClick={handleUsernameClick}>
-              <Username
-                username={displayName}
+            <span
+              role="button"
+              tabIndex={0}
+              onClick={handleUsernameClick}
+              onContextMenu={handleAuthorMenu}
+              onKeyDown={handleUsernameKeyDown}
+              className="rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+            >
+              <PersonName
+                name={displayName}
+                person={displayIdentity}
                 className="font-semibold cursor-pointer hover:underline text-[15px] leading-tight"
                 style={roleColor}
               />
@@ -555,7 +656,9 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
               <>
                 {message.content && (
                   <div className="text-txt-message text-[15px] leading-[1.5] break-words whitespace-pre-wrap selection:bg-accent-primary/30">
-                    <MarkdownRenderer content={message.content} />
+                    {isSticker
+                      ? <StickerMessage token={message.content} />
+                      : <MarkdownRenderer content={message.content} channelId={mentionChannelId} />}
                     {message.editedAt && (
                       <span className="text-[10px] text-txt-tertiary ml-1 select-none font-medium">{t('chat:message.edited')}</span>
                     )}
@@ -563,7 +666,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
                 )}
 
                 {/* Embeds */}
-                {!isEditing && message.embeds && message.embeds.length > 0 && (
+                {!isEditing && !isSticker && message.embeds && message.embeds.length > 0 && (
                   <div className="flex flex-col gap-2 mt-1">
                     {message.embeds.map((embed) => (
                       <EmbedRenderer key={embed.id} embed={embed} />
@@ -644,20 +747,16 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
             )}
 
             {/* Reactions */}
-            {showInteractions && Object.keys(reactionGroups).length > 0 && (
+            {showInteractions && reactionGroups.size > 0 && (
               <div className="flex flex-wrap gap-1">
-                {Object.entries(reactionGroups).map(([emoji, { count, me }]) => (
-                  <button
+                {[...reactionGroups].map(([emoji, reactions]) => (
+                  <ReactionPill
                     key={emoji}
-                    onClick={() => toggleReaction(emoji)}
-                    className={`glass-pill flex items-center gap-1 rounded-[6px] cursor-pointer transition-all duration-[120ms] ease-out ${
-                      me ? 'glass-pill-mine' : ''
-                    }`}
-                    style={{ padding: '2px 8px', fontSize: '13px', lineHeight: 1 }}
-                  >
-                    <span style={{ fontSize: '14px', lineHeight: 1 }}>{emoji}</span>
-                    <span className={`font-semibold ${me ? 'text-accent-mint' : 'text-txt-secondary'}`} style={{ fontSize: '12px' }}>{count}</span>
-                  </button>
+                    emoji={emoji}
+                    reactions={reactions}
+                    origin={messageOrigin}
+                    onToggle={() => toggleReaction(emoji)}
+                  />
                 ))}
               </div>
             )}
@@ -665,38 +764,22 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
         )}
       </div>
 
-      {/* Reaction emoji picker */}
-      {showInteractions && showReactionPicker && canAddReactions && reactionPickerBtnRef.current && (() => {
-        const PICKER_HEIGHT = 400;
-        const PICKER_WIDTH = 360;
-        const MARGIN = 8;
-        const btnRect = layoutRect(reactionPickerBtnRef.current!.getBoundingClientRect());
-        const spaceBelow = layoutPixels(window.innerHeight) - btnRect.bottom;
-        const spaceAbove = btnRect.top;
-        const flipAbove = spaceBelow < (PICKER_HEIGHT + MARGIN) && spaceAbove > spaceBelow;
-        const top = flipAbove
-          ? Math.max(MARGIN, btnRect.top - PICKER_HEIGHT - MARGIN)
-          : btnRect.bottom + MARGIN;
-        const left = Math.min(
-          Math.max(MARGIN, btnRect.left),
-          layoutPixels(window.innerWidth) - PICKER_WIDTH - MARGIN,
-        );
-        return createPortal(
-          <div
-            ref={reactionPickerRef}
-            className={`fixed z-[300] ${flipAbove ? 'animate-slide-down' : 'animate-slide-up'}`}
-            style={{ top, left }}
-          >
-            <div className="glass rounded-xl overflow-hidden">
-              <EmojiPicker onEmojiSelect={handleReactionEmojiSelect} />
-            </div>
-          </div>,
-          document.body,
-        );
-      })()}
+      {/* Reactions retain the upstream mobile sheet and row/button anchor semantics. */}
+      {showInteractions && reactionPicker && canAddReactions && isMobile && (
+        <MobilePickerSheet onClose={closeReactionPicker} label={t('common:actions.addReaction')}>
+          <EmojiPicker onEmojiSelect={handleReactionEmojiSelect} mobile />
+        </MobilePickerSheet>
+      )}
+      {showInteractions && reactionPicker && canAddReactions && !isMobile && (
+        <ReactionPickerPopover
+          anchorEl={reactionPicker === 'button' ? reactionPickerBtnRef.current : rowRef.current}
+          onEmojiSelect={handleReactionEmojiSelect}
+          onClose={closeReactionPicker}
+        />
+      )}
 
       {/* Action buttons on hover */}
-      {showInteractions && (isHovered || showReactionPicker || confirmingDelete) && !isEditing && (
+      {showInteractions && (isHovered || reactionPicker === 'button' || confirmingDelete) && !isEditing && (
         <div className="absolute -top-[18px] right-4 flex items-center glass rounded-[10px] overflow-hidden z-10 h-8">
           {canAddReactions && (
             <div className="flex items-center px-1 border-r border-white/[0.06] h-full">
@@ -711,7 +794,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
               ))}
               <button
                 ref={reactionPickerBtnRef}
-                onClick={() => setShowReactionPicker((v) => !v)}
+                onClick={() => setReactionPicker((v) => (v ? null : 'button'))}
                 className={`p-1 hover:bg-interactive-hover rounded transition-colors text-[14px] leading-none ${
                   showReactionPicker ? 'text-accent-primary' : 'text-txt-tertiary hover:text-txt-secondary'
                 }`}
@@ -724,7 +807,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
             </div>
           )}
           <button
-            onClick={() => setReplyTo(message)}
+            onClick={startReply}
             className="px-2 h-full text-txt-tertiary hover:text-txt-primary hover:bg-interactive-hover transition-all flex items-center justify-center"
             title={t('common:actions.reply')}
           >
@@ -732,7 +815,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
               <path d="M10 9V5L3 12L10 19V14.9C15 14.9 18.5 16.5 21 20C20 15 17 10 10 9Z" />
             </svg>
           </button>
-          {isAuthor && (
+          {canEdit && (
             <button
               onClick={startEditing}
               className="px-2 h-full text-txt-tertiary hover:text-txt-primary hover:bg-interactive-hover transition-all flex items-center justify-center"

@@ -43,6 +43,7 @@ type CallRelayEvent = {
   federatedId?: string;
   call?: {
     tokens?: Record<string, string>;
+    memberTokens?: Array<{ homeUserId: string; homeInstance: string; token: string }>;
     participants?: Array<{ homeUserId: string; homeInstance: string }>;
     caller?: { homeUserId: string; homeInstance: string };
   };
@@ -111,7 +112,7 @@ function seedLocalUser(id: string, opts: { homeUserId?: string | null; homeInsta
   }).run();
 }
 
-function seedDmChannel(id: string, federatedId: string, ownerId: string | null): void {
+function seedDmChannel(id: string, federatedId: string | null, ownerId: string | null): void {
   testDb.insert(schema.dmChannels).values({
     id,
     ownerId,
@@ -260,5 +261,207 @@ describe('sendFederatedCallStart — LiveKit token scoping', () => {
       'bob-home': 'token:fed-same-peer:bob-home',
       'erin-home': 'token:fed-same-peer:erin-home',
     });
+  });
+
+  it('names each token\'s holder by federated identity, with its home instance', async () => {
+    seedLocalUser('alice', { homeUserId: null, homeInstance: null });
+    seedLocalUser('bob-stub', { homeUserId: 'bob-home', homeInstance: 'https://orbit.example' });
+    seedDmChannel('dm-ids', 'fed-ids', 'alice');
+    seedDmMember('dm-ids', 'alice');
+    seedDmMember('dm-ids', 'bob-stub');
+    seedActivePeer('https://orbit.example', 'Orbit');
+
+    const cm = await importManager();
+    cm.createDmRoom('dm-ids', 'alice');
+
+    const { sendFederatedCallStartForTest } = await importSUT();
+    await sendFederatedCallStartForTest('dm-ids', 'alice', 'Alice');
+
+    expect(relayTo('https://orbit.example')!.call?.memberTokens).toEqual([
+      { homeUserId: 'bob-home', homeInstance: 'https://orbit.example', token: 'token:fed-ids:bob-home' },
+    ]);
+  });
+});
+
+describe('sendFederatedCallStart — the conversation key', () => {
+  beforeEach(async () => {
+    sqlite = new Database(':memory:');
+    testDb = drizzle(sqlite, { schema });
+    applyMigrations(sqlite);
+
+    const cm = await importManager();
+    for (const [fedId] of cm.getAllFederatedCalls()) cm.clearFederatedCall(fedId);
+    sendCallRelayMock.mockReset();
+    sendCallRelayMock.mockResolvedValue({ ok: true, undeliverable: [] });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    sqlite.close();
+  });
+
+  function storedKey(id: string): string | null {
+    return testDb.select().from(schema.dmChannels).all().find(c => c.id === id)!.federatedId;
+  }
+
+  it.each([
+    ['a group', 'alice'],
+    ['a 1-on-1', null],
+  ])('%s without a key is not announced, and call start mints no key for it', async (_label, ownerId) => {
+    // A group keyed nowhere has no copy on any peer (its key is minted with the
+    // owner identity when it first gets a member homed elsewhere); a keyless
+    // 1-on-1 cannot exist once the startup backfill has run.
+    seedLocalUser('alice', { homeUserId: null, homeInstance: null });
+    seedLocalUser('bob-stub', { homeUserId: 'bob-home', homeInstance: 'https://orbit.example' });
+    seedDmChannel('dm-unkeyed', null, ownerId);
+    seedDmMember('dm-unkeyed', 'alice');
+    seedDmMember('dm-unkeyed', 'bob-stub');
+    seedActivePeer('https://orbit.example', 'Orbit');
+
+    const cm = await importManager();
+    cm.createDmRoom('dm-unkeyed', 'alice');
+
+    const { sendFederatedCallStartForTest } = await importSUT();
+    await sendFederatedCallStartForTest('dm-unkeyed', 'alice', 'Alice');
+
+    expect(relayedOrigins()).toEqual([]);
+    expect(storedKey('dm-unkeyed')).toBeNull();
+  });
+});
+
+describe('sendFederatedCallStart: group call rules', () => {
+  beforeEach(async () => {
+    sqlite = new Database(':memory:');
+    testDb = drizzle(sqlite, { schema });
+    applyMigrations(sqlite);
+
+    const cm = await importManager();
+    for (const [fedId] of cm.getAllFederatedCalls()) cm.clearFederatedCall(fedId);
+    sendCallRelayMock.mockReset();
+    sendCallRelayMock.mockResolvedValue({ ok: true, undeliverable: [] });
+  });
+
+  afterEach(async () => {
+    const cm = await importManager();
+    cm.destroyRoom('dm-rules');
+    vi.restoreAllMocks();
+    sqlite.close();
+  });
+
+  it.each([
+    ['a group', 'alice', '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b', true],
+    ['a 1-on-1', null, '0123456789abcdef0123456789abcdef', undefined],
+  ])('%s call start says whether the host applies the group rules', async (_label, ownerId, key, perMember) => {
+    seedLocalUser('alice', { homeUserId: null, homeInstance: null });
+    seedLocalUser('bob-stub', { homeUserId: 'bob-home', homeInstance: 'https://orbit.example' });
+    seedDmChannel('dm-rules', key, ownerId);
+    seedDmMember('dm-rules', 'alice');
+    seedDmMember('dm-rules', 'bob-stub');
+    seedActivePeer('https://orbit.example', 'Orbit');
+
+    const cm = await importManager();
+    cm.createDmRoom('dm-rules', 'alice');
+
+    const { sendFederatedCallStartForTest } = await importSUT();
+    await sendFederatedCallStartForTest('dm-rules', 'alice', 'Alice');
+
+    const call = relayTo('https://orbit.example')!.call as { perMember?: boolean } | undefined;
+    expect(call?.perMember).toBe(perMember);
+  });
+});
+
+describe('sendFederatedCallStart: the name it gives the caller', () => {
+  // A call start names its caller the way every call relay names its actor
+  // (`callRelayActor`): by their own identity, to a peer that accepts it from
+  // here, which is one where the caller is homed here or on that peer.
+  const ORBIT = 'https://orbit.example';
+  const NOVA = 'https://nova.example';
+
+  beforeEach(async () => {
+    sqlite = new Database(':memory:');
+    testDb = drizzle(sqlite, { schema });
+    applyMigrations(sqlite);
+    const cm = await importManager();
+    for (const [fedId] of cm.getAllFederatedCalls()) cm.clearFederatedCall(fedId);
+    sendCallRelayMock.mockReset();
+    sendCallRelayMock.mockResolvedValue({ ok: true, undeliverable: [] });
+    seedActivePeer(ORBIT, 'Orbit');
+    seedActivePeer(NOVA, 'Nova');
+    seedLocalUser('alice', { homeUserId: null, homeInstance: null });
+    // grace is a federated account here; her home is orbit.
+    seedLocalUser('grace', { homeUserId: 'grace-home', homeInstance: ORBIT });
+    seedLocalUser('frank-stub', { homeUserId: 'frank-home', homeInstance: ORBIT });
+    seedLocalUser('heidi-stub', { homeUserId: 'heidi-home', homeInstance: NOVA });
+  });
+
+  afterEach(async () => {
+    const cm = await importManager();
+    for (const id of ['dm-native', 'dm-grace-group', 'dm-grace-heidi']) cm.destroyRoom(id);
+    vi.restoreAllMocks();
+    sqlite.close();
+  });
+
+  it('names a caller homed here by this instance', async () => {
+    seedDmChannel('dm-native', 'fed-native', 'alice');
+    seedDmMember('dm-native', 'alice');
+    seedDmMember('dm-native', 'heidi-stub');
+    const cm = await importManager();
+    cm.createDmRoom('dm-native', 'alice');
+
+    const { sendFederatedCallStartForTest } = await importSUT();
+    await sendFederatedCallStartForTest('dm-native', 'alice', 'Alice');
+
+    expect(relayTo(NOVA)?.call?.caller).toEqual({ homeUserId: 'alice', homeInstance: 'https://local.example', displayName: 'Alice' });
+  });
+
+  it('names a federated account by its home, rings its home\'s members, and reports a third instance it cannot name the caller to', async () => {
+    // grace (home orbit) calls a group with alice here, frank on orbit and heidi on nova.
+    seedDmChannel('dm-grace-group', 'fed-grace-group', 'grace');
+    for (const m of ['grace', 'alice', 'frank-stub', 'heidi-stub']) seedDmMember('dm-grace-group', m);
+    const cm = await importManager();
+    cm.createDmRoom('dm-grace-group', 'grace');
+    const sent = vi.spyOn(cm, 'sendToUser');
+
+    const { sendFederatedCallStartForTest } = await importSUT();
+    await sendFederatedCallStartForTest('dm-grace-group', 'grace', 'Grace');
+
+    // orbit is her home: it accepts her coming home, and is given a token for
+    // frank only, never one for the caller.
+    expect(relayedOrigins()).toEqual([ORBIT]);
+    const toOrbit = relayTo(ORBIT)!;
+    expect(toOrbit.call?.caller).toEqual({ homeUserId: 'grace-home', homeInstance: ORBIT, displayName: 'Grace' });
+    expect(toOrbit.call?.memberTokens?.map(t => t.homeUserId)).toEqual(['frank-home']);
+    // nova accepts from here neither this instance's address for her nor her
+    // own identity, so nothing goes there and she is told why.
+    expect(sent).toHaveBeenCalledWith('grace', expect.objectContaining({
+      type: 'dm_call_undeliverable',
+      phase: 'start',
+      terminal: false,
+      failures: [expect.objectContaining({ reason: 'identity_not_accepted', peerOrigin: NOVA, affectedUserIds: ['heidi-stub'] })],
+    }));
+    expect(cm.getRoom('dm-grace-group')).toBeDefined();
+  });
+
+  it('ends the ring when the only members it would ring are on such a third instance', async () => {
+    seedDmChannel('dm-grace-heidi', 'fed-grace-heidi', null);
+    seedDmMember('dm-grace-heidi', 'grace');
+    seedDmMember('dm-grace-heidi', 'heidi-stub');
+    const cm = await importManager();
+    cm.createDmRoom('dm-grace-heidi', 'grace');
+    const sent = vi.spyOn(cm, 'sendToUser');
+
+    const { sendFederatedCallStartForTest } = await importSUT();
+    await sendFederatedCallStartForTest('dm-grace-heidi', 'grace', 'Grace');
+
+    // Nova accepts no name for grace from here: her own identity is homed on
+    // a third instance, and this instance's address would be a made-up one.
+    // So nova is not sent the start, and grace is told why.
+    expect(relayedOrigins()).toEqual([]);
+    expect(cm.getRoom('dm-grace-heidi')).toBeUndefined();
+    expect(sent).toHaveBeenCalledWith('grace', expect.objectContaining({
+      type: 'dm_call_undeliverable',
+      terminal: true,
+      failures: [expect.objectContaining({ reason: 'identity_not_accepted', peerOrigin: NOVA })],
+    }));
   });
 });

@@ -27,7 +27,9 @@
     "userVolume": "User Volume"
   },
   "incomingCall": {
-    "status": "Incoming Voice Call..."
+    "status": "Incoming Voice Call...",
+    "notificationTitle": "Incoming Call",
+    "notificationBody": "{{name}} is calling you"
   },
   "grid": {
     "waitingForOthers": "Waiting for others to join...",
@@ -106,6 +108,7 @@
   },
   "streamSettings": {
     "title": "Stream Settings",
+    "hostLimits": "Limits set by {{host}}",
     "resolution": "Resolution",
     "frameRate": "Frame Rate",
     "contentMode": "Content Mode",
@@ -122,12 +125,24 @@
     "custom": "Custom",
     "auto": "Auto",
     "customBitrateDisabled": "Custom bitrate disabled by administrator",
+    "customBitrateDisabledByHost": "Custom bitrate turned off by {{host}}",
     "systemAudio": "System Audio",
     "chromeEchoNote": "Chrome can exclude Backspace audio when the capture type supports it",
     "electronWindowsAudioNote": "Windows loopback may capture call audio when restrictOwnAudio is unsupported",
     "electronMacAudioNote": "macOS 13+ requires Screen & System Audio Recording permission",
     "electronLinuxAudioNote": "Linux requires PulseAudio compatibility; Backspace audio may also be captured",
+    "systemAudioNote": {
+      "excluded": "Viewers hear your computer's sound, but not the voice chat or other Backspace audio.",
+      "excludedMac": "Viewers hear your Mac's sound, but not the voice chat or other Backspace audio. macOS asks for Screen & System Audio Recording permission.",
+      "includedWindows": "This Windows version shares all sound, the voice chat included: viewers will hear their own voices. On Windows 11, Backspace's own audio is left out.",
+      "includedMac": "This macOS version shares all sound, the voice chat included: viewers will hear their own voices. On macOS 14.2 and later, Backspace's own audio is left out. macOS asks for Screen & System Audio Recording permission.",
+      "includedLinux": "Linux shares all sound, the voice chat included: viewers will hear their own voices. Needs PulseAudio, or PipeWire with pipewire-pulse.",
+      "unavailableMac": "System audio needs macOS 13 or later."
+    },
     "systemAudioStartFailed": "Could not start the stream with system audio. Disable Share system audio if this platform does not support it.",
+    "systemAudioAddFailed": "Could not add system audio to the stream.",
+    "systemAudioAdding": "Adding system audio…",
+    "systemAudioLiveUnavailable": "System audio can only be added when a stream starts. Restart the stream to include it.",
     "softwareH264Fallback": "Hardware H264 encoding is unavailable. Software OpenH264 is in use; VP9 may perform better.",
     "degradation": {
       "maintainResolution": "hold resolution",
@@ -245,5 +260,15 @@
     "shareScreen": "Share screen",
     "stopSharingScreen": "Stop sharing screen",
     "disconnect": "Disconnect from call"
+  },
+  "connectLocked": "You don't have permission to connect to this channel",
+  "micPrearm": {
+    "denied": "Microphone access denied. You joined as a listener. Tap \"Allow microphone\" to grant access.",
+    "notFound": "No microphone detected. You joined as a listener."
+  },
+  "micRetry": {
+    "stillDenied": "Microphone access is still denied. Allow it for this site in your browser or device settings.",
+    "notFound": "No microphone detected.",
+    "failed": "Could not access the microphone."
   }
 }

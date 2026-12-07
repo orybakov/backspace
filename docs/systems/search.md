@@ -5,9 +5,9 @@ Source files:
 - `packages/web/src/components/chat/SearchPopover.tsx` — Client-side search UI (filter bar, result rendering, jump-to-message)
 - `packages/web/src/api/client.ts` — API client `search` namespace and `messagesAround` methods
 - `packages/web/src/stores/chatStore.ts` — `loadMessagesAround()` store action
-- `packages/web/src/components/chat/MessageList.tsx` — Jump-to-message scroll + highlight logic
+- `packages/web/src/components/chat/MessageList.tsx` — Jump-to-message scroll + highlight logic (shared with reply previews)
 - `packages/web/src/components/layout/MainContent.tsx` — Search button + popover wiring
-- `packages/web/src/styles/globals.css` — `.search-highlight` animation
+- `packages/web/src/styles/globals.css` — `.message-jump-highlight` animation
 
 ---
 
@@ -32,7 +32,7 @@ All filters are query string parameters on the search endpoints.
 
 | Parameter | Type | Description | SQL Behavior |
 |-----------|------|-------------|-------------|
-| `q` | string | Text query (trimmed) | `LIKE '%{q}%'` on `content` column — case-insensitive in SQLite by default for ASCII |
+| `q` | string | Text query (trimmed) | `LIKE '%{q}%'` on `content` column, case-insensitive in SQLite by default for ASCII. Content that is a sticker token never matches (`notStickerContent` in `db/stickerContent.ts`): it is not text anyone wrote |
 | `from` | string | Username filter | Exact `LIKE` match on `users.username` (not partial — no wildcards added). If no user found, returns empty results immediately (not 404). |
 | `has` | `file` \| `image` \| `link` | Attachment/content filter | See "has: filter" section below |
 | `before` | string | ISO 8601 date | `createdAt < new Date(before).getTime()` — parsed via `new Date()`, invalid dates silently ignored |
@@ -68,7 +68,7 @@ For DM search, the subquery joins on `attachments.dm_message_id = dm_messages.id
 
 ## Result Hydration
 
-Both search endpoints follow the same hydration pipeline after fetching raw message rows:
+Every read path that returns a page of messages (search, messages-around and message history) hydrates through one function per table: `hydrateChannelMessages(channelId, rows)` in `routes/messages.ts` and `hydrateDmMessages(dmChannelId, rows)` in `routes/dm.ts`. Both keep the order of the rows they are given:
 
 ```
 1. Fetch message rows (filtered, paginated)
@@ -111,7 +111,7 @@ Both types are defined in `packages/shared/src/types.ts`. See database.md for un
 
 ## Messages-Around Endpoint
 
-Used for jump-to-message navigation (from search results and deep links). Loads a window of messages centered on a target message.
+Used for jump-to-message navigation (from search results and reply previews). Loads a window of messages centered on a target message.
 
 ### Parameters
 
@@ -208,7 +208,7 @@ The client always sends `limit: 25` (hardcoded in SearchPopover).
 - **Filter panel:** 2-column grid — `From` (text), `Has` (select), `Before` (date), `After` (date) — all `input-search` tier
 - **Results list:** Scrollable area with result count header
 - **Result items:** Avatar + display name + timestamp + content snippet (2-line clamp) + attachment count
-- **Query highlighting:** `highlightMatch()` wraps matches in `<mark>` tags with `bg-accent-primary/30` styling
+- **Query highlighting:** `highlightMatch()` (`components/chat/searchHighlight.tsx`) wraps matches in `<mark>` tags with `bg-accent-primary/30` styling. Shortcodes in the snippet show as emoji; the query is matched against the stored text, and an emoji is marked whole when the match touches its shortcode
 - **Load more:** Shows remaining count, disabled while loading
 
 ### Result Rendering
@@ -217,14 +217,14 @@ Each result shows:
 - User avatar (via `<Avatar>` component)
 - Display name (falls back to username, then "Unknown")
 - Timestamp via `formatTime()`: "Today at HH:MM", "Yesterday at HH:MM", or "MM/DD/YYYY HH:MM"
-- Content with query term highlighting (case-insensitive regex split)
+- Content with query term highlighting (case-insensitive match on the stored text) and `:shortcode:` emoji; a sticker shows the word "Sticker" (`messageTextForPreview`), which a search can reach only through `from:`, `before:` or `after:` without text
 - Attachment count badge (paperclip icon) if `msg.attachments.length > 0`
 
 ---
 
 ## Client-Side: Jump-to-Message
 
-The jump-to-message flow spans three components.
+Search results and reply previews share one jump path in `MessageList.tsx`. [message-list.md](message-list.md), "Jump to message", is the full description: the two entry points, the at-bottom gate, detached windows and Jump to Present.
 
 ### Flow
 
@@ -233,40 +233,42 @@ The jump-to-message flow spans three components.
      → onJumpToMessage(messageId) callback fires
      → MainContent: setJumpToMessageId(id), setSearchOpen(false)
 
-2. MessageList receives jumpToMessageId prop
-     → Check if message element exists in DOM: document.getElementById(`msg-${jumpToMessageId}`)
-     → If found: scroll + highlight immediately
-     → If not found: call loadMessagesAround(channelId, messageId)
-         → chatStore.loadMessagesAround() replaces the channel's message cache entirely
-         → After React render (double requestAnimationFrame), scroll + highlight
+2. MessageList takes the request once (onJumpHandled clears it in MainContent)
+     → jumpToMessage(id)
+     → Loaded and rendered: scroll + highlight
+     → Otherwise: loadMessagesAround(channelId, id) on the channel's origin
+         → 'loaded': after two frames, scroll + highlight
+         → 'not_found' / 'failed': info toast, view stays put
 
 3. Scroll + Highlight:
+     → at-bottom gate set from where the jump lands (no auto-scroll back to the bottom)
      → el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-     → el.classList.add('search-highlight')
-     → setTimeout 2000ms → el.classList.remove('search-highlight')
-     → onJumpComplete() → resets jumpToMessageId to null
+     → el.classList.add('message-jump-highlight'), removed on animationend
 ```
 
 ### loadMessagesAround (chatStore)
 
-`search.ts:chatStore.loadMessagesAround(channelId, messageId)`:
+`chatStore.loadMessagesAround(channelId, messageId)`:
 
-- Routes to `client.channels.messagesAround()` or `client.dm.messagesAround()` based on `isDmChannel()`
+- Routes to `client.channels.messagesAround()` or `client.dm.messagesAround()` based on `isDmChannel()`, on the channel's origin, with `limit` 50 sent explicitly
 - Normalizes remote asset URLs for federated channels
 - **Replaces** the entire message cache for that channel (not append/prepend)
 - Sets `hasMore` to `true` (enables upward scroll loading from the new position)
+- Adds the channel to `detachedChannels` when 25 or more messages after the target came back (the window stops short of the newest message), and removes it otherwise
 - Updates `channelAccessTimes`
+- Returns `'loaded'`, `'not_found'` (any 404; older peers send it without a code) or `'failed'`
+- Also used by the message list to open a channel at its first unread message and to bring back an anchored row dropped from the cache (docs/systems/message-list.md, "Anchoring model")
 
-### search-highlight CSS
+### message-jump-highlight CSS
 
 Defined in `globals.css`:
 
 ```css
-@keyframes search-flash {
+@keyframes message-jump-flash {
   0% { background-color: rgb(var(--accent-primary) / 0.2); }
   100% { background-color: transparent; }
 }
-.search-highlight { animation: search-flash 2s ease-out; }
+.message-jump-highlight { animation: message-jump-flash 2s ease-out; }
 ```
 
 Primary-coloured flash (accent color at 20% opacity) that fades to transparent over 2 seconds.

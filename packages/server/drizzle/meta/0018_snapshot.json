@@ -1,8 +1,8 @@
 {
+  "id": "c1dede89-73a3-429f-a802-cb8966b724bf",
+  "prevId": "f907fcc5-50e1-4146-90f8-45fab27de3d9",
   "version": "6",
   "dialect": "sqlite",
-  "id": "f026a25b-ed2b-4438-bcd8-d0e1d964d4ff",
-  "prevId": "f907fcc5-50e1-4146-90f8-45fab27de3d9",
   "tables": {
     "attachments": {
       "name": "attachments",
@@ -147,28 +147,28 @@
         "attachments_message_id_messages_id_fk": {
           "name": "attachments_message_id_messages_id_fk",
           "tableFrom": "attachments",
-          "tableTo": "messages",
           "columnsFrom": [
             "message_id"
           ],
+          "tableTo": "messages",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "attachments_dm_message_id_dm_messages_id_fk": {
           "name": "attachments_dm_message_id_dm_messages_id_fk",
           "tableFrom": "attachments",
-          "tableTo": "dm_messages",
           "columnsFrom": [
             "dm_message_id"
           ],
+          "tableTo": "dm_messages",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -227,41 +227,41 @@
         "bans_space_id_spaces_id_fk": {
           "name": "bans_space_id_spaces_id_fk",
           "tableFrom": "bans",
-          "tableTo": "spaces",
           "columnsFrom": [
             "space_id"
           ],
+          "tableTo": "spaces",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "bans_user_id_users_id_fk": {
           "name": "bans_user_id_users_id_fk",
           "tableFrom": "bans",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "bans_banned_by_users_id_fk": {
           "name": "bans_banned_by_users_id_fk",
           "tableFrom": "bans",
-          "tableTo": "users",
           "columnsFrom": [
             "banned_by"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -330,15 +330,15 @@
         "category_overrides_category_id_channel_categories_id_fk": {
           "name": "category_overrides_category_id_channel_categories_id_fk",
           "tableFrom": "category_overrides",
-          "tableTo": "channel_categories",
           "columnsFrom": [
             "category_id"
           ],
+          "tableTo": "channel_categories",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -407,15 +407,15 @@
         "channel_categories_space_id_spaces_id_fk": {
           "name": "channel_categories_space_id_spaces_id_fk",
           "tableFrom": "channel_categories",
-          "tableTo": "spaces",
           "columnsFrom": [
             "space_id"
           ],
+          "tableTo": "spaces",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -476,15 +476,15 @@
         "channel_overrides_channel_id_channels_id_fk": {
           "name": "channel_overrides_channel_id_channels_id_fk",
           "tableFrom": "channel_overrides",
-          "tableTo": "channels",
           "columnsFrom": [
             "channel_id"
           ],
+          "tableTo": "channels",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -574,15 +574,15 @@
         "channels_space_id_spaces_id_fk": {
           "name": "channels_space_id_spaces_id_fk",
           "tableFrom": "channels",
-          "tableTo": "spaces",
           "columnsFrom": [
             "space_id"
           ],
+          "tableTo": "spaces",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -670,8 +670,8 @@
           "columns": [
             "federated_id"
           ],
-          "isUnique": true,
-          "where": "federated_id IS NOT NULL"
+          "where": "federated_id IS NOT NULL",
+          "isUnique": true
         }
       },
       "foreignKeys": {},
@@ -718,28 +718,28 @@
         "dm_members_dm_channel_id_dm_channels_id_fk": {
           "name": "dm_members_dm_channel_id_dm_channels_id_fk",
           "tableFrom": "dm_members",
-          "tableTo": "dm_channels",
           "columnsFrom": [
             "dm_channel_id"
           ],
+          "tableTo": "dm_channels",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "dm_members_user_id_users_id_fk": {
           "name": "dm_members_user_id_users_id_fk",
           "tableFrom": "dm_members",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -858,49 +858,49 @@
             "source_instance",
             "source_message_id"
           ],
-          "isUnique": true,
-          "where": "source_instance IS NOT NULL"
+          "where": "source_instance IS NOT NULL",
+          "isUnique": true
         }
       },
       "foreignKeys": {
         "dm_messages_dm_channel_id_dm_channels_id_fk": {
           "name": "dm_messages_dm_channel_id_dm_channels_id_fk",
           "tableFrom": "dm_messages",
-          "tableTo": "dm_channels",
           "columnsFrom": [
             "dm_channel_id"
           ],
+          "tableTo": "dm_channels",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "dm_messages_user_id_users_id_fk": {
           "name": "dm_messages_user_id_users_id_fk",
           "tableFrom": "dm_messages",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "dm_messages_reply_to_id_dm_messages_id_fk": {
           "name": "dm_messages_reply_to_id_dm_messages_id_fk",
           "tableFrom": "dm_messages",
-          "tableTo": "dm_messages",
           "columnsFrom": [
             "reply_to_id"
           ],
+          "tableTo": "dm_messages",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -959,28 +959,28 @@
         "dm_reactions_dm_message_id_dm_messages_id_fk": {
           "name": "dm_reactions_dm_message_id_dm_messages_id_fk",
           "tableFrom": "dm_reactions",
-          "tableTo": "dm_messages",
           "columnsFrom": [
             "dm_message_id"
           ],
+          "tableTo": "dm_messages",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "dm_reactions_user_id_users_id_fk": {
           "name": "dm_reactions_user_id_users_id_fk",
           "tableFrom": "dm_reactions",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1109,28 +1109,28 @@
         "embeds_message_id_messages_id_fk": {
           "name": "embeds_message_id_messages_id_fk",
           "tableFrom": "embeds",
-          "tableTo": "messages",
           "columnsFrom": [
             "message_id"
           ],
+          "tableTo": "messages",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "embeds_dm_message_id_dm_messages_id_fk": {
           "name": "embeds_dm_message_id_dm_messages_id_fk",
           "tableFrom": "embeds",
-          "tableTo": "dm_messages",
           "columnsFrom": [
             "dm_message_id"
           ],
+          "tableTo": "dm_messages",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1479,15 +1479,15 @@
         "federation_outbox_peer_id_federation_peers_id_fk": {
           "name": "federation_outbox_peer_id_federation_peers_id_fk",
           "tableFrom": "federation_outbox",
-          "tableTo": "federation_peers",
           "columnsFrom": [
             "peer_id"
           ],
+          "tableTo": "federation_peers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1830,28 +1830,28 @@
         "friend_requests_from_id_users_id_fk": {
           "name": "friend_requests_from_id_users_id_fk",
           "tableFrom": "friend_requests",
-          "tableTo": "users",
           "columnsFrom": [
             "from_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "friend_requests_to_id_users_id_fk": {
           "name": "friend_requests_to_id_users_id_fk",
           "tableFrom": "friend_requests",
-          "tableTo": "users",
           "columnsFrom": [
             "to_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1903,28 +1903,28 @@
         "friends_user_id_users_id_fk": {
           "name": "friends_user_id_users_id_fk",
           "tableFrom": "friends",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "friends_friend_id_users_id_fk": {
           "name": "friends_friend_id_users_id_fk",
           "tableFrom": "friends",
-          "tableTo": "users",
           "columnsFrom": [
             "friend_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -2302,15 +2302,15 @@
         "invite_links_created_by_users_id_fk": {
           "name": "invite_links_created_by_users_id_fk",
           "tableFrom": "invite_links",
-          "tableTo": "users",
           "columnsFrom": [
             "created_by"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2376,28 +2376,28 @@
         "invite_redemptions_invite_id_invite_links_id_fk": {
           "name": "invite_redemptions_invite_id_invite_links_id_fk",
           "tableFrom": "invite_redemptions",
-          "tableTo": "invite_links",
           "columnsFrom": [
             "invite_id"
           ],
+          "tableTo": "invite_links",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "invite_redemptions_user_id_users_id_fk": {
           "name": "invite_redemptions_user_id_users_id_fk",
           "tableFrom": "invite_redemptions",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -2479,41 +2479,41 @@
         "join_requests_space_id_spaces_id_fk": {
           "name": "join_requests_space_id_spaces_id_fk",
           "tableFrom": "join_requests",
-          "tableTo": "spaces",
           "columnsFrom": [
             "space_id"
           ],
+          "tableTo": "spaces",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "join_requests_user_id_users_id_fk": {
           "name": "join_requests_user_id_users_id_fk",
           "tableFrom": "join_requests",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "join_requests_decided_by_users_id_fk": {
           "name": "join_requests_decided_by_users_id_fk",
           "tableFrom": "join_requests",
-          "tableTo": "users",
           "columnsFrom": [
             "decided_by"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2559,41 +2559,41 @@
         "member_roles_space_id_spaces_id_fk": {
           "name": "member_roles_space_id_spaces_id_fk",
           "tableFrom": "member_roles",
-          "tableTo": "spaces",
           "columnsFrom": [
             "space_id"
           ],
+          "tableTo": "spaces",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "member_roles_user_id_users_id_fk": {
           "name": "member_roles_user_id_users_id_fk",
           "tableFrom": "member_roles",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "member_roles_role_id_roles_id_fk": {
           "name": "member_roles_role_id_roles_id_fk",
           "tableFrom": "member_roles",
-          "tableTo": "roles",
           "columnsFrom": [
             "role_id"
           ],
+          "tableTo": "roles",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -2682,41 +2682,41 @@
         "messages_channel_id_channels_id_fk": {
           "name": "messages_channel_id_channels_id_fk",
           "tableFrom": "messages",
-          "tableTo": "channels",
           "columnsFrom": [
             "channel_id"
           ],
+          "tableTo": "channels",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "messages_user_id_users_id_fk": {
           "name": "messages_user_id_users_id_fk",
           "tableFrom": "messages",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "messages_reply_to_id_messages_id_fk": {
           "name": "messages_reply_to_id_messages_id_fk",
           "tableFrom": "messages",
-          "tableTo": "messages",
           "columnsFrom": [
             "reply_to_id"
           ],
+          "tableTo": "messages",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -2796,15 +2796,15 @@
         "peer_approval_notifications_user_id_users_id_fk": {
           "name": "peer_approval_notifications_user_id_users_id_fk",
           "tableFrom": "peer_approval_notifications",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -2956,28 +2956,28 @@
         "peer_approval_subscribers_request_id_peer_approval_requests_id_fk": {
           "name": "peer_approval_subscribers_request_id_peer_approval_requests_id_fk",
           "tableFrom": "peer_approval_subscribers",
-          "tableTo": "peer_approval_requests",
           "columnsFrom": [
             "request_id"
           ],
+          "tableTo": "peer_approval_requests",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "peer_approval_subscribers_user_id_users_id_fk": {
           "name": "peer_approval_subscribers_user_id_users_id_fk",
           "tableFrom": "peer_approval_subscribers",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -3036,28 +3036,28 @@
         "reactions_message_id_messages_id_fk": {
           "name": "reactions_message_id_messages_id_fk",
           "tableFrom": "reactions",
-          "tableTo": "messages",
           "columnsFrom": [
             "message_id"
           ],
+          "tableTo": "messages",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "reactions_user_id_users_id_fk": {
           "name": "reactions_user_id_users_id_fk",
           "tableFrom": "reactions",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -3109,15 +3109,15 @@
         "read_states_user_id_users_id_fk": {
           "name": "read_states_user_id_users_id_fk",
           "tableFrom": "read_states",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -3200,15 +3200,15 @@
         "roles_space_id_spaces_id_fk": {
           "name": "roles_space_id_spaces_id_fk",
           "tableFrom": "roles",
-          "tableTo": "spaces",
           "columnsFrom": [
             "space_id"
           ],
+          "tableTo": "spaces",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -3246,15 +3246,15 @@
         "space_folder_members_folder_id_space_folders_id_fk": {
           "name": "space_folder_members_folder_id_space_folders_id_fk",
           "tableFrom": "space_folder_members",
-          "tableTo": "space_folders",
           "columnsFrom": [
             "folder_id"
           ],
+          "tableTo": "space_folders",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -3321,15 +3321,15 @@
         "space_folders_user_id_users_id_fk": {
           "name": "space_folders_user_id_users_id_fk",
           "tableFrom": "space_folders",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -3381,28 +3381,28 @@
         "space_members_space_id_spaces_id_fk": {
           "name": "space_members_space_id_spaces_id_fk",
           "tableFrom": "space_members",
-          "tableTo": "spaces",
           "columnsFrom": [
             "space_id"
           ],
+          "tableTo": "spaces",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "space_members_user_id_users_id_fk": {
           "name": "space_members_user_id_users_id_fk",
           "tableFrom": "space_members",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -3513,15 +3513,15 @@
         "spaces_owner_id_users_id_fk": {
           "name": "spaces_owner_id_users_id_fk",
           "tableFrom": "spaces",
-          "tableTo": "users",
           "columnsFrom": [
             "owner_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3572,15 +3572,15 @@
         "user_federation_credentials_user_id_users_id_fk": {
           "name": "user_federation_credentials_user_id_users_id_fk",
           "tableFrom": "user_federation_credentials",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -3678,15 +3678,15 @@
         "user_federation_registry_user_id_users_id_fk": {
           "name": "user_federation_registry_user_id_users_id_fk",
           "tableFrom": "user_federation_registry",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -3732,15 +3732,15 @@
         "user_space_layout_user_id_users_id_fk": {
           "name": "user_space_layout_user_id_users_id_fk",
           "tableFrom": "user_space_layout",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -3853,13 +3853,6 @@
         },
         "bio": {
           "name": "bio",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "profile_style": {
-          "name": "profile_style",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -4015,41 +4008,41 @@
         "voice_restrictions_space_id_spaces_id_fk": {
           "name": "voice_restrictions_space_id_spaces_id_fk",
           "tableFrom": "voice_restrictions",
-          "tableTo": "spaces",
           "columnsFrom": [
             "space_id"
           ],
+          "tableTo": "spaces",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "voice_restrictions_user_id_users_id_fk": {
           "name": "voice_restrictions_user_id_users_id_fk",
           "tableFrom": "voice_restrictions",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "voice_restrictions_moderator_id_users_id_fk": {
           "name": "voice_restrictions_moderator_id_users_id_fk",
           "tableFrom": "voice_restrictions",
-          "tableTo": "users",
           "columnsFrom": [
             "moderator_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -4069,9 +4062,9 @@
   "views": {},
   "enums": {},
   "_meta": {
+    "columns": {},
     "schemas": {},
-    "tables": {},
-    "columns": {}
+    "tables": {}
   },
   "internal": {
     "indexes": {}

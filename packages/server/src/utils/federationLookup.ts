@@ -7,6 +7,26 @@ import { readCosmetics, isProfileStyle, type FederationUserLookupProfile, type F
 
 const LOOKUP_TIMEOUT_MS = 10_000;
 
+/**
+ * The by-home-id answer's profile with its optional fields read strictly: a
+ * version that is not a finite number is `null` (no version, as from a home
+ * that predates the field), and an accent colour that is neither a string nor
+ * null is left out (unknown, the stored one is kept).
+ */
+/** Backspace Custom: a peer's cosmetics are re-read so unknown ids never reach a row. */
+function withCosmetics(profile: FederationUserLookupProfile): FederationUserLookupProfile {
+  return profile.cosmetics !== undefined ? { ...profile, cosmetics: readCosmetics(profile.cosmetics) } : profile;
+}
+
+function versionedProfileOf(profile: FederationUserLookupProfile): FederationUserLookupProfile {
+  const { profileUpdatedAt, accentColor, ...rest } = withCosmetics(profile);
+  return {
+    ...rest,
+    profileUpdatedAt: typeof profileUpdatedAt === 'number' && Number.isFinite(profileUpdatedAt) ? profileUpdatedAt : null,
+    ...(typeof accentColor === 'string' || accentColor === null ? { accentColor } : {}),
+  };
+}
+
 export type LookupResult =
   | { ok: true; homeUserId: string; username: string; profile: FederationUserLookupProfile }
   | { ok: false; reason: 'not_found' }
@@ -87,20 +107,35 @@ export async function lookupRemoteUser(peerOrigin: string, username: string): Pr
     ok: true,
     homeUserId: json.user.homeUserId,
     username: json.user.username,
-    profile: { ...json.user.profile, ...(json.user.profile.cosmetics !== undefined ? { cosmetics: readCosmetics(json.user.profile.cosmetics) } : {}) },
+    profile: withCosmetics(json.user.profile),
   };
 }
 
 /**
  * Reverse-lookup: ask the peer for a user by homeUserId. Used by the stub
- * backfill worker to translate legacy snowflake-named stubs into realname-named
- * stubs. Mirrors lookupRemoteUser's auth + error semantics.
+ * backfill worker and by `resolveRemoteIdentityForClient` to learn the handle
+ * of a remote user met without one. Same auth and error semantics as
+ * `lookupRemoteUser`: only a missing peer record throws.
  *
- * `not_found` here means "the peer does not host a native non-deleted user
- * with that homeUserId" — including the tombstone case. Caller should leave
- * the local stub untouched and retry on the next peer activation.
+ * - 200 `{ found: true, user }` → ok.
+ * - 200 `{ found: false }` → `not_found`: the peer does not host a native,
+ *   non-deleted user with that homeUserId (including the tombstone case). This
+ *   is the only authoritative "no such user"; callers may act on it.
+ * - 429 → `rate_limited`.
+ * - Network error, timeout, any other status (404 from a peer without the
+ *   route, 403 on an auth desync, 5xx) and any other 200 body (not JSON, `{}`,
+ *   `found: true` without a user) → `unreachable`, logged for operators. None
+ *   of these is an answer about the user.
+ *
+ * `options.timeoutMs` shortens the default 10s wait for callers that hold a
+ * user's request open (`resolveRemoteIdentityForClient`); a timeout is
+ * `unreachable`.
  */
-export async function lookupRemoteUserByHomeId(peerOrigin: string, homeUserId: string): Promise<LookupResult> {
+export async function lookupRemoteUserByHomeId(
+  peerOrigin: string,
+  homeUserId: string,
+  options: { timeoutMs?: number } = {},
+): Promise<LookupResult> {
   const db = getDb();
   const peer = db
     .select()
@@ -121,7 +156,7 @@ export async function lookupRemoteUserByHomeId(peerOrigin: string, homeUserId: s
       method: 'POST',
       headers,
       body,
-      signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
+      signal: AbortSignal.timeout(options.timeoutMs ?? LOOKUP_TIMEOUT_MS),
     }, 'approved');
   } catch {
     return { ok: false, reason: 'unreachable' };
@@ -134,15 +169,17 @@ export async function lookupRemoteUserByHomeId(peerOrigin: string, homeUserId: s
   }
 
   if (!response.ok) {
-    throw new Error(`lookupRemoteUserByHomeId: peer ${peerOrigin} returned HTTP ${response.status}`);
+    console.warn(`[federation] lookupRemoteUserByHomeId: peer ${peerOrigin} returned HTTP ${response.status} — treating as unreachable`);
+    return { ok: false, reason: 'unreachable' };
   }
 
-  const json = (await response.json()) as FederationUserLookupResponse;
-  if (!json) {
-    throw new Error(`lookupRemoteUserByHomeId: peer ${peerOrigin} returned empty body`);
-  }
-  if (json.found !== true || !json.user || typeof json.user.homeUserId !== 'string') {
+  const json = (await response.json().catch(() => null)) as FederationUserLookupResponse | null;
+  if (json && json.found === false) {
     return { ok: false, reason: 'not_found' };
+  }
+  if (!json || json.found !== true || !json.user || typeof json.user.homeUserId !== 'string') {
+    console.warn(`[federation] lookupRemoteUserByHomeId: peer ${peerOrigin} returned malformed body — treating as unreachable`);
+    return { ok: false, reason: 'unreachable' };
   }
 
   if (!json.user.profile || (json.user.profile.profileStyle !== undefined && json.user.profile.profileStyle !== null && !isProfileStyle(json.user.profile.profileStyle))) {
@@ -153,6 +190,6 @@ export async function lookupRemoteUserByHomeId(peerOrigin: string, homeUserId: s
     ok: true,
     homeUserId: json.user.homeUserId,
     username: json.user.username,
-    profile: { ...json.user.profile, ...(json.user.profile.cosmetics !== undefined ? { cosmetics: readCosmetics(json.user.profile.cosmetics) } : {}) },
+    profile: versionedProfileOf(json.user.profile),
   };
 }

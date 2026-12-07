@@ -247,7 +247,11 @@ variable.
 
 **Modal backdrops:** `bg-black/50` — light enough for glass blur to show through.
 
+**Drop scrim:** `.drop-scrim` — the veil `ChatDropOverlay` lays over a chat region while files are dragged onto it: `blur(12px) saturate(110%)` over `--glass-bg`, no border or shadow. It is a scrim, not a surface tier; what sits on it follows the tiers (a dashed `border-accent-primary/50` frame, a `.glass-bubble` label). Under `prefers-reduced-transparency` it becomes `rgb(var(--bg-elevated) / 0.92)` with no filter. It is `pointer-events-none` so the drag keeps targeting the elements below.
+
 **Portal target — `usePortalContainer()`:** Every overlay (context menu, tooltip, popover, modal, screen-share picker) MUST portal through `usePortalContainer()` (`packages/web/src/hooks/usePortalContainer.ts`) instead of hard-coding `document.body`. The hook returns `document.fullscreenElement ?? document.body` and re-renders subscribers on `fullscreenchange`. Without this, anything portaled while an element (e.g. the voice container in fullscreen mode) is in the browser's Fullscreen API top-layer is rendered outside that layer and is invisible. Components mounted at App root that render with `fixed inset-0` (not just portals) must also portal through this hook for the same reason.
+
+The shared `Modal` (`components/ui/Modal.tsx`) portals itself through this hook, so a caller mounts it wherever its state lives and never wraps it in another portal. Rendering in place is not safe: an ancestor with `transform`, `filter` or `backdrop-filter` becomes the containing block of a `fixed` element, and a dialog mounted inside the `.glass-strip` space strip rendered 72px wide. Overlays stack by portal order: a dialog or card opened from inside an open `Modal` is appended after it, so it draws above at the same `z-index`.
 
 ### Glass Material Properties
 ```css
@@ -257,12 +261,16 @@ variable.
   border: 1px solid rgba(255, 255, 255, 0.07);  /* --glass-border */
 }
 .glass-modal {
-  /* Higher opacity: 82%, stronger shadow */
+  /* Higher opacity: 82%, stronger shadow. Blur and tint on ::before (see Nested glass) */
 }
 .glass-pill {
   backdrop-filter: blur(12px) saturate(110%);
 }
 ```
+
+### Nested glass
+
+A glass control inside a dialog (the Save/Discard pill over a scrolling list, the Cancel/Join pill of Join Space, a sticky blurred header) must blur the dialog's own rows under it. An element with `backdrop-filter` is the backdrop root for everything inside it, and a nested `backdrop-filter` then blurs nothing: rows show through sharp. So `.glass-modal` never puts `backdrop-filter` on the dialog element. Its blur and tint sit on a `::before` layer behind the content (`z-index: -1` inside `isolation: isolate`, `position: relative` unless a `fixed`/`absolute` utility places the dialog), and any tier nested in it blurs as it would on the page. Keep it that way for any new surface that hosts glass: filter on a layer, not on the container. The reduced-transparency fallback makes the layer solid (`--bg-elevated`). Workbench: `dev-glass-modals.html`.
 
 **Vendor prefix order is load-bearing.** In `globals.css`, write `-webkit-backdrop-filter` **first** and the unprefixed `backdrop-filter` **last**. Vite 8 minifies CSS with Lightning CSS, which folds a prefixed and an unprefixed declaration of the same property into one and keeps whichever came last. With the unprefixed line first, the build ships only `-webkit-backdrop-filter`, which Firefox does not implement, so every glass surface loses its blur there with nothing in the console. The same order applies to any other property written in both forms.
 
@@ -295,7 +303,7 @@ When introducing a new input or contenteditable surface, no extra work is needed
 
 | Colour | Meaning | Used by |
 |--------|---------|---------|
-| `accent-rose` / `bg-notification` | Someone is waiting on you: unread messages, mentions, pending friend requests | channel unread dots, mobile bottom-nav badges |
+| `accent-rose` / `bg-notification` | Someone is waiting on you: unread messages, mentions, pending friend requests | channel unread dots, mobile bottom-nav badges, the space and DM count badges in the space sidebar (`UnreadCountBadge`, dark text; a muted space's badge is `interactive-muted`) |
 | `accent-amber` | Informational, no one is blocked: an available instance update, pending federation approvals | settings tab and sidebar badges |
 
 A settings section carries a count (`SettingsSection.badgeCount`) when the number
@@ -357,8 +365,8 @@ Any new card list uses this class rather than its own template.
 ### Core
 `fadeIn`, `slideUp`, `slideDown`, `typingFadeIn`, `gradientPulse`, `shimmer` (skeleton loading)
 
-### Search
-`search-flash`, `stepForward`, `stepBack`
+### Search and jump
+`message-jump-flash` (class `.message-jump-highlight`: the row a search result or reply preview jumped to), `stepForward`, `stepBack`
 
 ### Call
 `callRippleLiquid`, `callGlowSoft`, `callRefraction`, `callButtonBreath`
@@ -437,6 +445,8 @@ Two components, one deliberate split:
 **Rule:** an avatar is only a profile trigger when it is a `ProfileAvatar`. Never re-add an implicit "open the profile if a `user` prop is present" branch to `Avatar` — passing `user` is how *every* avatar gets its colour, so that branch silently turns the picture inside the profile card, the settings preview, the avatar-upload button and every row in a modal into a trigger. It also made the card re-anchor to its own picture and walk across the screen on repeated clicks (issue #37).
 
 Use `ProfileAvatar` when the avatar is the primary way to reach that person's profile and nothing else owns the click. Use `Avatar` when an enclosing row, button or list item already handles clicks, or when the avatar depicts the surface it already sits on.
+
+**Spaces through `Avatar`.** A space drawn with `Avatar` (the space settings header, the join page, the invite card in chat) passes `palette="space"`, the space id as `userId` and the space's `avatarColor`. The initials fallback then comes from `getSpaceGradient`, the function the space sidebar and every other space icon use, so a space has one colour everywhere. The default `palette="user"` uses `getAvatarGradient`, whose presets and hash order differ (`rose` and `coral` are other gradients, and a space with no stored colour hashes to a different preset).
 
 **Escalation chain.** Clicking a face always moves one step deeper, never sideways and never nowhere:
 

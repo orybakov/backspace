@@ -1,6 +1,6 @@
 {
   "name": "@backspace/shared",
-  "version": "1.5.2",
+  "version": "1.12.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "author": "Jannis Braun",
@@ -16,7 +16,15 @@
     "./src/constants": "./src/constants.ts",
     "./src/constants.js": "./src/constants.ts",
     "./src/errors": "./src/errors.ts",
-    "./src/errors.js": "./src/errors.ts"
+    "./src/errors.js": "./src/errors.ts",
+    "./src/dmSystemEvents": "./src/dmSystemEvents.ts",
+    "./src/dmSystemEvents.js": "./src/dmSystemEvents.ts",
+    "./src/stickers": "./src/stickers.ts",
+    "./src/stickers.js": "./src/stickers.ts",
+    "./src/channelSystemEvents": "./src/channelSystemEvents.ts",
+    "./src/channelSystemEvents.js": "./src/channelSystemEvents.ts",
+    "./src/mentions": "./src/mentions.ts",
+    "./src/mentions.js": "./src/mentions.ts"
   },
   "scripts": {
     "build": "tsc",

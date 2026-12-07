@@ -27,14 +27,17 @@ import { ProjectHubPage } from '../projectHub/ProjectHubPage';
 import type { ProjectLinks } from '../../utils/projectLinks';
 import { ExplorePage } from '../chat/ExplorePage';
 import { UserProfileModal } from '../modals/UserProfileModal';
-import { GeneralPanel } from '../modals/instanceSettingsPanels/GeneralPanel';
-import { UpdatesPanel } from '../modals/instanceSettingsPanels/UpdatesPanel';
-import { TelemetryPanel } from '../modals/instanceSettingsPanels/TelemetryPanel';
-import { RegistrationPanel } from '../modals/instanceSettingsPanels/RegistrationPanel';
-import { FederationPanel } from '../modals/instanceSettingsPanels/FederationPanel';
-import { StreamingPanel } from '../modals/instanceSettingsPanels/StreamingPanel';
-import { StoragePanel } from '../modals/instanceSettingsPanels/StoragePanel';
-import { UsersPanel } from '../modals/instanceSettingsPanels/UsersPanel';
+import {
+  GeneralPanel,
+  UpdatesPanel,
+  TelemetryPanel,
+  RegistrationPanel,
+  FederationPanel,
+  StreamingPanel,
+  StoragePanel,
+  UsersPanel,
+  SettingsPanelSuspense,
+} from '../modals/lazySettingsPanels';
 
 /**
  * Wrapper for the Federation sub-panel that forwards FederationPanel's
@@ -49,7 +52,7 @@ function MobileFederationPanelWrapper() {
     <div className="flex flex-col h-full bg-surface-base">
       <MobileScreenHeader title={t('instance.tabs.federation')} rightActions={<TransferIndicator />} />
       <div className="flex-1 overflow-y-auto p-4">
-        <FederationPanel onApprovalCountChange={setApprovalCount} />
+        <SettingsPanelSuspense><FederationPanel onApprovalCountChange={setApprovalCount} /></SettingsPanelSuspense>
       </div>
     </div>
   );
@@ -88,44 +91,44 @@ export const mobileScreenMap: Readonly<Record<string, (params?: Record<string, s
   'settings-instance-general': () => (
     <div className="flex flex-col h-full bg-surface-base">
       <MobileScreenHeader title={i18n.t('settings:instance.tabs.general')} rightActions={<TransferIndicator />} />
-      <div className="flex-1 overflow-y-auto p-4"><GeneralPanel /></div>
+      <div className="flex-1 overflow-y-auto p-4"><SettingsPanelSuspense><GeneralPanel /></SettingsPanelSuspense></div>
     </div>
   ),
   'settings-instance-registration': () => (
     <div className="flex flex-col h-full bg-surface-base">
       <MobileScreenHeader title={i18n.t('settings:instance.tabs.registration')} rightActions={<TransferIndicator />} />
-      <div className="flex-1 overflow-y-auto p-4"><RegistrationPanel /></div>
+      <div className="flex-1 overflow-y-auto p-4"><SettingsPanelSuspense><RegistrationPanel /></SettingsPanelSuspense></div>
     </div>
   ),
   'settings-instance-federation': () => <MobileFederationPanelWrapper />,
   'settings-instance-streaming': () => (
     <div className="flex flex-col h-full bg-surface-base">
       <MobileScreenHeader title={i18n.t('settings:instance.tabs.streaming')} rightActions={<TransferIndicator />} />
-      <div className="flex-1 overflow-y-auto p-4"><StreamingPanel /></div>
+      <div className="flex-1 overflow-y-auto p-4"><SettingsPanelSuspense><StreamingPanel /></SettingsPanelSuspense></div>
     </div>
   ),
   'settings-instance-storage': () => (
     <div className="flex flex-col h-full bg-surface-base">
       <MobileScreenHeader title={i18n.t('settings:instance.tabs.storage')} rightActions={<TransferIndicator />} />
-      <div className="flex-1 overflow-y-auto p-4"><StoragePanel /></div>
+      <div className="flex-1 overflow-y-auto p-4"><SettingsPanelSuspense><StoragePanel /></SettingsPanelSuspense></div>
     </div>
   ),
   'settings-instance-updates': () => (
     <div className="flex flex-col h-full bg-surface-base">
       <MobileScreenHeader title={i18n.t('settings:instance.tabs.updates')} rightActions={<TransferIndicator />} />
-      <div className="flex-1 overflow-y-auto p-4"><UpdatesPanel /></div>
+      <div className="flex-1 overflow-y-auto p-4"><SettingsPanelSuspense><UpdatesPanel /></SettingsPanelSuspense></div>
     </div>
   ),
   'settings-instance-users': () => (
     <div className="flex flex-col h-full bg-surface-base">
       <MobileScreenHeader title={i18n.t('settings:instance.tabs.users')} rightActions={<TransferIndicator />} />
-      <div className="flex-1 overflow-y-auto p-4"><UsersPanel /></div>
+      <div className="flex-1 overflow-y-auto p-4"><SettingsPanelSuspense><UsersPanel /></SettingsPanelSuspense></div>
     </div>
   ),
   'settings-instance-telemetry': () => (
     <div className="flex flex-col h-full bg-surface-base">
       <MobileScreenHeader title={i18n.t('settings:instance.tabs.telemetry')} rightActions={<TransferIndicator />} />
-      <div className="flex-1 overflow-y-auto p-4"><TelemetryPanel /></div>
+      <div className="flex-1 overflow-y-auto p-4"><SettingsPanelSuspense><TelemetryPanel /></SettingsPanelSuspense></div>
     </div>
   ),
   'members': (params) => <MobileMembersScreen params={params} />,
@@ -136,8 +139,14 @@ export const mobileScreenMap: Readonly<Record<string, (params?: Record<string, s
   'user-profile': (params) => {
     // Open the user profile modal with the userId from params
     if (params?.userId) {
-      // Set modalData so UserProfileModal can read it
-      useUIStore.getState().openModal('userProfile', { userId: params.userId });
+      // Set modalData so UserProfileModal can read it. `origin` is the
+      // instance whose id `userId` is. A profile opened for a space member
+      // carries that member, so the modal can show their roles and read their
+      // user from the space rather than the home instance.
+      const member = params.spaceId && params.memberUserId
+        ? { spaceId: params.spaceId, userId: params.memberUserId }
+        : null;
+      useUIStore.getState().openModal('userProfile', { userId: params.userId, origin: params.origin ?? '', member });
     }
     return <UserProfileModal />;
   },
@@ -148,6 +157,7 @@ export function MobileShell() {
   const popMobileScreen = useUIStore((s) => s.popMobileScreen);
   const mobileStack = useUIStore((s) => s.mobileStack);
   const currentVoiceChannelId = useVoiceStore((s) => s.currentVoiceChannelId);
+  const activeDmCall = useVoiceStore((s) => s.activeDmCall);
   const location = useLocation();
 
   // Edge swipe back gesture
@@ -197,8 +207,8 @@ export function MobileShell() {
         screenMap={mobileScreenMap}
       />
 
-      {/* Voice mini-bar — shown when in a voice call */}
-      {currentVoiceChannelId && <MobileVoiceMiniBar />}
+      {/* Voice mini-bar: shown in a voice channel or a DM call */}
+      {(currentVoiceChannelId || activeDmCall) && <MobileVoiceMiniBar />}
 
       {/* Bottom nav — MobileBottomNav hides itself when stack is non-empty */}
       <MobileBottomNav />

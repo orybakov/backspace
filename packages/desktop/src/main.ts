@@ -26,6 +26,8 @@ import {
   getPickerPath,
 } from './instanceUrl';
 import { getUpdateCapability, isSandboxed } from './updateCapability';
+import { ownAudioInSystemAudio } from './systemAudioCapability';
+import { createSystemAudioController, withSystemAudioSource, type PatchBayModule } from './systemAudio';
 import { loadDismissedVersion, setDismissedVersion } from './updateDismissal';
 import { purgeUpdaterCache } from './updaterCache';
 import {
@@ -51,6 +53,7 @@ import {
 } from './recovery';
 import { migrateUserData } from './userDataMigration';
 import { isNavigationAllowed } from './navigationPolicy';
+import { NotificationRetainer } from './notificationRetention';
 import {
   screenSharePickerMode,
   isPendingSelectionFresh,
@@ -452,7 +455,20 @@ function createWindow(): void {
     }
   });
 
+  // The renderer owns the system-audio link and cannot release it when it is reloaded, navigated
+  // away or killed, so the main process does. Only once the page is really replaced: a
+  // navigation that only starts may still be refused by will-navigate below or turn into a
+  // download, and the page that keeps running may be sharing. `did-navigate` fires for a
+  // committed cross-document main-frame load; `did-fail-load` for the main frame is the error
+  // page that replaced it (-3, ERR_ABORTED, is a cancelled navigation that replaced nothing).
+  mainWindow.webContents.on('render-process-gone', () => systemAudio.stop());
+  mainWindow.webContents.on('did-navigate', () => systemAudio.stop());
+  mainWindow.webContents.on('did-fail-load', (_event, errorCode, _description, _url, isMainFrame) => {
+    if (isMainFrame && errorCode !== -3) systemAudio.stop();
+  });
+
   mainWindow.on('closed', () => {
+    systemAudio.stop();
     setMainWindow(null);
     mainWindow = null;
     // Clear recovery state so macOS dock-activate (which calls createWindow again)
@@ -529,6 +545,13 @@ function createTray(): void {
 
 // ─── Notifications ──────────────────────────────────────────────────────────
 
+/**
+ * Every shown notification stays referenced until it is clicked, closed or
+ * fails. Without it the object can be garbage-collected while the toast is
+ * still up, and on Windows the click is then dropped (#394).
+ */
+const shownNotifications = new NotificationRetainer<Notification>();
+
 function showNotification(title: string, body: string, onClick?: () => void): void {
   if (!Notification.isSupported()) return;
   const notification = new Notification({ title, body, silent: false });
@@ -536,6 +559,10 @@ function showNotification(title: string, body: string, onClick?: () => void): vo
     mainWindow?.show();
     mainWindow?.focus();
   }));
+  notification.on('failed', (_event, error) => {
+    console.warn('[notifications] a notification could not be shown:', error);
+  });
+  shownNotifications.retain(notification);
   notification.show();
 }
 
@@ -556,6 +583,20 @@ interface SerializedScreenSource {
 let pendingScreenSelection: PendingScreenSelection | null = null;
 /** Loopback preference for system-picker captures (no preselection carries it there). */
 let lastSystemPickerShareAudio: boolean | null = null;
+
+// Linux: a system-audio capture built from PipeWire without Backspace's own
+// streams (systemAudio.ts). The module is optional and Linux-only, so it is
+// loaded on first use; where it is unavailable the Chromium loopback stays.
+const systemAudio = createSystemAudioController({
+  platform: process.platform,
+  // Optional, Linux-only native module: a static import would fail to load elsewhere.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  loadModule: () => require('@vencord/venmic') as PatchBayModule,
+  getPids: () => app.getAppMetrics().map((metric) => metric.pid),
+  executablePath: process.execPath,
+  isSandboxed,
+  log: (message, ...args) => console.warn('[Main:SystemAudio]', message, ...args),
+});
 /** Last enumeration, so a preselected id resolves to its DesktopCapturerSource without a second scan. */
 let lastScreenSources: Electron.DesktopCapturerSource[] = [];
 /** Last list handed to the renderer, and when: what a throttled or unfocused caller gets back. */
@@ -775,6 +816,27 @@ function registerIpcHandlers(): void {
   ipcMain.handle('get-screen-share-picker-mode', (event) => {
     if (event.sender !== mainWindow?.webContents) return 'app';
     return currentPickerMode();
+  });
+  // Whether System Audio on this OS build carries Backspace's own playback
+  // (the call) to viewers; the stream settings say so before it is turned on.
+  ipcMain.handle('get-system-audio-capability', (event, clientUsesSource: unknown) => {
+    if (event.sender !== mainWindow?.webContents) return 'unknown';
+    return withSystemAudioSource(
+      ownAudioInSystemAudio(process.platform, process.getSystemVersion()),
+      clientUsesSource,
+      () => systemAudio.isAvailable(),
+    );
+  });
+  // The virtual source that carries every other app's playback (Linux). The
+  // renderer opens it like a microphone and calls stop when the share, or its
+  // audio, ends.
+  ipcMain.handle('system-audio-start', (event) => {
+    if (event.sender !== mainWindow?.webContents) return { ok: false, reason: 'unsupported-platform' };
+    return systemAudio.start();
+  });
+  ipcMain.handle('system-audio-stop', (event) => {
+    if (event.sender !== mainWindow?.webContents) return;
+    systemAudio.stop();
   });
   // handle, not on: the renderer awaits this before calling getDisplayMedia(),
   // so the selection is guaranteed to be armed when the display-media handler
@@ -1323,8 +1385,12 @@ if (!gotTheLock) {
 
         // Provide the selected source — Electron creates the MediaStream.
         // System audio loopback support varies:
-        //   - Windows: native (Chromium default).
-        //   - macOS 13+: CoreAudio Tap; requires NSAudioCaptureUsageDescription
+        //   - Windows: WASAPI loopback. Backspace's own
+        //     playback is left out only on Windows 11, where Chromium honours
+        //     the renderer's restrictOwnAudio (see systemAudioCapability.ts);
+        //     on Windows 10 the whole mix, this call included, is captured.
+        //   - macOS 13+: ScreenCaptureKit, or CoreAudio Tap from 14.2, which
+        //     also leaves Backspace out; requires NSAudioCaptureUsageDescription
         //     in Info.plist (electron-builder injects it via mac.extendInfo).
         //   - Linux: PulseAudio loopback, gated behind the
         //     `PulseaudioLoopbackForScreenShare` feature flag we enable above.
@@ -1473,6 +1539,7 @@ if (!gotTheLock) {
   });
 
   app.on('before-quit', () => {
+    systemAudio.stop();
     isQuitting = true;
     stopActivityDetection();
     keybindManager.stop();

@@ -10,6 +10,7 @@ import { safeFetch } from '../utils/ssrf.js';
 import { setWorkerId } from '../utils/snowflake.js';
 vi.mock('../utils/ssrf.js', () => ({ safeFetch: vi.fn() }));
 import { DEFAULT_PROFILE_STYLE, encodeProfileStyle, type FederationRelayEvent, type ProfileStyle } from '@backspace/shared';
+import { connectionManager } from '../ws/handler.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 type TestDb = ReturnType<typeof drizzle<typeof schema>>;
@@ -175,7 +176,7 @@ describe('Profile Studio federation contract', () => {
     const fed = await import('./federation.js');
     const rejected: Array<{ messageId: string; reason: string }> = [];
     await fed.processProfileUpdateEvent(styleEvent(ts, STYLE), 'orbit.ddns.net', testDb, [], rejected);
-    expect(rejected[0]?.reason).toBe('invalid_profile_update_payload');
+    expect(rejected[0]?.reason).toBe('invalid_payload');
     expect(stub().profileUpdatedAt).toBe(1000);
   });
   it('rejects injected preset shape and wrong home attribution before mutation', async () => {
@@ -183,7 +184,7 @@ describe('Profile Studio federation contract', () => {
     const rejected: Array<{ messageId: string; reason: string }> = [];
     await fed.processProfileUpdateEvent(styleEvent(2000, { ...STYLE, css: 'bad' } as ProfileStyle), 'orbit.ddns.net', testDb, [], rejected);
     await fed.processProfileUpdateEvent(styleEvent(3000, STYLE), 'evil.test', testDb, [], rejected);
-    expect(rejected.map(r => r.reason)).toEqual(['invalid_profile_update_payload', 'attribution_mismatch']);
+    expect(rejected.map(r => r.reason)).toEqual(['invalid_payload', 'attribution_mismatch']);
     expect(stub().profileStyle).toBeNull();
   });
 });
@@ -244,5 +245,106 @@ describe('processProfileUpdateEvent — displayName fallback', () => {
     await fed.processProfileUpdateEvent(event, 'orbit.ddns.net', testDb, [], []);
     const row = testDb.select().from(schema.users).where(eq(schema.users.id, 'stub-1')).get();
     expect(row!.displayName).toBe('Peter B.');
+  });
+});
+
+/**
+ * Profile fields of a remote user change only through the home's versioned
+ * `profile_update`. A snapshot relayed with a DM or friend event may be built
+ * by a third instance from its own replica, and it carries no version, so
+ * hydration only fills a field that is still empty and never flips one.
+ */
+describe('relayed profile snapshots never overwrite a stored field', () => {
+  function userUpdatedCount(): number {
+    return vi.mocked(connectionManager.sendToUser).mock.calls
+      .filter(([, event]) => (event as { type: string }).type === 'user_updated')
+      .length;
+  }
+
+  function stub(): typeof schema.users.$inferSelect {
+    return testDb.select().from(schema.users).where(eq(schema.users.id, 'stub-1')).get()!;
+  }
+
+  beforeEach(() => {
+    vi.mocked(connectionManager.sendToUser).mockClear();
+    testDb.insert(schema.users).values({ id: 'local-anna', username: 'anna', passwordHash: 'x', createdAt: Date.now() }).run();
+    testDb.insert(schema.friends).values({ userId: 'local-anna', friendId: 'stub-1', createdAt: Date.now() }).run();
+  });
+
+  it('a stale snapshot from a third instance does not flip avatarColor set by the home, and announces nothing', async () => {
+    const fed = await import('./federation.js');
+    await fed.processProfileUpdateEvent({
+      eventType: 'profile_update',
+      contextType: 'profile',
+      messageId: 'pu-mint',
+      encryptionVersion: 0,
+      timestamp: Date.now(),
+      profileUpdate: {
+        homeUserId: 'home-1',
+        homeInstance: 'orbit.ddns.net',
+        profileUpdatedAt: 5000,
+        username: 'pbtest3',
+        displayName: 'pbtest3',
+        avatar: null,
+        banner: null,
+        accentColor: null,
+        avatarColor: 'mint',
+        bio: null,
+      },
+    }, 'orbit.ddns.net', testDb, [], []);
+    expect(stub().avatarColor).toBe('mint');
+    vi.mocked(connectionManager.sendToUser).mockClear();
+
+    // Messages alternate between the home (current colour) and a third
+    // instance whose replica still holds the old one.
+    for (const colour of ['rose', 'mint', 'rose', 'mint']) {
+      await fed.hydrateReplicatedUserProfile(stub(), { username: 'pbtest3@orbit.ddns.net', avatarColor: colour }, testDb);
+      expect(stub().avatarColor).toBe('mint');
+    }
+    expect(userUpdatedCount()).toBe(0);
+  });
+
+  it('an empty avatarColor is filled once from a snapshot and announced once', async () => {
+    const fed = await import('./federation.js');
+    // Hydration fills only a row the home has not answered with a version.
+    testDb.update(schema.users).set({ profileUpdatedAt: null }).where(eq(schema.users.id, 'stub-1')).run();
+    expect(stub().avatarColor).toBeNull();
+    await fed.hydrateReplicatedUserProfile(stub(), { avatarColor: 'rose' }, testDb);
+    expect(stub().avatarColor).toBe('rose');
+    expect(userUpdatedCount()).toBe(1);
+
+    await fed.hydrateReplicatedUserProfile(stub(), { avatarColor: 'mint' }, testDb);
+    await fed.hydrateReplicatedUserProfile(stub(), { avatarColor: 'rose' }, testDb);
+    expect(stub().avatarColor).toBe('rose');
+    expect(userUpdatedCount()).toBe(1);
+  });
+
+  it('the home\'s newer profile_update still replaces avatarColor and announces it', async () => {
+    const fed = await import('./federation.js');
+    testDb.update(schema.users).set({ profileUpdatedAt: null }).where(eq(schema.users.id, 'stub-1')).run();
+    await fed.hydrateReplicatedUserProfile(stub(), { avatarColor: 'rose' }, testDb);
+    expect(stub().avatarColor).toBe('rose');
+    vi.mocked(connectionManager.sendToUser).mockClear();
+    await fed.processProfileUpdateEvent({
+      eventType: 'profile_update',
+      contextType: 'profile',
+      messageId: 'pu-sky',
+      encryptionVersion: 0,
+      timestamp: Date.now(),
+      profileUpdate: {
+        homeUserId: 'home-1',
+        homeInstance: 'orbit.ddns.net',
+        profileUpdatedAt: 6000,
+        username: 'pbtest3',
+        displayName: 'pbtest3',
+        avatar: null,
+        banner: null,
+        accentColor: null,
+        avatarColor: 'sky',
+        bio: null,
+      },
+    }, 'orbit.ddns.net', testDb, [], []);
+    expect(stub().avatarColor).toBe('sky');
+    expect(userUpdatedCount()).toBeGreaterThan(0);
   });
 });

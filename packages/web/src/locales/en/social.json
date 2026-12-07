@@ -23,6 +23,9 @@
     "message": "Message",
     "remove": "Remove Friend"
   },
+  "sendMessage": {
+    "failed": "Could not open the conversation: {{reason}}"
+  },
   "request": {
     "incoming": "Incoming Friend Request",
     "outgoing": "Outgoing Friend Request",
@@ -64,8 +67,10 @@
       "mutualSpaces": "Mutual Spaces"
     },
     "aboutMe": "About Me",
+    "roles": "Roles",
     "memberSince": "Member Since",
     "sendMessage": "Send Message",
+    "editRoles": "Edit Roles",
     "viewFull": "View Full Profile",
     "addFriend": "Add Friend"
   },
@@ -75,5 +80,6 @@
     "quietDescription": "When a friend starts an activity—like playing a game or hanging out on voice—we'll show it here!",
     "online": "Online — {{n}}",
     "offline": "Offline — {{n}}"
-  }
+  },
+  "instanceNotConnected": "Not connected to {{host}}. Connect to it again and retry."
 }

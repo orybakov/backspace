@@ -2,9 +2,11 @@ import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from 'ws';
 import { verifyJwt } from '../utils/auth.js';
 import { getDb, schema } from '../db/index.js';
-import { eq, and, or, inArray, isNull, desc, sql } from 'drizzle-orm';
+import { eq, and, or, inArray, desc, sql } from 'drizzle-orm';
 import { handleClientEvent } from './events.js';
+import { recordSocketAddress } from './socketAddress.js';
 import { computePermissions, PermissionBits, permissionsToString } from '../utils/permissions.js';
+import { idsHiddenFromEveryone } from '@backspace/shared/src/permissions.js';
 import type {
   User,
   Space,
@@ -19,31 +21,30 @@ import type {
   ReadState,
   ActiveCallInfo,
   Activity,
+  PresenceIdentity,
 } from '@backspace/shared';
 import { sanitizeUser } from '../utils/sanitize.js';
+import { batchInArray } from '../utils/sqlBatch.js';
+import { loadOpenDmChannels } from '../utils/dmChannelWire.js';
 import { collectProfileBroadcastTargetIds } from '../utils/userDeletion.js';
+import { statusOnConnect, type StatusSourceRow } from '../utils/presenceStatus.js';
+import { ownsChosenStatus, type ChosenUserStatus } from '@backspace/shared';
+import { attachReplicaSessionHost, showReplicaStatusOnConnect, showReplicaStatusOnDisconnect, type ReplicaSessionHost } from './replicaPresence.js';
+import { presenceIdentityOf, presenceUpdateFor, snapshotActivities } from './presenceEvent.js';
 import { touchUserActivity, parseClientKind } from '../telemetry/activity.js';
+import { isGroupConversation } from '../utils/dmConversation.js';
+import { normalizeOriginForCompare } from '../utils/federationAuth.js';
 import { utcDay } from '../telemetry/day.js';
+import { memberRolesView, rolesForViewer } from '../utils/permissionDataView.js';
+import { canCountUnread, readyUnreadCounts, unreadCountFollowUp } from './channelUnreadCounts.js';
+import { userWrittenMessages } from '../db/userWrittenMessages.js';
 
 // ─── Heartbeat State ──────────────────────────────────────────────────────────
 const wsIsAlive: WeakMap<WebSocket, boolean> = new WeakMap();
 let heartbeatInterval: ReturnType<typeof setInterval> | null = null;
 
-// SQLite's SQLITE_MAX_VARIABLE_NUMBER default is 999.
-// Chunk inArray() calls to stay safely under this limit.
-const BATCH_CHUNK_SIZE = 500;
-
 export const VOICE_RECONNECT_GRACE_MS = 60_000;
 const MAX_PENDING_VOICE_RECONNECTS = 10_000;
-
-function batchInArray<TId, TResult>(ids: TId[], queryFn: (chunk: TId[]) => TResult[]): TResult[] {
-  if (ids.length <= BATCH_CHUNK_SIZE) return queryFn(ids);
-  const results: TResult[] = [];
-  for (let i = 0; i < ids.length; i += BATCH_CHUNK_SIZE) {
-    results.push(...queryFn(ids.slice(i, i + BATCH_CHUNK_SIZE)));
-  }
-  return results;
-}
 
 export interface AuthenticatedSocket {
   ws: WebSocket;
@@ -62,6 +63,20 @@ export interface DmRoomMeta {
   type: 'dm';
   callerId: string;
   state: 'ringing' | 'active';
+  /**
+   * The call is in a group conversation (`isGroupConversation`). A group
+   * member's end or decline removes only that member; in a 1-on-1 either
+   * side ends the call (voice.md, "DM Call State Machine").
+   */
+  group: boolean;
+  /** Members who declined while the call rang. Read only for group calls. */
+  declinedUserIds: Set<string>;
+  /**
+   * Participants homed on a peer, added by a relayed accept: local row id to
+   * the origin of the peer that relayed it. They are in `participants` like
+   * any other member; this map lets a peer that goes away take them along.
+   */
+  remoteParticipants: Map<string, string>;
 }
 
 /** In-memory registry for federated calls on REMOTE instances. */
@@ -72,10 +87,24 @@ export interface FederatedCallEntry {
   callerHomeUserId: string;
   federatedCallHost: string;      // peer origin of the host instance
   livekitUrl: string;
-  tokens: Map<string, string>;    // homeUserId → LiveKit token
+  tokens: Map<string, string>;    // local userId → LiveKit token minted for them (`callTokensByLocalUser`)
   ringedUserIds: string[];        // local userIds that received dm_call_incoming
+  /**
+   * Local users in the call through this instance (relayed accept to the
+   * host). Each one's voice session is bound here, and a session lost past
+   * its reconnect grace takes them out (`setFederatedCallLeaveHook`).
+   */
+  joinedUserIds: string[];
+  /** A group conversation: a member's end or decline removes only that member. */
+  group: boolean;
   state: 'ringing' | 'active';
   startedAt: number;
+}
+
+interface PendingVoiceReconnect {
+  timeout: NodeJS.Timeout;
+  roomId: string | null;
+  federatedId: string | null;
 }
 
 export interface VoiceRoom {
@@ -93,7 +122,7 @@ export function getVoiceRoomElapsedSeconds(room: VoiceRoom, now = Date.now()): n
 
 // ─── ConnectionManager ─────────────────────────────────────────────────────
 
-class ConnectionManager {
+class ConnectionManager implements ReplicaSessionHost {
   // userId → Set of WebSocket connections (multiple tabs)
   private connections: Map<string, Set<WebSocket>> = new Map();
   // userId → Set of space IDs the user belongs to
@@ -110,12 +139,18 @@ class ConnectionManager {
   private pendingOfflineTimeouts: Map<string, NodeJS.Timeout> = new Map();
   // Voice has a longer grace than presence so a VPN/network handover can be
   // recovered by LiveKit without creating a visible leave/join cycle.
-  private pendingVoiceReconnects: Map<string, { timeout: NodeJS.Timeout; roomId: string | null }> = new Map();
+  // `roomId` is the room hosted here the session held; `federatedId` the call
+  // hosted on a peer it held instead (`FederatedCallEntry.joinedUserIds`).
+  private pendingVoiceReconnects: Map<string, PendingVoiceReconnect> = new Map();
   // roomId → Timeout for ringing DM rooms (60s auto-cleanup)
   private ringingTimeouts: Map<string, NodeJS.Timeout> = new Map();
   // Callback registered by events.ts to fan dm_call_end out to peers on ring timeout.
   // Null during startup — ring timeouts that fire before registration simply no-op (there are no peers to notify before boot completes).
   private ringTimeoutFanoutHook: ((dmChannelId: string, callerId: string) => Promise<void>) | null = null;
+  // Callback registered by events.ts: a local user left a call hosted on a
+  // peer without hanging up (voice session lost, account deleted). It takes
+  // them out of the entry and tells the host. Null before registration.
+  private federatedCallLeaveHook: ((userId: string) => void) | null = null;
   /** Federated calls where this instance is NOT the host. Keyed by federatedId. */
   private federatedCalls: Map<string, FederatedCallEntry> = new Map();
   private federatedCallTimeouts: Map<string, NodeJS.Timeout> = new Map();
@@ -205,16 +240,19 @@ class ConnectionManager {
         && (room.metadata as DmRoomMeta).callerId === userId,
       )?.[0]
       ?? null;
-    if (!roomId) return;
+    // A session with no room here may hold a call hosted on a peer, joined
+    // through this instance. Its loss is that member's only leave signal.
+    const federatedId = roomId === null ? this.getJoinedFederatedCall(userId)?.federatedId ?? null : null;
+    if (!roomId && !federatedId) return;
 
     if (this.pendingVoiceReconnects.size >= MAX_PENDING_VOICE_RECONNECTS) {
       const oldest = this.pendingVoiceReconnects.entries().next().value as
-        | [string, { timeout: NodeJS.Timeout; roomId: string | null }]
+        | [string, PendingVoiceReconnect]
         | undefined;
       if (oldest) {
         clearTimeout(oldest[1].timeout);
         this.pendingVoiceReconnects.delete(oldest[0]);
-        this.finalizeVoiceDisconnect(oldest[0], oldest[1].roomId);
+        this.finalizeVoiceDisconnect(oldest[0], oldest[1].roomId, oldest[1].federatedId);
       }
     }
 
@@ -222,9 +260,9 @@ class ConnectionManager {
       const pending = this.pendingVoiceReconnects.get(userId);
       if (!pending || pending.timeout !== timeout) return;
       this.pendingVoiceReconnects.delete(userId);
-      if (!this.voiceWs.has(userId)) this.finalizeVoiceDisconnect(userId, pending.roomId);
+      if (!this.voiceWs.has(userId)) this.finalizeVoiceDisconnect(userId, pending.roomId, pending.federatedId);
     }, VOICE_RECONNECT_GRACE_MS);
-    this.pendingVoiceReconnects.set(userId, { timeout, roomId });
+    this.pendingVoiceReconnects.set(userId, { timeout, roomId, federatedId });
   }
 
   private cancelVoiceDisconnect(userId: string): void {
@@ -234,42 +272,53 @@ class ConnectionManager {
     this.pendingVoiceReconnects.delete(userId);
   }
 
-  private finalizeVoiceDisconnect(userId: string, expectedRoomId: string | null = null): void {
+  private finalizeVoiceDisconnect(
+    userId: string,
+    expectedRoomId: string | null = null,
+    expectedFederatedId: string | null = null,
+  ): void {
     if (this.voiceWs.has(userId)) return;
-    const current = this.getUserRoom(userId);
-    const left = (!expectedRoomId || current?.roomId === expectedRoomId)
-      ? this.leaveCurrentRoom(userId)
-      : null;
     this.clearVoiceUserStatus(userId);
 
-    if (left) {
-      if (left.room.roomType === 'space') {
-        const meta = left.room.metadata as SpaceRoomMeta;
-        this.sendToSpace(meta.spaceId, {
-          type: 'voice_state_update', channelId: left.roomId, userId, action: 'leave',
-        });
-      } else {
-        this.sendToDmMembers(left.roomId, {
-          type: 'voice_state_update', channelId: left.roomId, userId, action: 'leave',
-        });
-        const updatedRoom = this.voiceRooms.get(left.roomId);
-        if (updatedRoom && updatedRoom.participants.size === 0
-            && (updatedRoom.metadata as DmRoomMeta).state === 'active') {
-          this.destroyRoom(left.roomId);
-          this.sendToDmMembers(left.roomId, { type: 'dm_call_ended', dmChannelId: left.roomId });
-        }
+    // The session held a call hosted on a peer: the member leaves it as if
+    // they had hung up, unless they already left it.
+    if (expectedFederatedId !== null) {
+      if (this.federatedCalls.get(expectedFederatedId)?.joinedUserIds.includes(userId)) {
+        this.leaveFederatedCall(userId);
       }
+      return;
     }
+
+    const current = this.getUserRoom(userId);
+    if (!expectedRoomId || current?.roomId === expectedRoomId) this.leaveCurrentRoomAnnounced(userId);
 
     for (const [roomId, room] of this.voiceRooms) {
       if (room.roomType !== 'dm') continue;
       const meta = room.metadata as DmRoomMeta;
       if (meta.state === 'ringing' && meta.callerId === userId
           && (!expectedRoomId || expectedRoomId === roomId)) {
-        this.destroyRoom(roomId);
-        this.sendToDmMembers(roomId, { type: 'dm_call_ended', dmChannelId: roomId });
+        this.endDmRoom(roomId, 'dm_call_ended');
+        this.fanOutCallEnd(roomId, userId);
       }
     }
+  }
+
+  /**
+   * Publish the status of a connection for `row` that just authenticated and
+   * return it. A row that owns its status shows its chosen one
+   * (`statusOnConnect`); a replicated row's status is written by
+   * `showReplicaStatusOnConnect` (ws/replicaPresence.ts).
+   */
+  publishConnectStatus(row: StatusSourceRow & { id: string }): ChosenUserStatus {
+    if (!ownsChosenStatus(row)) return showReplicaStatusOnConnect(row);
+    const status = statusOnConnect(row);
+    getDb().update(schema.users).set({ status }).where(eq(schema.users.id, row.id)).run();
+    return status;
+  }
+
+  /** A session of the user is open here, or its disconnect grace period runs. */
+  hasSessionHere(userId: string): boolean {
+    return this.isUserOnline(userId) || this.pendingOfflineTimeouts.has(userId);
   }
 
   private finalizeDisconnect(userId: string) {
@@ -277,38 +326,50 @@ class ConnectionManager {
     if (this.isUserOnline(userId)) return;
 
     console.log(`[ConnectionManager] Finalizing disconnect for user ${userId}`);
-    const db = getDb();
-    db.update(schema.users).set({ status: 'offline' }).where(eq(schema.users.id, userId)).run();
+
+    // A replicated row returns to its home's projection, or to 'offline' when
+    // none is known (ws/replicaPresence.ts). The home owns its status, so
+    // nothing is relayed, and relayed activities stay unless it is offline.
+    const replica = showReplicaStatusOnDisconnect(userId);
+    if (replica) {
+      if (replica.status === 'offline') this.clearUserActivities(userId);
+      if (replica.changed) {
+        const payload = presenceUpdateFor(userId, replica.status, replica.status === 'offline' ? [] : undefined);
+        for (const uid of collectProfileBroadcastTargetIds(userId)) this.sendToUser(uid, payload);
+      }
+      this.forgetSessionState(userId);
+      return;
+    }
+
+    getDb().update(schema.users).set({ status: 'offline' }).where(eq(schema.users.id, userId)).run();
 
     // Clear activity state
     this.clearUserActivities(userId);
-    this.userShowActivity.delete(userId);
-    this.userStatuses.delete(userId);
-    this.lastActivityUpdate.delete(userId);
 
     // Broadcast offline to friends + DM co-members + space co-members.
     // Mirrors collectProfileBroadcastTargetIds (the recipient set used by
     // user_updated). Two locally-friended users with no shared space now see
     // each other's offline transitions live, instead of being space-only.
-    const offlinePayload = {
-      type: 'presence_update' as const,
-      userId,
-      status: 'offline' as const,
-      activities: [] as Activity[],
-    };
+    const offlinePayload = presenceUpdateFor(userId, 'offline', []);
     const offlineTargets = collectProfileBroadcastTargetIds(userId);
     for (const uid of offlineTargets) this.sendToUser(uid, offlinePayload);
 
-    // S2S: project offline to all active peers (mirrors profile_update fanout).
+    // S2S: project offline to peers, as the profile_update broadcast (see queueOutboxEvent).
     // Imported lazily to avoid circular import (federationPresence → db → ws/handler).
     void import('../utils/federationPresence.js').then(({ queuePresenceRelay }) => {
       try { queuePresenceRelay(userId, 'offline', []); } catch (e) { console.warn('[ws] queuePresenceRelay(offline) failed', e); }
     });
 
-    // Clean up userSpaces (re-populated on next connect via setUserSpaces)
-    this.userSpaces.delete(userId);
+    this.forgetSessionState(userId);
+  }
 
-    // Clean up per-user rate limiter
+  /** The per-session state a user's last disconnect drops. */
+  private forgetSessionState(userId: string): void {
+    this.userShowActivity.delete(userId);
+    this.userStatuses.delete(userId);
+    this.lastActivityUpdate.delete(userId);
+    // userSpaces is re-populated on the next connect via setUserSpaces.
+    this.userSpaces.delete(userId);
     this.userRateLimiters.delete(userId);
   }
 
@@ -386,14 +447,23 @@ class ConnectionManager {
     // current voice presence. The `ready` payload only carries voice state at
     // connect time (see buildReadyPayload), so without this push, members already
     // sitting in a voice channel stay invisible in the new member's channel
-    // sidebar until a full page reload. We deliver a scoped snapshot over the same
-    // ordered WebSocket as the `voice_state_update` deltas, so there is no
-    // snapshot-vs-stream race (a join/leave that happens after this snapshot is
-    // emitted strictly afterwards on the same socket). `addUserSpace` is the single
-    // chokepoint every join path funnels through (invite, public join, join-request
-    // approval) and is NOT used on reconnect (that path uses setUserSpaces), so this
-    // fires exactly once per genuine join. Space creation hits this too but produces
-    // an empty snapshot and is skipped below.
+    // sidebar until a full page reload. `addUserSpace` is the single chokepoint
+    // every join path funnels through (invite, public join, join-request
+    // approval) and is NOT used on reconnect (that path uses setUserSpaces), so
+    // this fires exactly once per genuine join. Space creation hits this too but
+    // produces an empty snapshot, which is not sent.
+    this.pushSpaceVoiceState(userId, spaceId);
+  }
+
+  /**
+   * Send `userId` the voice presence of `spaceId` they can see now, as one
+   * `space_voice_state` (`buildSpaceVoiceState`, VIEW_CHANNEL-filtered). It
+   * rides the same ordered socket as the `voice_state_update` deltas, so a
+   * join or leave after it arrives after it. Nothing is sent when the user has
+   * no connection or the snapshot is empty (no one in voice, no restriction).
+   */
+  pushSpaceVoiceState(userId: string, spaceId: string): void {
+    if (this.getUserConnections(userId).size === 0) return;
     const snapshot = this.buildSpaceVoiceState(spaceId, userId);
     if (Object.keys(snapshot.voiceStates).length === 0
         && Object.keys(snapshot.spaceVoiceStates).length === 0) {
@@ -407,6 +477,37 @@ class ConnectionManager {
       voiceUserStates: snapshot.voiceUserStates,
       spaceVoiceStates: snapshot.spaceVoiceStates,
     });
+  }
+
+  /**
+   * After a change to the space's roles or to a member's roles
+   * (websocket.md, `space_access_changed`): every connected member of the
+   * space is told, and refetches the space's detail. The detail has no voice
+   * presence, so each member in `affectedUserIds` (whose own permissions may
+   * have changed) is then sent the voice state they can see now
+   * (`pushSpaceVoiceState`); a voice channel they just gained shows who is in
+   * it at once.
+   */
+  announceSpaceAccessChange(spaceId: string, affectedUserIds: Iterable<string>): void {
+    this.sendToSpace(spaceId, { type: 'space_access_changed', spaceId });
+    for (const userId of new Set(affectedUserIds)) {
+      if (this.getUserSpaces(userId).has(spaceId)) this.pushSpaceVoiceState(userId, spaceId);
+    }
+  }
+
+  /**
+   * After a change to one user's own permissions in each of `spaceIds` that
+   * no other member's view depends on (an instance admin promoted or demoted:
+   * websocket.md, `space_access_changed`). Only that user is told, with one
+   * `space_access_changed` per space on each of their connections, and is
+   * then sent the voice state they can see there now (`pushSpaceVoiceState`).
+   */
+  announceUserAccessChange(userId: string, spaceIds: Iterable<string>): void {
+    if (this.getUserConnections(userId).size === 0) return;
+    for (const spaceId of new Set(spaceIds)) {
+      this.sendToUser(userId, { type: 'space_access_changed', spaceId });
+      this.pushSpaceVoiceState(userId, spaceId);
+    }
   }
 
   getUserSpaces(userId: string): Set<string> {
@@ -510,43 +611,254 @@ class ConnectionManager {
     return true;
   }
 
-  /** Register a fan-out callback invoked when a ringing DM room hits its 60s timeout. */
+  /**
+   * Register the fan-out callback for a DM call this instance ends on its own:
+   * the 60s ring timeout, the last participant's voice grace running out, or
+   * the participants of a peer that went away. It relays `dm_call_end` to the
+   * peers so their ringing and joined members leave the call too.
+   */
   setRingTimeoutFanoutHook(fn: (dmChannelId: string, callerId: string) => Promise<void>): void {
     this.ringTimeoutFanoutHook = fn;
   }
 
+  /**
+   * Relay `dm_call_end` for a call this instance ended to every peer with a
+   * member in it. `endedByUserId` must be a local user this instance speaks
+   * for (the caller, or the local member whose action ended the call): a peer
+   * refuses an end attributed to a user homed on another instance.
+   */
+  fanOutCallEnd(dmChannelId: string, endedByUserId: string): void {
+    if (!this.ringTimeoutFanoutHook) return;
+    this.ringTimeoutFanoutHook(dmChannelId, endedByUserId).catch(err =>
+      console.error('[ws] call-end fan-out error:', err),
+    );
+  }
+
+  /**
+   * Register the callback that takes a local user out of the call hosted on
+   * a peer they joined through this instance, and tells the host, when they
+   * leave it without hanging up.
+   */
+  setFederatedCallLeaveHook(fn: (userId: string) => void): void {
+    this.federatedCallLeaveHook = fn;
+  }
+
+  /** `userId` left the call hosted on a peer they joined through here. */
+  leaveFederatedCall(userId: string): void {
+    this.federatedCallLeaveHook?.(userId);
+  }
+
+  /** The call hosted on a peer that `userId` joined through this instance. */
+  getJoinedFederatedCall(userId: string): FederatedCallEntry | undefined {
+    for (const entry of this.federatedCalls.values()) {
+      if (entry.joinedUserIds.includes(userId)) return entry;
+    }
+    return undefined;
+  }
+
+  /**
+   * Take `userId` out of the room they are in, unless it is `keepRoomId`,
+   * and tell whoever sees that room. A DM call they leave empty ends, and the
+   * end is relayed to the peers in the name of its caller, who is homed here.
+   * Returns the room left, if any.
+   */
+  leaveCurrentRoomAnnounced(userId: string, keepRoomId?: string): { roomId: string; room: VoiceRoom } | null {
+    if (keepRoomId !== undefined && this.userToRoom.get(userId) === keepRoomId) return null;
+    const left = this.leaveCurrentRoom(userId);
+    if (!left) return null;
+    if (left.room.roomType === 'space') {
+      const meta = left.room.metadata as SpaceRoomMeta;
+      this.sendToSpace(meta.spaceId, {
+        type: 'voice_state_update', channelId: left.roomId, userId, action: 'leave',
+      });
+    } else if (this.afterDmCallLeave(left.roomId, userId) === 'ended') {
+      this.fanOutCallEnd(left.roomId, (left.room.metadata as DmRoomMeta).callerId);
+    }
+    return left;
+  }
+
+  /**
+   * End every DM call hosted here that `userId` placed and that still rings,
+   * except `exceptRoomId`: the user started another call or joined voice, and
+   * holds one call at a time. Each end goes to the DM members and is relayed
+   * to the peers in the caller's name, so members ringing on other instances
+   * stop ringing too.
+   */
+  endRingingCallsPlacedBy(userId: string, exceptRoomId?: string): void {
+    for (const [roomId, room] of Array.from(this.voiceRooms)) {
+      if (room.roomType !== 'dm' || roomId === exceptRoomId) continue;
+      const meta = room.metadata as DmRoomMeta;
+      if (meta.state !== 'ringing' || meta.callerId !== userId) continue;
+      this.endDmRoom(roomId, 'dm_call_ended');
+      this.fanOutCallEnd(roomId, userId);
+    }
+  }
+
   /** Create a DM room in ringing state with 60s auto-cleanup. */
   createDmRoom(dmChannelId: string, callerId: string): boolean {
+    const row = getDb().select({ ownerId: schema.dmChannels.ownerId, federatedId: schema.dmChannels.federatedId })
+      .from(schema.dmChannels)
+      .where(eq(schema.dmChannels.id, dmChannelId))
+      .get();
     const created = this.createRoom(dmChannelId, 'dm', {
       type: 'dm',
       callerId,
       state: 'ringing',
+      group: row ? isGroupConversation({ owner_id: row.ownerId, federated_id: row.federatedId }) : false,
+      declinedUserIds: new Set(),
+      remoteParticipants: new Map(),
     });
     if (!created) return false;
 
-    // 60s ringing timeout — auto-destroy if still ringing
+    // 60s ringing timeout: nobody but the caller joined, so the call ends.
     const timeout = setTimeout(() => {
       this.ringingTimeouts.delete(dmChannelId);
       const room = this.voiceRooms.get(dmChannelId);
       if (room && room.roomType === 'dm' && (room.metadata as DmRoomMeta).state === 'ringing') {
         const ringedCallerId = (room.metadata as DmRoomMeta).callerId;
-        this.destroyRoom(dmChannelId);
-        this.sendToDmMembers(dmChannelId, {
-          type: 'dm_call_ended',
-          dmChannelId,
-        });
+        this.endDmRoom(dmChannelId, 'dm_call_ended');
         // Fan dm_call_end out to remote peers so stranded Path-A/B ringees exit the ring.
         // Without this, an accept-relay failure → Alice's 60s auto-clean leaves Bob's FederatedCallEntry lingering with no terminal event.
-        if (this.ringTimeoutFanoutHook) {
-          this.ringTimeoutFanoutHook(dmChannelId, ringedCallerId).catch(err =>
-            console.error('[ws] ring-timeout fan-out error:', err),
-          );
-        }
+        this.fanOutCallEnd(dmChannelId, ringedCallerId);
       }
     }, 60_000);
     this.ringingTimeouts.set(dmChannelId, timeout);
 
     return true;
+  }
+
+  /**
+   * End a DM call hosted here: unbind the voice sessions it holds, destroy the
+   * room, tell the DM members that each participant left, then send `kind`
+   * (`dm_call_ended`, or `dm_call_rejected` for a call every ringee declined).
+   * Local only: the caller relays `dm_call_end` to the peers. Returns false
+   * when there is no such room.
+   */
+  endDmRoom(dmChannelId: string, kind: 'dm_call_ended' | 'dm_call_rejected'): boolean {
+    const room = this.voiceRooms.get(dmChannelId);
+    if (!room || room.roomType !== 'dm') return false;
+    const meta = room.metadata as DmRoomMeta;
+    const participants = Array.from(room.participants);
+    // The caller of a ringing call holds no seat but owns the voice binding,
+    // unless they have since joined some other room.
+    const callerRoom = this.userToRoom.get(meta.callerId);
+    if (callerRoom === undefined || callerRoom === dmChannelId) this.clearVoiceWs(meta.callerId);
+    for (const participantId of participants) {
+      this.clearVoiceUserStatus(participantId);
+      this.clearVoiceWs(participantId);
+    }
+    this.destroyRoom(dmChannelId);
+    for (const participantId of participants) {
+      this.sendToDmMembers(dmChannelId, {
+        type: 'voice_state_update', channelId: dmChannelId, userId: participantId, action: 'leave',
+      });
+    }
+    this.sendToDmMembers(dmChannelId, { type: kind, dmChannelId });
+    return true;
+  }
+
+  /**
+   * After `userId` left the DM call `dmChannelId` (already out of its
+   * participants): tell the DM members, and end the call when it is active
+   * and nobody is left in it. Returns 'ended' when the call ended, so the
+   * caller relays the end to the peers.
+   */
+  afterDmCallLeave(dmChannelId: string, userId: string): 'left' | 'ended' {
+    const room = this.voiceRooms.get(dmChannelId);
+    if (room && room.roomType === 'dm') (room.metadata as DmRoomMeta).remoteParticipants.delete(userId);
+    this.sendToDmMembers(dmChannelId, {
+      type: 'voice_state_update', channelId: dmChannelId, userId, action: 'leave',
+    });
+    if (room && room.roomType === 'dm' && room.participants.size === 0
+        && (room.metadata as DmRoomMeta).state === 'active') {
+      this.endDmRoom(dmChannelId, 'dm_call_ended');
+      return 'ended';
+    }
+    return 'left';
+  }
+
+  /**
+   * A member hangs up or cancels a group call hosted here (`dm_call_end`,
+   * local or relayed). The caller of a call nobody has joined yet ends it;
+   * a participant leaves it, and the call ends with the last one out; anyone
+   * else is not in the call and changes nothing.
+   */
+  leaveGroupDmCall(dmChannelId: string, userId: string): 'ignored' | 'left' | 'ended' {
+    const room = this.voiceRooms.get(dmChannelId);
+    if (!room || room.roomType !== 'dm') return 'ignored';
+    const meta = room.metadata as DmRoomMeta;
+    if (meta.state === 'ringing' && meta.callerId === userId) {
+      this.endDmRoom(dmChannelId, 'dm_call_ended');
+      return 'ended';
+    }
+    if (!room.participants.has(userId)) return 'ignored';
+    this.leaveRoom(dmChannelId, userId);
+    this.clearVoiceUserStatus(userId);
+    this.clearVoiceWs(userId);
+    return this.afterDmCallLeave(dmChannelId, userId);
+  }
+
+  /**
+   * A member declines a group call hosted here (`dm_call_reject`, local or
+   * relayed). The decliner stops ringing; the call goes on for everyone else.
+   * When the call is still ringing and every member but the caller has
+   * declined, nobody is left to answer and it ends as rejected. The caller
+   * and participants cannot decline. Membership is the caller's to check.
+   */
+  declineGroupDmCall(dmChannelId: string, userId: string): 'ignored' | 'declined' | 'ended' {
+    const room = this.voiceRooms.get(dmChannelId);
+    if (!room || room.roomType !== 'dm') return 'ignored';
+    const meta = room.metadata as DmRoomMeta;
+    if (meta.callerId === userId || room.participants.has(userId)) return 'ignored';
+    meta.declinedUserIds.add(userId);
+    if (meta.state !== 'ringing') return 'declined';
+    const ringees = getDb().select({ userId: schema.dmMembers.userId })
+      .from(schema.dmMembers)
+      .where(eq(schema.dmMembers.dmChannelId, dmChannelId))
+      .all()
+      .filter(m => m.userId !== meta.callerId);
+    if (ringees.some(m => !meta.declinedUserIds.has(m.userId))) return 'declined';
+    this.endDmRoom(dmChannelId, 'dm_call_rejected');
+    return 'ended';
+  }
+
+  /**
+   * Take every participant that `peerOrigin` relayed into the DM call
+   * `dmChannelId` (`remoteParticipants`) out of it, as when that peer can no
+   * longer tell us they left. Returns how many left and whether the call
+   * ended because nobody is left. Local only: the caller relays the end.
+   */
+  leavePeerParticipants(dmChannelId: string, peerOrigin: string): { removed: number; ended: boolean } {
+    const peerKey = normalizeOriginForCompare(peerOrigin);
+    const room = this.voiceRooms.get(dmChannelId);
+    if (peerKey === null || !room || room.roomType !== 'dm') return { removed: 0, ended: false };
+    const meta = room.metadata as DmRoomMeta;
+    let removed = 0;
+    for (const [userId, origin] of Array.from(meta.remoteParticipants)) {
+      if (normalizeOriginForCompare(origin) !== peerKey) continue;
+      this.leaveRoom(dmChannelId, userId);
+      removed += 1;
+      if (this.afterDmCallLeave(dmChannelId, userId) === 'ended') return { removed, ended: true };
+    }
+    return { removed, ended: false };
+  }
+
+  /**
+   * A peer stopped being active: the participants it relayed into calls
+   * hosted here can no longer tell us they left, so they leave now. A call
+   * left empty ends, and the end is relayed to the remaining peers in the
+   * caller's name. Returns how many participants were removed.
+   */
+  dropRemoteCallParticipants(peerOrigin: string): number {
+    let removed = 0;
+    for (const [roomId, room] of Array.from(this.voiceRooms)) {
+      if (room.roomType !== 'dm') continue;
+      const callerId = (room.metadata as DmRoomMeta).callerId;
+      const result = this.leavePeerParticipants(roomId, peerOrigin);
+      removed += result.removed;
+      if (result.ended) this.fanOutCallEnd(roomId, callerId);
+    }
+    return removed;
   }
 
   /** Transition a DM room from ringing → active. Returns false if not found or not ringing. */
@@ -566,7 +878,12 @@ class ConnectionManager {
     return true;
   }
 
-  /** Register a federated call received via S2S. Adds 60s ringing timeout. */
+  /**
+   * Register a federated call received via S2S, with its 60 s ring window.
+   * A call still ringing when the window closes ends here. One answered by
+   * then is dropped silently if nobody here is in it any more
+   * (`dropFederatedCallIfIdle`).
+   */
   createFederatedCall(entry: FederatedCallEntry): void {
     this.clearFederatedCall(entry.federatedId);
     this.federatedCalls.set(entry.federatedId, entry);
@@ -574,6 +891,10 @@ class ConnectionManager {
     const timeout = setTimeout(() => {
       this.federatedCallTimeouts.delete(entry.federatedId);
       const call = this.federatedCalls.get(entry.federatedId);
+      if (call && call.state === 'active') {
+        this.dropFederatedCallIfIdle(entry.federatedId);
+        return;
+      }
       if (call && call.state === 'ringing') {
         this.federatedCalls.delete(entry.federatedId);
         const endEvent = {
@@ -602,21 +923,52 @@ class ConnectionManager {
     return undefined;
   }
 
-  /** Transition a federated call from ringing → active. */
+  /**
+   * Transition a federated call from ringing → active. The ring window keeps
+   * running: members here who were rung may still answer until it closes.
+   */
   activateFederatedCall(federatedId: string): boolean {
     const call = this.federatedCalls.get(federatedId);
     if (!call || call.state !== 'ringing') return false;
     call.state = 'active';
-    const timeout = this.federatedCallTimeouts.get(federatedId);
-    if (timeout) {
-      clearTimeout(timeout);
-      this.federatedCallTimeouts.delete(federatedId);
-    }
     return true;
+  }
+
+  /**
+   * `userId` is no longer in the call hosted on a peer (`joinedUserIds`): they
+   * hung up, or left it without hanging up. The record goes once it can no
+   * longer matter (`dropFederatedCallIfIdle`).
+   */
+  leaveFederatedCallEntry(federatedId: string, userId: string): void {
+    const entry = this.federatedCalls.get(federatedId);
+    if (!entry) return;
+    entry.joinedUserIds = entry.joinedUserIds.filter(id => id !== userId);
+    this.dropFederatedCallIfIdle(federatedId);
+  }
+
+  /**
+   * Drop the record of a call hosted on a peer that can no longer matter: it
+   * was answered, nobody here is in it, and its ring window has closed, so no
+   * member here can still answer it. Without this, a record whose final end
+   * from the host never came (a lost relay, or a host up to 1.8.0 that ends
+   * some calls without telling its peers) stayed until a restart. Silent:
+   * nobody here holds the call, and a member in it through another instance
+   * must not be told it ended.
+   */
+  dropFederatedCallIfIdle(federatedId: string): void {
+    const entry = this.federatedCalls.get(federatedId);
+    if (!entry || entry.state !== 'active' || entry.joinedUserIds.length > 0) return;
+    if (this.federatedCallTimeouts.has(federatedId)) return;
+    this.clearFederatedCall(federatedId);
   }
 
   /** Remove a federated call entry and clear its timeout. */
   clearFederatedCall(federatedId: string): void {
+    // The members still in the call are out of it now; the voice sessions
+    // it held are no longer anyone's call.
+    for (const userId of this.federatedCalls.get(federatedId)?.joinedUserIds ?? []) {
+      if (!this.userToRoom.has(userId)) this.clearVoiceWs(userId);
+    }
     this.federatedCalls.delete(federatedId);
     const timeout = this.federatedCallTimeouts.get(federatedId);
     if (timeout) {
@@ -869,13 +1221,27 @@ class ConnectionManager {
 
   // ─── Broadcasting ─────────────────────────────────────────────────────────
 
-  /** Send to a specific user (all their connections). */
-  sendToUser(userId: string, event: ServerEvent): void {
+  /**
+   * Send to a specific user (all their connections). An event that moves one
+   * of the user's unread counts is followed on the same sockets by its
+   * `channel_unread_count` (ws/channelUnreadCounts.ts). `channelPerms` are
+   * the user's permissions in the event's space channel when the caller has
+   * already computed them, so the count does not compute them again.
+   */
+  sendToUser(userId: string, event: ServerEvent, channelPerms?: bigint): void {
+    this.deliver(userId, event, JSON.stringify(event), channelPerms);
+  }
+
+  /** `sendToUser` with the event already serialized, for fan-outs that serialize it once. */
+  private deliver(userId: string, event: ServerEvent, message: string, channelPerms?: bigint): void {
     const connections = this.getUserConnections(userId);
-    const message = JSON.stringify(event);
+    if (connections.size === 0) return;
+    const followUp = unreadCountFollowUp(userId, event, channelPerms);
+    const followUpMessage = followUp ? JSON.stringify(followUp) : null;
     for (const ws of connections) {
       if (ws.readyState === 1) { // WebSocket.OPEN
         ws.send(message);
+        if (followUpMessage) ws.send(followUpMessage);
       }
     }
   }
@@ -902,12 +1268,7 @@ class ConnectionManager {
       if (spaceIds.has(spaceId) && userId !== excludeUserId) {
         const perms = computePermissions(userId, spaceId, channelId);
         if ((perms & PermissionBits.VIEW_CHANNEL) !== 0n) {
-          const connections = this.getUserConnections(userId);
-          for (const ws of connections) {
-            if (ws.readyState === 1) {
-              ws.send(message);
-            }
-          }
+          this.deliver(userId, event, message, perms);
         }
       }
     }
@@ -990,39 +1351,21 @@ class ConnectionManager {
       this.pendingOfflineTimeouts.delete(userId);
     }
 
-    // Leave voice room if in one
-    const left = this.leaveCurrentRoom(userId);
+    // Leave the voice room they are in. This is a leave like any other: a
+    // DM call it empties ends, and the end reaches the peers. A call hosted
+    // on a peer that they joined through here is left as if they hung up.
     this.clearVoiceUserStatus(userId);
     this.clearVoiceWs(userId);
-    if (left) {
-      if (left.room.roomType === 'space') {
-        const meta = left.room.metadata as SpaceRoomMeta;
-        this.sendToSpace(meta.spaceId, {
-          type: 'voice_state_update',
-          channelId: left.roomId,
-          userId,
-          action: 'leave',
-        });
-      } else {
-        this.sendToDmMembers(left.roomId, {
-          type: 'voice_state_update',
-          channelId: left.roomId,
-          userId,
-          action: 'leave',
-        });
-      }
-    }
+    this.leaveCurrentRoomAnnounced(userId);
+    if (this.getJoinedFederatedCall(userId)) this.leaveFederatedCall(userId);
 
-    // Destroy any ringing DM rooms where this user is the caller
+    // End any ringing DM rooms where this user is the caller
     for (const [roomId, room] of this.voiceRooms) {
       if (room.roomType === 'dm') {
         const meta = room.metadata as DmRoomMeta;
         if (meta.state === 'ringing' && meta.callerId === userId) {
-          this.destroyRoom(roomId);
-          this.sendToDmMembers(roomId, {
-            type: 'dm_call_ended',
-            dmChannelId: roomId,
-          });
+          this.endDmRoom(roomId, 'dm_call_ended');
+          this.fanOutCallEnd(roomId, userId);
         }
       }
     }
@@ -1066,23 +1409,10 @@ class ConnectionManager {
       }
     }
   }
-
-  /** Push a fresh ready payload to a specific user, forcing full store re-sync. */
-  pushReadyPayload(userId: string): void {
-    const connections = this.getUserConnections(userId);
-    if (connections.size === 0) return;
-
-    const readyData = buildReadyPayload(userId);
-    const message = JSON.stringify({ type: 'ready', ...readyData });
-    for (const ws of connections) {
-      if (ws.readyState === 1) {
-        ws.send(message);
-      }
-    }
-  }
 }
 
 export const connectionManager = new ConnectionManager();
+attachReplicaSessionHost(connectionManager);
 
 // The pong path runs every 30 seconds per socket, so a database that keeps
 // refusing this write would flood the log at one line per socket per pong. One
@@ -1184,7 +1514,8 @@ class WsRateLimiter {
   }
 }
 
-function buildReadyPayload(userId: string): {
+/** The `ready` payload for `userId`: everything a client needs to start, sent once per connection. */
+export function buildReadyPayload(userId: string): {
   user: User;
   spaces: SpaceWithChannelsAndMembers[];
   dmChannels: DmChannel[];
@@ -1195,9 +1526,12 @@ function buildReadyPayload(userId: string): {
   voiceChannelElapsedSeconds: Record<string, number>;
   voiceUserStates: Record<string, { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }>;
   spaceVoiceStates: Record<string, { spaceMuted: boolean; spaceDeafened: boolean; permissionMuted: boolean }>;
+  supportsPoke: boolean;
+  unreadCounts: Record<string, number>;
   readStates: ReadState[];
   activeCalls: ActiveCallInfo[];
   userActivities: Record<string, Activity[]>;
+  userActivityIdentities: Record<string, PresenceIdentity>;
   rejectedPeerOrigins: string[];
   awaitingApprovalPeerOrigins: string[];
   activePeerOrigins: string[];
@@ -1226,6 +1560,8 @@ function buildReadyPayload(userId: string): {
   const spaceIds = memberships.map(m => m.spaceId);
 
   const visibleChannelIdSet = new Set<string>();
+  // Space channels whose unread count the user may see (`canCountUnread`).
+  const countableChannelIds: string[] = [];
   const spaces: SpaceWithChannelsAndMembers[] = [];
 
   if (spaceIds.length > 0) {
@@ -1246,29 +1582,43 @@ function buildReadyPayload(userId: string): {
       arr.push(ch);
     }
 
-    // Batch: determine which channels are private (VIEW_CHANNEL denied on @everyone)
-    // @everyone role ID equals the space ID, so we query for overrides targeting role = spaceId
-    const allEveroneOverrides = batchInArray(
-      spaceIds,
-      ids => db.select().from(schema.channelOverrides).where(
-        and(
-          eq(schema.channelOverrides.targetType, 'role'),
-          inArray(schema.channelOverrides.targetId, ids),
-        )
-      ).all(),
+    // Batch: which channels are private (`isHiddenFromEveryone`). The @everyone
+    // role id equals the space id, so only overrides on a role whose id is one
+    // of these spaces are read, each against the space of its own channel.
+    const channelSpaceIds = new Map(allChannels.map((ch) => [ch.id, ch.spaceId]));
+    const privateChannelIds = idsHiddenFromEveryone(
+      batchInArray(
+        spaceIds,
+        ids => db.select().from(schema.channelOverrides).where(
+          and(
+            eq(schema.channelOverrides.targetType, 'role'),
+            inArray(schema.channelOverrides.targetId, ids),
+          )
+        ).all(),
+      ),
+      (o) => o.channelId,
+      (channelId) => channelSpaceIds.get(channelId),
     );
-    const privateChannelIds = new Set<string>();
-    for (const o of allEveroneOverrides) {
-      const denyBits = BigInt(o.deny || '0');
-      if ((denyBits & PermissionBits.VIEW_CHANNEL) !== 0n) {
-        privateChannelIds.add(o.channelId);
-      }
-    }
 
     // Batch: all categories for all spaces (1 query instead of N)
     const allCategories = batchInArray(
       spaceIds,
       ids => db.select().from(schema.channelCategories).where(inArray(schema.channelCategories.spaceId, ids)).all(),
+    );
+    // Batch: which categories are private, read the same way as channels.
+    const categorySpaceIds = new Map(allCategories.map((cat) => [cat.id, cat.spaceId]));
+    const privateCategoryIds = idsHiddenFromEveryone(
+      batchInArray(
+        spaceIds,
+        ids => db.select().from(schema.categoryOverrides).where(
+          and(
+            eq(schema.categoryOverrides.targetType, 'role'),
+            inArray(schema.categoryOverrides.targetId, ids),
+          )
+        ).all(),
+      ),
+      (o) => o.categoryId,
+      (categoryId) => categorySpaceIds.get(categoryId),
     );
     const categoriesBySpace = new Map<string, ChannelCategory[]>();
     for (const cat of allCategories) {
@@ -1279,6 +1629,7 @@ function buildReadyPayload(userId: string): {
         spaceId: cat.spaceId,
         name: cat.name,
         position: cat.position ?? 0,
+        isPrivate: privateCategoryIds.has(cat.id),
         createdAt: cat.createdAt,
       });
     }
@@ -1292,7 +1643,7 @@ function buildReadyPayload(userId: string): {
         ids => db.select({
           channelId: schema.messages.channelId,
           lastId: sql<string>`max(${schema.messages.id})`,
-        }).from(schema.messages).where(inArray(schema.messages.channelId, ids)).groupBy(schema.messages.channelId).all(),
+        }).from(schema.messages).where(and(inArray(schema.messages.channelId, ids), userWrittenMessages())).groupBy(schema.messages.channelId).all(),
       );
       for (const row of lastMsgRows) {
         if (row.lastId) lastMsgMap.set(row.channelId, row.lastId);
@@ -1329,20 +1680,9 @@ function buildReadyPayload(userId: string): {
           const u = userMap.get(m.userId);
           if (!u) return null;
 
-          const assignedRoleIds = memberRoleRows
+          const assignedRoleIds = new Set(memberRoleRows
             .filter(mr => mr.userId === m.userId)
-            .map(mr => mr.roleId);
-
-          const memberRoles = roles
-            .filter(r => assignedRoleIds.includes(r.id))
-            .map(r => ({
-              id: r.id,
-              spaceId: r.spaceId,
-              name: r.name,
-              color: r.color ?? '#b9bbbe',
-              position: r.position ?? 0,
-              createdAt: r.createdAt,
-            }));
+            .map(mr => mr.roleId));
 
           return {
             spaceId: m.spaceId,
@@ -1350,7 +1690,7 @@ function buildReadyPayload(userId: string): {
             nickname: m.nickname,
             joinedAt: m.joinedAt,
             user: sanitizeUser(u),
-            roles: memberRoles,
+            roles: memberRolesView(roles, assignedRoleIds),
           };
         })
         .filter((m): m is MemberWithUser => m !== null);
@@ -1365,6 +1705,7 @@ function buildReadyPayload(userId: string): {
         const hasView = (chPerms & PermissionBits.VIEW_CHANNEL) !== 0n || (chPerms & PermissionBits.ADMINISTRATOR) !== 0n;
         if (hasView) {
           visibleChannelIdSet.add(ch.id);
+          if (canCountUnread(chPerms)) countableChannelIds.push(ch.id);
           visibleChannels.push({
             id: ch.id,
             spaceId: ch.spaceId,
@@ -1388,6 +1729,7 @@ function buildReadyPayload(userId: string): {
         banner: spaceRow.banner ?? null,
         avatarColor: (spaceRow.avatarColor as Space['avatarColor']) ?? null,
         ownerId: spaceRow.ownerId,
+        ownerTitle: spaceRow.ownerTitle,
         inviteCode: spaceRow.inviteCode,
         visibility: (spaceRow.visibility ?? 'private') as SpaceWithChannelsAndMembers['visibility'],
         directoryListed: spaceRow.directoryListed === 1,
@@ -1396,16 +1738,7 @@ function buildReadyPayload(userId: string): {
         channels: visibleChannels,
         categories: categoriesBySpace.get(spaceRow.id) ?? [],
         members,
-        roles: roles.map(r => ({
-          id: r.id,
-          spaceId: r.spaceId,
-          name: r.name,
-          color: r.color ?? '#b9bbbe',
-          position: r.position ?? 0,
-          permissions: r.permissions ?? undefined,
-          isEveryone: r.id === spaceRow.id,
-          createdAt: r.createdAt,
-        })),
+        roles: rolesForViewer(roles, spacePerms),
         myPermissions: permissionsToString(spacePerms),
       });
     }
@@ -1414,7 +1747,8 @@ function buildReadyPayload(userId: string): {
   // Store user's space IDs for broadcasting
   connectionManager.setUserSpaces(userId, spaceIds);
 
-  // Get DM channels
+  // Open DM memberships (active-call lookup below) and the DM channels
+  // themselves (the same list GET /api/dm serves).
   const dmMemberships = db.select()
     .from(schema.dmMembers)
     .where(and(
@@ -1422,110 +1756,7 @@ function buildReadyPayload(userId: string): {
       eq(schema.dmMembers.closed, 0),
     ))
     .all();
-
-  const dmChannelIds = dmMemberships.map(dm => dm.dmChannelId);
-  const dmChannels: DmChannel[] = [];
-
-  if (dmChannelIds.length > 0) {
-    // Batch: all DM channels (1 query, exclude soft-deleted)
-    const allDmChannelRows = batchInArray(
-      dmChannelIds,
-      ids => db.select().from(schema.dmChannels).where(and(inArray(schema.dmChannels.id, ids), isNull(schema.dmChannels.deletedAt))).all(),
-    );
-    const dmChannelMap = new Map(allDmChannelRows.map(c => [c.id, c]));
-
-    // Batch: all DM members across all channels (1 query)
-    const allDmMemberRows = batchInArray(
-      dmChannelIds,
-      ids => db.select().from(schema.dmMembers).where(inArray(schema.dmMembers.dmChannelId, ids)).all(),
-    );
-
-    // Batch: all unique users from DM members (1 query)
-    const allDmUserIds = [...new Set(allDmMemberRows.map(m => m.userId))];
-    const allDmUsers = allDmUserIds.length > 0
-      ? batchInArray(allDmUserIds, ids => db.select().from(schema.users).where(inArray(schema.users.id, ids)).all())
-      : [];
-    const dmUserMap = new Map(allDmUsers.map(u => [u.id, u]));
-
-    // Batch: last message per DM channel.
-    // Two-step approach (same as GET /api/dm): get MAX(created_at) per channel,
-    // then fetch the actual message rows matching those timestamps.
-    const dmMaxTimestamps = batchInArray(
-      dmChannelIds,
-      ids => db.select({
-        dmChannelId: schema.dmMessages.dmChannelId,
-        maxCreatedAt: sql<number>`MAX(${schema.dmMessages.createdAt})`.as('max_created_at'),
-      }).from(schema.dmMessages).where(inArray(schema.dmMessages.dmChannelId, ids)).groupBy(schema.dmMessages.dmChannelId).all(),
-    );
-    const dmLastMsgMap = new Map<string, typeof schema.dmMessages.$inferSelect>();
-    if (dmMaxTimestamps.length > 0) {
-      const conditions = dmMaxTimestamps.map(t =>
-        and(eq(schema.dmMessages.dmChannelId, t.dmChannelId), eq(schema.dmMessages.createdAt, t.maxCreatedAt!))
-      );
-      const dmLastMessages = db.select().from(schema.dmMessages).where(or(...conditions)).all();
-      for (const m of dmLastMessages) {
-        if (!dmLastMsgMap.has(m.dmChannelId)) {
-          dmLastMsgMap.set(m.dmChannelId, m);
-        }
-      }
-    }
-    const dmLastMsgIds = [...dmLastMsgMap.values()].map(m => m.id);
-
-    // Batch: attachments for last messages (1 query)
-    const dmLastMsgAttachments = dmLastMsgIds.length > 0
-      ? batchInArray(dmLastMsgIds, ids =>
-          db.select({
-            dmMessageId: schema.attachments.dmMessageId,
-            type: schema.attachments.mimetype,
-            filename: schema.attachments.originalName,
-          }).from(schema.attachments).where(inArray(schema.attachments.dmMessageId, ids)).all()
-        )
-      : [];
-    const dmLastMsgAttachmentMap = new Map<string, Array<{ type: string; filename: string }>>();
-    for (const a of dmLastMsgAttachments) {
-      if (!a.dmMessageId) continue;
-      const arr = dmLastMsgAttachmentMap.get(a.dmMessageId) ?? [];
-      arr.push({ type: a.type, filename: a.filename });
-      dmLastMsgAttachmentMap.set(a.dmMessageId, arr);
-    }
-
-    // Assemble DM channels with zero additional queries
-    for (const dm of dmMemberships) {
-      const dmChannel = dmChannelMap.get(dm.dmChannelId);
-      if (!dmChannel) continue;
-
-      const memberRows = allDmMemberRows.filter(m => m.dmChannelId === dm.dmChannelId);
-      const members = memberRows
-        .map(m => dmUserMap.get(m.userId))
-        .filter((u): u is NonNullable<typeof u> => u != null)
-        .map(u => sanitizeUser(u));
-
-      const last = dmLastMsgMap.get(dm.dmChannelId) ?? null;
-
-      dmChannels.push({
-        id: dmChannel.id,
-        federatedId: dmChannel.federatedId ?? null,
-        ownerId: dmChannel.ownerId ?? null,
-        ownerHomeUserId: dmChannel.ownerHomeUserId ?? null,
-        ownerHomeInstance: dmChannel.ownerHomeInstance ?? null,
-        createdAt: dmChannel.createdAt,
-        name: dmChannel.name ?? null,
-        icon: dmChannel.icon ?? null,
-        metadataUpdatedAt: dmChannel.metadataUpdatedAt ?? 0,
-        members,
-        lastMessage: last ? {
-          id: last.id,
-          dmChannelId: last.dmChannelId,
-          userId: last.userId,
-          content: last.content,
-          createdAt: last.createdAt,
-          type: last.type === 'system' ? 'system' : 'user',
-          attachments: dmLastMsgAttachmentMap.get(last.id) ?? [],
-        } : null,
-      });
-    }
-
-  }
+  const dmChannels = loadOpenDmChannels(db, userId, dmMemberships);
 
   // Include DM channel IDs in the visible set for read state filtering
   for (const dm of dmChannels) {
@@ -1613,6 +1844,9 @@ function buildReadyPayload(userId: string): {
     const room = connectionManager.getRoom(dm.dmChannelId);
     if (room && room.roomType === 'dm') {
       const dmMeta = room.metadata as DmRoomMeta;
+      // A member who declined a group call that still rings is not rung
+      // again on reconnect.
+      if (dmMeta.state === 'ringing' && dmMeta.declinedUserIds.has(userId)) continue;
       activeCalls.push({
         dmChannelId: dm.dmChannelId,
         callerId: dmMeta.callerId,
@@ -1627,18 +1861,14 @@ function buildReadyPayload(userId: string): {
     }
   }
 
-  // Resolve this user's homeUserId for token lookup
-  const readyUser = db.select({ homeUserId: schema.users.homeUserId })
-    .from(schema.users)
-    .where(eq(schema.users.id, userId))
-    .get();
-  const myHomeUserId = readyUser?.homeUserId || userId;
-
   // Also include federated calls (this instance is NOT the host)
   for (const [_fedId, fedCall] of connectionManager.getAllFederatedCalls()) {
     const isParticipant = fedCall.ringedUserIds.includes(userId);
     const isDmMember = fedCall.dmChannelId && dmMemberships.some(dm => dm.dmChannelId === fedCall.dmChannelId);
-    if (isParticipant || isDmMember) {
+    // A group decline takes the member out of `ringedUserIds`; while the
+    // call still rings, that member is not rung again on reconnect.
+    const declined = fedCall.group && fedCall.state === 'ringing' && !isParticipant;
+    if ((isParticipant || isDmMember) && !declined) {
       activeCalls.push({
         dmChannelId: fedCall.dmChannelId,
         federatedCallId: fedCall.federatedId,
@@ -1648,7 +1878,7 @@ function buildReadyPayload(userId: string): {
         state: fedCall.state,
         federatedCallHost: fedCall.federatedCallHost,
         livekitUrl: fedCall.livekitUrl,
-        livekitToken: fedCall.tokens.get(myHomeUserId),
+        livekitToken: fedCall.tokens.get(userId),
       });
     }
   }
@@ -1680,32 +1910,63 @@ function buildReadyPayload(userId: string): {
       lastReadMessageId: rs.lastReadMessageId,
     }));
 
-  // Build user activities snapshot for all visible users
+  // Build user activities snapshot for all visible users: space members, DM
+  // members and friends (a friend may share neither with the user). Keys are
+  // this instance's row ids; userActivityIdentities names each key's federated
+  // identity so the client can key it like every other view of that person.
   // Auto-inject customStatus as a 'custom' activity for users with no ephemeral activities
   const userActivities: Record<string, Activity[]> = {};
+  const userActivityIdentities: Record<string, PresenceIdentity> = {};
   const seenUserIds = new Set<string>();
 
-  function collectUserActivities(uid: string, customStatus: string | null) {
-    if (seenUserIds.has(uid)) return;
-    seenUserIds.add(uid);
-    let acts = connectionManager.getUserActivities(uid);
-    if (acts.length === 0 && customStatus) {
-      acts = [{ type: 'custom', name: customStatus }];
-    }
+  function collectUserActivities(
+    subject: { id: string; homeUserId: string | null; homeInstance: string | null; customStatus: string | null },
+  ) {
+    if (seenUserIds.has(subject.id)) return;
+    seenUserIds.add(subject.id);
+    const acts = snapshotActivities(connectionManager.getUserActivities(subject.id), subject.customStatus);
     if (acts.length > 0) {
-      userActivities[uid] = acts;
+      userActivities[subject.id] = acts;
+      userActivityIdentities[subject.id] = presenceIdentityOf(subject);
     }
   }
 
   for (const space of spaces) {
     for (const member of space.members) {
-      collectUserActivities(member.userId, member.user?.customStatus ?? null);
+      collectUserActivities({
+        id: member.userId,
+        homeUserId: member.user?.homeUserId ?? null,
+        homeInstance: member.user?.homeInstance ?? null,
+        customStatus: member.user?.customStatus ?? null,
+      });
     }
   }
   for (const dm of dmChannels) {
     for (const member of dm.members) {
-      collectUserActivities(member.id, member.customStatus ?? null);
+      collectUserActivities({
+        id: member.id,
+        homeUserId: member.homeUserId ?? null,
+        homeInstance: member.homeInstance ?? null,
+        customStatus: member.customStatus ?? null,
+      });
     }
+  }
+  const friendIds = db.select({ userId: schema.friends.userId, friendId: schema.friends.friendId })
+    .from(schema.friends)
+    .where(or(eq(schema.friends.userId, userId), eq(schema.friends.friendId, userId)))
+    .all()
+    .map(f => (f.userId === userId ? f.friendId : f.userId));
+  if (friendIds.length > 0) {
+    const friendRows = db.select({
+      id: schema.users.id,
+      homeUserId: schema.users.homeUserId,
+      homeInstance: schema.users.homeInstance,
+      customStatus: schema.users.customStatus,
+    })
+      .from(schema.users)
+      .where(inArray(schema.users.id, friendIds))
+      .all();
+    for (const friend of friendRows) collectUserActivities(friend);
   }
 
   // Rejected peer origins for unreachable member indicators
@@ -1742,12 +2003,20 @@ function buildReadyPayload(userId: string): {
     pendingApprovalCount = countResult?.count ?? 0;
   }
 
-  return { user, spaces, dmChannels, folders, spaceLayout, layoutUpdatedAt, voiceStates, voiceChannelElapsedSeconds, voiceUserStates, spaceVoiceStates, readStates, activeCalls, userActivities, rejectedPeerOrigins, awaitingApprovalPeerOrigins, activePeerOrigins, pendingApprovalCount };
+  const unreadCounts = readyUnreadCounts(
+    userId,
+    countableChannelIds,
+    dmChannels.map(dm => dm.id),
+    new Map(readStateRows.map(rs => [rs.channelId, rs.lastReadMessageId])),
+  );
+  return { supportsPoke: true, unreadCounts, user, spaces, dmChannels, folders, spaceLayout, layoutUpdatedAt, voiceStates, voiceChannelElapsedSeconds, voiceUserStates, spaceVoiceStates, readStates, activeCalls, userActivities, userActivityIdentities, rejectedPeerOrigins, awaitingApprovalPeerOrigins, activePeerOrigins, pendingApprovalCount };
 }
 
 export async function registerWebSocket(app: FastifyInstance): Promise<void> {
   app.get('/ws', { websocket: true }, (socket, request) => {
     const ws = socket as unknown as WebSocket;
+    // Per-address limits on events key on this, as the HTTP limiter does.
+    recordSocketAddress(ws, request.ip);
     let authenticated = false;
     let userId: string | undefined;
     let username: string | undefined;
@@ -1808,8 +2077,10 @@ export async function registerWebSocket(app: FastifyInstance): Promise<void> {
           isFederated = !!userRow.homeInstance;
           clearTimeout(authTimeout);
 
-          // Update user status to online
-          db.update(schema.users).set({ status: 'online' }).where(eq(schema.users.id, userId)).run();
+          // Publish the user's live presence: for a native row its
+          // chosen_status (idle and dnd survive reconnects and restarts), for a
+          // replicated row what ws/replicaPresence.ts shows.
+          const connectStatus = connectionManager.publishConnectStatus(userRow);
 
           // Add connection
           connectionManager.addConnection(userId, ws);
@@ -1835,15 +2106,19 @@ export async function registerWebSocket(app: FastifyInstance): Promise<void> {
             ...readyData,
           }));
 
-          // Broadcast online to friends + DM co-members + space co-members.
-          const onlinePayload = { type: 'presence_update' as const, userId, status: 'online' as const };
-          const onlineTargets = collectProfileBroadcastTargetIds(userId);
-          for (const uid of onlineTargets) connectionManager.sendToUser(uid, onlinePayload);
+          // Broadcast the connect status to friends + DM co-members + space co-members.
+          const connectPayload = presenceUpdateFor(userId, connectStatus);
+          const connectTargets = collectProfileBroadcastTargetIds(userId);
+          for (const uid of connectTargets) connectionManager.sendToUser(uid, connectPayload);
 
-          // S2S: project online to all active peers (mirrors profile_update fanout).
+          // S2S: project it to peers, as the profile_update broadcast (see queueOutboxEvent).
+          // No-op for a replicated row: its home instance owns the projection.
+          // The relay is a full snapshot, so it carries the activities another
+          // session of this user already reported (none on a first connection).
           const _uid = userId;
+          const connectActivities = connectionManager.getUserActivities(_uid);
           void import('../utils/federationPresence.js').then(({ queuePresenceRelay }) => {
-            try { queuePresenceRelay(_uid, 'online', []); } catch (e) { console.warn('[ws] queuePresenceRelay(online) failed', e); }
+            try { queuePresenceRelay(_uid, connectStatus, connectActivities); } catch (e) { console.warn('[ws] queuePresenceRelay(connect) failed', e); }
           });
         } catch {
           ws.send(JSON.stringify({ type: 'error', message: 'Invalid token' }));

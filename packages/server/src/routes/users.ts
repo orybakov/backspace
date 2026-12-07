@@ -5,9 +5,13 @@ import { randomBytes } from 'node:crypto';
 import { getDb, schema } from '../db/index.js';
 import { authenticate, verifyPassword, hashPassword, signJwt } from '../utils/auth.js';
 import { connectionManager } from '../ws/handler.js';
-import type { UpdateUserRequest, VerifyPasswordRequest, VerifyPasswordResponse, ChangePasswordRequest, ChangePasswordResponse, DeleteAccountRequest, FederationCredentialRequest, FederationCredentialResponse, ReplicatedInstance, SpaceLayoutItem, SpaceFolder, Activity, FederationIdentityDeleteRequest, FederationIdentityDeleteResponse, FederationIdentityDeleteResult, FederationProfileUpdatePayload } from '@backspace/shared';
-import { AVATAR_COLORS, isCosmetics, encodeCosmetics, isProfileStyle, encodeProfileStyle, readCosmetics, decodeProfileStyle } from '@backspace/shared';
+import type { UpdateUserRequest, VerifyPasswordRequest, VerifyPasswordResponse, ChangePasswordRequest, ChangePasswordResponse, DeleteAccountRequest, FederationCredentialRequest, FederationCredentialResponse, ReplicatedInstance, SpaceLayoutItem, SpaceFolder, FederationIdentityDeleteRequest, FederationIdentityDeleteResponse, FederationIdentityDeleteResult, FederationProfileUpdatePayload } from '@backspace/shared';
+import { AVATAR_COLORS, isChosenUserStatus, type ChosenUserStatus } from '@backspace/shared';
+import { PASSWORD_MIN_LENGTH } from '@backspace/shared/src/constants.js';
+import { isCosmetics, encodeCosmetics, isProfileStyle, encodeProfileStyle, readCosmetics, decodeProfileStyle } from '@backspace/shared';
 import { sanitizeUser } from '../utils/sanitize.js';
+import { applyChosenStatus } from '../ws/presence.js';
+import { presenceUpdateFor } from '../ws/presenceEvent.js';
 import { deleteUploadFile, deleteAttachmentByFilename } from '../utils/fileCleanup.js';
 import { tombstoneUser, collectDeletionBroadcastTargets, collectProfileBroadcastTargetIds } from '../utils/userDeletion.js';
 import { queueOutboxEvent, isFederationRelayEnabled, appendMutationLog } from '../utils/federationOutbox.js';
@@ -91,8 +95,8 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
   }, async (request, reply) => {
     const { currentPassword, newPassword } = request.body;
 
-    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 8) {
-      return sendError(reply, 400, 'password_too_short', { min: 8 });
+    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < PASSWORD_MIN_LENGTH) {
+      return sendError(reply, 400, 'password_too_short', { min: PASSWORD_MIN_LENGTH });
     }
 
     const db = getDb();
@@ -346,11 +350,15 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       }
     }
 
+    // A status is a choice among online/idle/dnd; 'offline' only ever means
+    // "no connection" and is not something a user can pick. It is applied
+    // after the row update below, through applyChosenStatus.
+    let chosenStatus: ChosenUserStatus | undefined;
     if (status !== undefined) {
-      if (!['online', 'idle', 'dnd', 'offline'].includes(status)) {
+      if (!isChosenUserStatus(status)) {
         return sendError(reply, 400, 'status_invalid');
       }
-      updateData.status = status;
+      chosenStatus = status;
     }
 
     if (replicatedInstances !== undefined) {
@@ -466,7 +474,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       (updateData as Record<string, unknown>).showActivity = showActivity ? 1 : 0;
     }
 
-    if (Object.keys(updateData).length === 0) {
+    if (Object.keys(updateData).length === 0 && chosenStatus === undefined) {
       return sendError(reply, 400, 'no_fields_to_update');
     }
 
@@ -477,24 +485,24 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       (updateData as Record<string, unknown>).profileUpdatedAt = Math.max(Date.now(), (preUpdateUser.profileUpdatedAt ?? 0) + 1);
     }
 
-    db.update(schema.users).set(updateData).where(eq(schema.users.id, request.userId)).run();
+    if (Object.keys(updateData).length > 0) {
+      db.update(schema.users).set(updateData).where(eq(schema.users.id, request.userId)).run();
+    }
+    // Writes chosen_status (and the live status while connected), then tells
+    // local observers and peers.
+    if (chosenStatus !== undefined) applyChosenStatus(request.userId, chosenStatus);
 
     // Update activity visibility cache and broadcast clear when toggled off
     if (showActivity !== undefined) {
       connectionManager.setUserShowActivity(request.userId, showActivity);
       if (!showActivity) {
         connectionManager.clearUserActivities(request.userId);
-        const clearPayload = {
-          type: 'presence_update' as const,
-          userId: request.userId,
-          status: connectionManager.getUserStatus(request.userId),
-          activities: [] as Activity[],
-        };
+        const clearPayload = presenceUpdateFor(request.userId, connectionManager.getUserStatus(request.userId), []);
         const clearTargets = collectProfileBroadcastTargetIds(request.userId);
         for (const uid of clearTargets) connectionManager.sendToUser(uid, clearPayload);
         connectionManager.sendToUser(request.userId, clearPayload);
 
-        // S2S: project the cleared-activities snapshot to all active peers.
+        // S2S: broadcast the cleared-activities snapshot to peers (see queueOutboxEvent).
         void import('../utils/federationPresence.js').then(({ queuePresenceRelay }) => {
           try {
             queuePresenceRelay(
@@ -542,18 +550,6 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
 
     const sanitized = sanitizeUser(updatedUser, true);
 
-    // Broadcast presence update if status changed
-    if (status !== undefined) {
-      const statusPayload = {
-        type: 'presence_update' as const,
-        userId: sanitized.id,
-        status: status,
-      };
-      const statusTargets = collectProfileBroadcastTargetIds(sanitized.id);
-      for (const uid of statusTargets) connectionManager.sendToUser(uid, statusPayload);
-      connectionManager.sendToUser(sanitized.id, statusPayload);
-    }
-
     // Broadcast user_updated for profile field changes
     if (hasProfileChange) {
       const userUpdatedEvent = { type: 'user_updated' as const, user: sanitized };
@@ -600,11 +596,11 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           'profile',
         );
         queueOutboxEvent(
-          updatedUser!.id,    // entityId — user's ID (coalesces rapid edits)
+          updatedUser!.id,    // entityId — user's ID (queue `profile:<id>`: a newer edit replaces a queued one)
           updatedUser!.id,    // contextId — user-scoped
           'profile_update',
           JSON.stringify({ profileUpdate: profilePayload }),
-          undefined,          // targetPeerOrigins — broadcast to all active peers
+          undefined,          // targetPeerOrigins — broadcast to active and unreachable peers
           'profile',          // contextType
         );
       }

@@ -1,70 +1,24 @@
+import { OwnerTitleHeading } from './OwnerTitleHeading';
+import { useMemberContextMenu } from './memberMenu/useMemberContextMenu';
+import { useContextMenuStore } from '../../stores/contextMenuStore';
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MemberWithUser, Activity } from '@backspace/shared';
 import { useFormatters } from '../../i18n/formatters';
 import { useSpaceStore } from '../../stores/spaceStore';
 import { useUIStore } from '../../stores/uiStore';
-import { useActivityStore } from '../../stores/activityStore';
+import { useActivityStore, activitiesFor } from '../../stores/activityStore';
 import { Avatar } from '../ui/Avatar';
-import { Username } from '../ui/Username';
 import { ActivityCard, hasRichActivity, getActivityAccentClass } from '../ui/ActivityCard';
 import { getPrimaryActivity } from '@backspace/shared/src/activities.js';
-import { parseFederatedUsername, isFederationGlobeApplicable } from '../../utils/identity';
+import { parseFederatedUsername, isFederationGlobeApplicable, spaceMemberName } from '../../utils/identity';
+import { useSpaceOrigin } from '../../hooks/useSpaceOrigin';
 import { useCanonicalUserView } from '../../utils/userViewLookup';
 import { useDelayedLoading } from '../../hooks/useDelayedLoading';
+import { groupMembers, memberNameColor, type MemberGroupKind } from '../../utils/memberGroups';
 
-/**
- * Which heading a member group renders under: the owner and the plain
- * "online" bucket are translated, a role group shows the role's own name.
- */
-type MemberGroupKind = 'owner' | 'role' | 'online';
-
-interface MemberGroup {
-  key: string;
-  kind: MemberGroupKind;
-  /** The role name for `kind: 'role'`; null for the translated buckets. */
-  label: string | null;
-  color: string | undefined;
-  position: number;
-}
-
-/**
- * Derives the display group for a member based on their highest-positioned role
- * or owner status.
- */
-function getMemberGroup(member: MemberWithUser, ownerId: string | undefined): MemberGroup {
-  if (ownerId && member.userId === ownerId) {
-    // Owner always sorts first — position Infinity so it's above all roles
-    const ownerRole = member.roles?.find(r => r.position > 0);
-    return {
-      key: '__owner__',
-      kind: 'owner',
-      label: null,
-      color: ownerRole?.color ?? 'rgb(var(--accent-rose))',
-      position: Infinity,
-    };
-  }
-  if (member.roles && member.roles.length > 0) {
-    // Sort by position descending — highest position = most important role
-    const sorted = [...member.roles].sort((a, b) => b.position - a.position);
-    const top = sorted[0]!;
-    return {
-      key: top.id,
-      kind: 'role',
-      label: top.name.toUpperCase(),
-      color: top.color,
-      position: top.position,
-    };
-  }
-  // No explicit roles — just @everyone
-  return {
-    key: '__online__',
-    kind: 'online',
-    label: null,
-    color: undefined,
-    position: -1,
-  };
-}
+/** Keyboard focus ring for a member row (the rows are focusable controls). */
+const ROW_FOCUS_CLASS = 'outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-primary/60';
 
 function MemberSidebarRow({
   member,
@@ -74,6 +28,7 @@ function MemberSidebarRow({
   isRichActivity,
   accentClass,
   onClickMember,
+  onContextMenuMember,
 }: {
   member: MemberWithUser;
   isOffline: boolean;
@@ -81,21 +36,41 @@ function MemberSidebarRow({
   activities: Activity[];
   isRichActivity: boolean;
   accentClass: string;
-  onClickMember: (e: React.MouseEvent, user: MemberWithUser['user']) => void;
+  onClickMember: (e: React.MouseEvent | React.KeyboardEvent, member: MemberWithUser, user: MemberWithUser['user']) => void;
+  onContextMenuMember: (e: React.MouseEvent | React.KeyboardEvent, member: MemberWithUser, user: MemberWithUser['user']) => void;
 }) {
-  const canonical = useCanonicalUserView(member.user);
-  const { baseName } = parseFederatedUsername(canonical.username);
-  const displayName = canonical.displayName ?? baseName;
+  const origin = useSpaceOrigin(member.spaceId);
+  const canonical = useCanonicalUserView(member.user, origin);
+  const displayName = spaceMemberName(member, canonical);
 
   const rowClass = isRichActivity
-    ? `flex items-center gap-2.5 px-2.5 py-2 rounded-[10px] mb-1 cursor-pointer transition-colors glass-pill border-l-2 ${accentClass}`
-    : 'flex items-center gap-2.5 px-2 py-1.5 rounded-[4px] hover:bg-interactive-hover cursor-pointer group transition-colors';
+    ? `flex items-center gap-2.5 px-2.5 py-2 rounded-[10px] mb-1 cursor-pointer transition-colors glass-pill border-l-2 ${accentClass} ${ROW_FOCUS_CLASS}`
+    : `flex items-center gap-2.5 px-2 py-1.5 rounded-[4px] hover:bg-interactive-hover cursor-pointer group transition-colors ${ROW_FOCUS_CLASS}`;
+
+  // The row is a control: Enter and Space open the profile like a click, and
+  // the menu key or Shift+F10 open the member menu like a right click.
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onClickMember(e, member, canonical);
+    } else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+      e.preventDefault();
+      onContextMenuMember(e, member, canonical);
+    }
+  };
 
   return (
     <div
       data-plate={canonical.cosmetics?.plate}
       key={member.userId}
-      onClick={(e) => onClickMember(e, canonical)}
+      onClick={(e) => onClickMember(e, member, canonical)}
+      onContextMenu={(e) => onContextMenuMember(e, member, canonical)}
+      onKeyDown={handleKeyDown}
+      role="button"
+      tabIndex={0}
+      aria-haspopup="menu"
+      data-context-menu
       className={rowClass}
     >
       <Avatar
@@ -107,12 +82,12 @@ function MemberSidebarRow({
         user={canonical}
       />
       <div className="flex-1 min-w-0">
-        <Username
-          username={displayName}
-          cosmeticName={colorStyle ? undefined : canonical.cosmetics?.name}
-          className={`text-[13.5px] leading-[1.2] font-medium truncate ${isOffline ? 'text-txt-tertiary' : (!colorStyle ? 'text-txt-primary' : '')}`}
+        <span data-cosmetic-name={colorStyle ? undefined : canonical.cosmetics?.name}
+          className={`text-[13.5px] leading-[1.2] font-medium truncate ${colorStyle ? (isOffline ? 'opacity-60' : '') : (isOffline ? 'text-txt-tertiary' : 'text-txt-primary')}`}
           style={colorStyle}
-        />
+        >
+          {displayName}
+        </span>
         {!isOffline && isFederationGlobeApplicable(canonical) && (
           <div className="text-[10px] leading-[1.3] text-txt-tertiary truncate opacity-60">@{parseFederatedUsername(canonical.username).domain}</div>
         )}
@@ -140,28 +115,10 @@ export function MemberSidebar() {
 
   const space = spaces.find(s => s.id === currentSpaceId);
   const ownerId = space?.ownerId;
+  const memberMenu = useMemberContextMenu(space);
+  const spaceOrigin = space?._instanceOrigin ?? '';
 
-  const { roleGroups, offlineMembers } = useMemo(() => {
-    const online = members.filter(m => m.user.status !== 'offline');
-    const offline = members.filter(m => m.user.status === 'offline');
-
-    // Group online members by their highest role
-    const groups = new Map<string, { kind: MemberGroupKind; label: string | null; color: string | undefined; position: number; members: MemberWithUser[] }>();
-    for (const m of online) {
-      const group = getMemberGroup(m, ownerId);
-      if (!groups.has(group.key)) {
-        groups.set(group.key, { kind: group.kind, label: group.label, color: group.color, position: group.position, members: [] });
-      }
-      groups.get(group.key)!.members.push(m);
-    }
-
-    // Sort groups by position descending (highest role first), then ONLINE last
-    const sorted = [...groups.entries()].sort(
-      (a, b) => b[1].position - a[1].position
-    );
-
-    return { roleGroups: sorted, offlineMembers: offline };
-  }, [members, ownerId]);
+  const { groups: roleGroups, offline: offlineMembers } = useMemo(() => groupMembers(members, ownerId), [members, ownerId]);
 
   const isLoadingSpace = !!loadingSpaceId && loadingSpaceId === currentSpaceId;
   const showMemberSkeleton = useDelayedLoading(isLoadingSpace);
@@ -169,19 +126,16 @@ export function MemberSidebar() {
   if (!memberListOpen) return null;
 
   const getMemberColor = (member: MemberWithUser): React.CSSProperties | undefined => {
-    if (member.roles && member.roles.length > 0) {
-      const sorted = [...member.roles].sort((a, b) => b.position - a.position);
-      return { color: sorted[0]!.color };
-    }
-    if (ownerId && member.userId === ownerId) {
-      return { color: 'rgb(var(--accent-rose))' };
-    }
-    return undefined;
+    const color = memberNameColor(member, ownerId);
+    return color ? { color } : undefined;
   };
 
-  const handleMemberClick = (e: React.MouseEvent, user: MemberWithUser['user']) => {
+  const handleMemberClick = (e: React.MouseEvent | React.KeyboardEvent, member: MemberWithUser, user: MemberWithUser['user']) => {
     e.stopPropagation();
-    openUserProfile(user, e.currentTarget.getBoundingClientRect(), 'left');
+    // Left-click remains profile-only, even for moderators.
+    useContextMenuStore.getState().close();
+    const origin = useSpaceStore.getState().spaces.find(s => s.id === member.spaceId)?._instanceOrigin ?? '';
+    openUserProfile(user, origin, e.currentTarget.getBoundingClientRect(), 'left', { spaceId: member.spaceId, userId: member.userId });
   };
 
   const groupHeading = (kind: MemberGroupKind, label: string | null): string => {
@@ -191,8 +145,10 @@ export function MemberSidebar() {
   };
 
   const renderMember = (member: MemberWithUser, isOffline = false) => {
-    const colorStyle = isOffline ? undefined : getMemberColor(member);
-    const activities = userActivities.get(member.userId) ?? [];
+    // Roles do not depend on presence: an offline member keeps their colour,
+    // dimmed with the rest of the row.
+    const colorStyle = getMemberColor(member);
+    const activities = activitiesFor(userActivities, member.user, spaceOrigin);
     const isRichActivity = !isOffline && hasRichActivity(activities);
     const primary = getPrimaryActivity(activities);
     const accentClass = primary ? getActivityAccentClass(primary.type) : '';
@@ -206,11 +162,14 @@ export function MemberSidebar() {
         isRichActivity={isRichActivity}
         accentClass={accentClass}
         onClickMember={handleMemberClick}
+        onContextMenuMember={memberMenu.open}
       />
     );
   };
 
   return (
+    <>
+    {memberMenu.dialogs}
     <div className="visual-member-list w-60 bg-surface-members flex-shrink-0 overflow-y-auto select-none no-scrollbar hidden desktop:block border-l border-border-hard">
       {showMemberSkeleton ? (
         <div className="px-3 pt-4" role="status" aria-label={t('spaces:members.loading')}>
@@ -234,11 +193,15 @@ export function MemberSidebar() {
       ) : (
       <div className="p-3">
         {/* Role-based groups */}
-        {roleGroups.map(([key, group]) => (
-          <div key={key} className="mb-4">
-            <h3 className="text-[10.5px] font-bold text-txt-tertiary uppercase tracking-[0.06em] px-2 mb-1">
-              {groupHeading(group.kind, group.label)} — {formatNumber(group.members.length)}
-            </h3>
+        {roleGroups.map((group) => (
+          <div key={group.key} className="mb-4">
+            {group.kind === 'owner' && space ? (
+              <OwnerTitleHeading key={space.id} space={space} count={group.members.length} />
+            ) : (
+              <h3 className="text-[10.5px] font-bold text-txt-tertiary uppercase tracking-[0.06em] px-2 mb-1">
+                {groupHeading(group.kind, group.label)} — {formatNumber(group.members.length)}
+              </h3>
+            )}
             {group.members.map((m) => renderMember(m))}
           </div>
         ))}
@@ -255,5 +218,6 @@ export function MemberSidebar() {
       </div>
       )}
     </div>
+    </>
   );
 }

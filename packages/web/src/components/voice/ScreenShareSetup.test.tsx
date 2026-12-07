@@ -49,6 +49,7 @@ vi.mock('../../utils/screenShare', () => ({
 vi.mock('./StreamQualityControls', () => ({
   StreamQualityControls: () => null,
   StreamSummary: () => null,
+  StreamHostSubtitle: () => null,
 }));
 
 function deferred<T>() {
@@ -91,7 +92,7 @@ describe('browser screen-share auto-start', () => {
     expect(mocks.publish).not.toHaveBeenCalled();
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     await act(async () => { pending.resolve(stream); });
-    expect(mocks.publish).toHaveBeenCalledExactlyOnceWith(mocks.room, stream, expect.any(Function));
+    expect(mocks.publish).toHaveBeenCalledExactlyOnceWith(mocks.room, stream, expect.objectContaining({ shouldContinue: expect.any(Function) }));
     expect(mocks.broadcast).toHaveBeenCalledTimes(1);
     expect(mocks.remember).toHaveBeenCalledWith(null);
     expect(useScreenShareSetupStore.getState().isOpen).toBe(false);
@@ -189,7 +190,7 @@ describe('browser screen-share auto-start', () => {
     await waitFor(() => expect((screen.getByText('voice:screenPicker.start') as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByText('voice:screenPicker.start'));
     await waitFor(() => expect(mocks.publish).toHaveBeenCalledTimes(1));
-    const isCurrent = mocks.publish.mock.calls[0][2] as () => boolean;
+    const isCurrent = (mocks.publish.mock.calls[0][2] as { shouldContinue: () => boolean }).shouldContinue;
     expect(isCurrent()).toBe(true);
     fireEvent.click(screen.getByText('common:actions.cancel'));
     expect(isCurrent()).toBe(false);
@@ -208,6 +209,6 @@ describe('browser screen-share auto-start', () => {
     await waitFor(() => expect((screen.getByText('voice:screenPicker.start') as HTMLButtonElement).disabled).toBe(false));
     expect(mocks.publish).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText('voice:screenPicker.start'));
-    await waitFor(() => expect(mocks.publish).toHaveBeenCalledExactlyOnceWith(mocks.room, stream, expect.any(Function)));
+    await waitFor(() => expect(mocks.publish).toHaveBeenCalledExactlyOnceWith(mocks.room, stream, expect.objectContaining({ shouldContinue: expect.any(Function) })));
   });
 });

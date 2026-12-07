@@ -15,13 +15,16 @@ import {
   TrackEvent,
 } from 'livekit-client';
 import { getApiForOrigin, getChannelOrigin, getMyUserIdForOrigin, useSpaceStore } from '../stores/spaceStore';
+import { homeIdentityOf } from '../utils/identity';
+import { refreshStreamHostLimits, useStreamHostLimits } from '../utils/streamHostLimits';
 import { wsSend } from './useWebSocket';
 import { useVoiceStore, type VoiceConnectionQuality } from '../stores/voiceStore';
-import { useAuthStore } from '../stores/authStore';
+import { myRowForOrigin } from '../stores/authStore';
 import { useUIStore } from '../stores/uiStore';
 import type { User } from '@backspace/shared';
 import { broadcastVoiceStatus, clearSpaceVoiceForDmCall } from '../utils/voice';
 import { consumeIntentionalCameraOff, markIntentionalCameraOff } from '../utils/voiceActions';
+import { dmCallChannelId, dmCallOrigin, dmCallRoomKey, voiceSessionOrigin } from '../utils/dmCall';
 import { AudioManager } from '../audio/AudioManager';
 import { SpeakingDetector } from '../audio/SpeakingDetector';
 import {
@@ -32,14 +35,32 @@ import {
   republishScreenShare,
   getRequestedPublishedScreenShareCodec,
   handleScreenShareUnpublished,
-  isScreenShareRepublishing,
+  handleScreenShareAudioUnpublished,
+  settleScreenShareAfterReconnect,
   resolveNativeOverdrive,
+  syncScreenShareAudio,
 } from '../utils/screenShare';
-import { parseStreamWatch } from '../utils/streamWatchProtocol';
+import { encodeStreamWatch, parseShareSignal, parseStreamWatch, streamWatchFor, streamWatchKey } from '../utils/streamWatchProtocol';
+import { StreamRepublishTracker } from '../utils/streamRepublish';
+import { StreamResumeMemory, type RememberedStream } from '../utils/streamResume';
 import { getMediaStreamTrack } from '../utils/livekitInternals';
 import { deactivate as deactivateHwOverdrive } from '../utils/hwOverdrive';
 
 let _activeRoom: Room | null = null;
+/**
+ * The republish state of each room's remote sharers. Keyed by the room so a
+ * handler, a timer or `updateParticipants` always reaches the tracker of the
+ * room it belongs to, never the one that happens to be current.
+ */
+const _republishTrackers = new WeakMap<Room, StreamRepublishTracker>();
+/** The shares each room's viewer may watch again after a full reconnect (`StreamResumeMemory`). */
+const _resumeMemories = new WeakMap<Room, StreamResumeMemory>();
+
+/** Forget a room's per-sharer stream state: the room is being left. */
+function clearRoomStreamState(room: Room): void {
+  _republishTrackers.get(room)?.clear();
+  _resumeMemories.get(room)?.clear();
+}
 /**
  * Serialises screen-share / camera track updates.
  *
@@ -159,6 +180,76 @@ export function parseIdentity(identity: string): { userId: string; username: str
   return { userId: parts[0] ?? identity, username: parts[1] ?? identity };
 }
 
+/**
+ * The userId this client knows a LiveKit participant by. In a federated DM call
+ * the identity carries the member's home id, which is resolved to the DM
+ * member's local id; otherwise it is the identity's own id. `updateParticipants`
+ * lists participants under it, and stream state (`watchingStreams`, stream
+ * volume and mute) is keyed by it, since `StreamTile` watches by the listed id.
+ * Reads only the DM membership, never the participant list, so it still
+ * resolves while a participant who is leaving has already been dropped from it.
+ */
+function resolveParticipantUserId(identity: string): string {
+  const rawId = parseIdentity(identity).userId;
+  const activeDmCall = useVoiceStore.getState().activeDmCall;
+  if (!activeDmCall) return rawId;
+  const dmId = dmCallChannelId(activeDmCall);
+  const dmChannel = dmId ? useSpaceStore.getState().dmChannels.find((d) => d.id === dmId) : undefined;
+  // The identity names the member by their row id here or by their home id.
+  const origin = dmId ? getChannelOrigin(dmId) : dmCallOrigin(activeDmCall);
+  const match = dmChannel?.members.find((m) => m.id === rawId || homeIdentityOf(m, origin)?.userId === rawId);
+  return match?.id ?? rawId;
+}
+
+/**
+ * A remote screen share ended. When this viewer was watching it, the share is
+ * remembered for a while with its volume and mute (`StreamResumeMemory`), in
+ * case a full reconnect ended it.
+ */
+function rememberWatchedShare(memory: StreamResumeMemory, identity: string): void {
+  const userId = resolveParticipantUserId(identity);
+  const state = useVoiceStore.getState();
+  if (!state.watchingStreams.has(userId)) return;
+  memory.rememberEnded(identity, { volume: state.streamVolumes.get(userId), muted: state.streamMutes.get(userId) });
+}
+
+/**
+ * Watch a remembered share again once it is published: the watch, its volume
+ * and mute, the subscription, and the `stream_watch` ping that puts this
+ * viewer back in the sharer's watcher set (a full reconnect on either side
+ * dropped it there). No cue plays here: nobody clicked anything.
+ */
+function resumeRemoteStream(room: Room, identity: string, stream: RememberedStream): void {
+  const userId = resolveParticipantUserId(identity);
+  const state = useVoiceStore.getState();
+  state.watchStream(userId);
+  if (stream.volume !== undefined) state.setStreamVolume(userId, stream.volume);
+  if (stream.muted !== undefined) state.setStreamMute(userId, stream.muted);
+  setStreamSubscription(room, identity, true);
+  room.localParticipant
+    .publishData(encodeStreamWatch(streamWatchFor({ userId, identity }, true)), { reliable: true })
+    .catch((err: unknown) => console.warn('[LiveKit] Could not tell the sharer the watch resumed:', err));
+}
+
+/** Resume the remembered share of `identity` when it is published now. */
+function resumeIfPublished(room: Room, memory: StreamResumeMemory, identity: string): void {
+  const participant = room.remoteParticipants.get(identity);
+  if (!participant) return;
+  const published = [...participant.trackPublications.values()].some((pub) => pub.source === Track.Source.ScreenShare);
+  if (!published) return;
+  const stream = memory.takeOnPublication(identity);
+  if (stream) resumeRemoteStream(room, identity, stream);
+}
+
+/** A remote screen share ended: drop the watch and the per-stream audio settings. */
+function endRemoteStream(identity: string): void {
+  const userId = resolveParticipantUserId(identity);
+  const state = useVoiceStore.getState();
+  state.unwatchStream(userId);
+  state.clearStreamVolume(userId);
+  state.clearStreamMute(userId);
+}
+
 let _connectGeneration = 0;
 
 /** Null-safe Room.disconnect() wrapper — lets the SDK tear down its own internals cleanly. */
@@ -226,6 +317,9 @@ export function useLiveKit() {
   const isCameraOn = useVoiceStore((s) => s.isCameraOn);
   const isScreenSharing = useVoiceStore((s) => s.isScreenSharing);
   const screenShareConfig = useVoiceStore((s) => s.screenShareConfig);
+  // The host's limits shape the effective config, so a document that arrives
+  // after the share started must reach the running encoder too.
+  const { limits: streamHostLimits } = useStreamHostLimits();
   const voiceUserStates = useVoiceStore((s) => s.voiceUserStates);
   const spaceMutedUserIds = useVoiceStore((s) => s.spaceMutedUserIds);
   const spaceDeafenedUserIds = useVoiceStore((s) => s.spaceDeafenedUserIds);
@@ -244,6 +338,10 @@ export function useLiveKit() {
   const updateParticipants = useCallback(() => {
     const r = roomRef.current;
     if (!r) return;
+    const republish = _republishTrackers.get(r);
+    // The local share's lifecycle, owned by utils/screenShare: true from a
+    // successful publish until the share stops, and so across a republish.
+    const localShareLive = useVoiceStore.getState().isScreenSharing;
 
     // Carry-forward: snapshot previous participants for cachedUser preservation
     const prevParticipants = useVoiceStore.getState().participants;
@@ -255,20 +353,8 @@ export function useLiveKit() {
     const allParticipants: ParticipantInfo[] = [];
     const processParticipant = (p: Participant, isLocal: boolean) => {
       if (!p.identity) return;
-      const { userId: rawId, username } = parseIdentity(p.identity);
-
-      // Resolve identity: for federated calls rawId may be homeUserId from another instance.
-      // Check DM members for a user whose homeUserId matches.
-      let userId = rawId;
-      const activeDmCall = useVoiceStore.getState().activeDmCall;
-      if (activeDmCall) {
-        const dmChannels = useSpaceStore.getState().dmChannels;
-        const dmChannel = dmChannels.find(d => d.id === activeDmCall.dmChannelId);
-        if (dmChannel) {
-          const match = dmChannel.members.find(m => m.homeUserId === rawId || m.id === rawId);
-          if (match) userId = match.id;
-        }
-      }
+      const { username } = parseIdentity(p.identity);
+      const userId = resolveParticipantUserId(p.identity);
 
       const memberMatch = useSpaceStore.getState().members.find(m => m.userId === userId);
       let cachedUser: User | null;
@@ -279,8 +365,9 @@ export function useLiveKit() {
         cachedUser = memberMatch.user as User;
         homeUserId = memberMatch.user.homeUserId ?? null;
       } else if (isLocal) {
-        // Local user safety net — authStore is always available
-        cachedUser = useAuthStore.getState().user;
+        // Local user safety net: the user's row as the instance hosting the
+        // call issues it, the origin `useVoiceParticipantMeta` reads it with.
+        cachedUser = myRowForOrigin(voiceSessionOrigin(useVoiceStore.getState()));
         homeUserId = cachedUser?.homeUserId ?? null;
       } else {
         // Space switched — carry forward from previous cycle
@@ -344,7 +431,14 @@ export function useLiveKit() {
         isMuted: isPartMuted,
         isDeafened: isPartDeafened,
         isCameraOn: hasCameraPublication && p.isCameraEnabled, // True even when unsubscribed
-        isScreenSharing: hasScreenSharePublication, // True even when unsubscribed
+        // The share, not its current publication: a republish's gap between
+        // two publications is not a share ending and starting again (no tile
+        // loss, no stream_ended/started cue, no watcher reset). A remote share
+        // is live while published (even unsubscribed) or bridged by its
+        // sharer's announcement; our own is the lifecycle screenShare keeps.
+        isScreenSharing: isLocal
+          ? localShareLive
+          : hasScreenSharePublication || (republish?.isBridging(p.identity) ?? false),
         isLocal,
         audioTrack,
         videoTrack,
@@ -360,15 +454,41 @@ export function useLiveKit() {
     SpeakingDetector.getInstance().syncTracks(allParticipants);
   }, []);
 
-  const handleDataReceived = useCallback((payload: Uint8Array, participant?: RemoteParticipant) => {
+  const handleDataReceived = useCallback((
+    room: Room,
+    payload: Uint8Array,
+    participant: RemoteParticipant | undefined,
+    republish: StreamRepublishTracker,
+    resume: StreamResumeMemory,
+  ) => {
     // Try the stream_watch protocol first (typed parser; returns null on non-matches).
     if (participant) {
       const sw = parseStreamWatch(payload);
       if (sw) {
-        // sw.target is the streamer's bare userId. participant.identity is the
-        // viewer's full LiveKit identity ("userId:username"); we key by identity
-        // so ParticipantDisconnected can evict cleanly.
-        useVoiceStore.getState().recordStreamWatch(sw.target, participant.identity, sw.watching);
+        // Both sides of the watcher set are LiveKit identities: the sharer's
+        // (the one string every client in the room shares, where its user id
+        // is per instance) and the viewer's, so ParticipantDisconnected can
+        // evict cleanly. An older viewer's ping is placed through the
+        // participant it names by user id, or dropped when none matches.
+        const sharerIdentity = streamWatchKey(sw, useVoiceStore.getState().participants);
+        if (sharerIdentity) {
+          useVoiceStore.getState().recordStreamWatch(sharerIdentity, participant.identity, sw.watching);
+        }
+        return;
+      }
+      const signal = parseShareSignal(payload);
+      if (signal === 'stream_republish') {
+        // The sender's next screen-share unpublish is a codec swap, not the end.
+        republish.announce(participant.identity);
+        return;
+      }
+      if (signal === 'stream_resume') {
+        // The sender's full reconnect brought its share back.
+        if (resume.resumeAnnounced(participant.identity)) resumeIfPublished(room, resume, participant.identity);
+        return;
+      }
+      if (signal === 'stream_stop') {
+        resume.stopAnnounced(participant.identity);
         return;
       }
     }
@@ -634,6 +754,9 @@ export function useLiveKit() {
     setRoom(null);
     useVoiceStore.getState().setParticipants([]);
     useVoiceStore.getState().setSpeakingParticipants(new Set());
+    // Camera and screen share belong to the room being left: nothing of either
+    // is published in the next one until the user starts it there.
+    useVoiceStore.setState({ isCameraOn: false, isScreenSharing: false });
     setIsConnected(false);
     setIsConnecting(true);
     setConnectionState(ConnectionState.Connecting);
@@ -652,6 +775,7 @@ export function useLiveKit() {
       // terminal events before starting asynchronous SDK teardown.
       roomRef.current = null;
       _activeRoom = null;
+      clearRoomStreamState(roomToDisconnect);
       try {
         console.log('[LiveKit] Destroying previous room:', roomToDisconnect.name);
         await destroyRoom(roomToDisconnect);
@@ -664,25 +788,54 @@ export function useLiveKit() {
     try {
       let token: string;
       let url: string;
+      // The instance that issues the token hosts the LiveKit room, so its
+      // streaming limits are the ones a screen share here obeys. Null when the
+      // token was relayed from a host this client has no session with.
+      let hostOrigin: string | null;
 
-      // For federated calls, use the stored token from S2S relay
-      const { federatedCallToken, federatedCallUrl, clearFederatedCallData } = useVoiceStore.getState();
-      if (isDm && federatedCallToken && federatedCallUrl) {
-        token = federatedCallToken;
-        url = federatedCallUrl;
-        clearFederatedCallData();
+      // A call hosted on another instance connects with the credentials its
+      // ring brought, once, and only for the call they came with.
+      const { activeDmCall } = useVoiceStore.getState();
+      const credentials = isDm && activeDmCall && dmCallRoomKey(activeDmCall) === channelId
+        ? activeDmCall.livekit
+        : null;
+      if (activeDmCall && credentials) {
+        token = credentials.token;
+        url = credentials.url;
+        hostOrigin = null;
+        useVoiceStore.setState({ activeDmCall: { ...activeDmCall, livekit: null } });
       } else {
-        const client = getApiForOrigin(getChannelOrigin(channelId));
+        hostOrigin = getChannelOrigin(channelId);
+        const client = getApiForOrigin(hostOrigin);
         const resp = isDm ? await client.livekit.dmToken(channelId) : await client.livekit.token(channelId);
         token = resp.token;
         url = resp.url;
       }
       if (gen !== _connectGeneration) return;
+      useVoiceStore.setState({ livekitHostOrigin: hostOrigin });
+      // Refreshed per join; home's document arrives with every home `ready`.
+      if (hostOrigin) void refreshStreamHostLimits(hostOrigin);
       const newRoom = new Room({ adaptiveStream: true, dynacast: true, publishDefaults: { videoCodec: 'h264', simulcast: true } });
       roomRef.current = newRoom;
+      // This room's own tracker. Its handlers use it directly, and act only
+      // while the room is current: a replaced room's late events belong to
+      // nothing the user still sees.
+      const republish = new StreamRepublishTracker((identity) => {
+        // The announced republish never produced a new track: the share ended.
+        if (roomRef.current !== newRoom) return;
+        endRemoteStream(identity);
+        updateParticipants();
+      });
+      _republishTrackers.set(newRoom, republish);
+      const resume = new StreamResumeMemory();
+      _resumeMemories.set(newRoom, resume);
+      // Set when the room goes Reconnecting, which is a full reconnect: a
+      // signal resume only goes SignalReconnecting.
+      let fullReconnect = false;
       let initialConnectPending = true;
 
-      const guardedUpdate = () => { if (roomRef.current === newRoom) updateParticipants(); };
+      const isCurrent = () => roomRef.current === newRoom;
+      const guardedUpdate = () => { if (isCurrent()) updateParticipants(); };
       newRoom.on(RoomEvent.ParticipantConnected, (participant) => {
         guardedUpdate();
         // Notify new participant of our effective deafen state
@@ -702,8 +855,22 @@ export function useLiveKit() {
         }
       });
       newRoom.on(RoomEvent.ParticipantDisconnected, (participant: RemoteParticipant) => {
-        useVoiceStore.getState().evictWatcher(participant.identity);
-        guardedUpdate();
+        // Left between a republish's two publications: its share ends with it.
+        const bridgedShareEnded = republish.cancel(participant.identity);
+        if (!isCurrent()) return;
+        // While the room is not Connected the leave may be this room's own
+        // full reconnect dropping every participant (Room.handleRestarting),
+        // so a viewer stays in the watcher set. Every return to Connected
+        // keeps only the viewers present then (`retainWatchers` below), which
+        // also catches a viewer that really left in that window.
+        if (newRoom.state === ConnectionState.Connected) {
+          useVoiceStore.getState().evictWatcher(participant.identity);
+        }
+        if (bridgedShareEnded) {
+          rememberWatchedShare(resume, participant.identity);
+          endRemoteStream(participant.identity);
+        }
+        updateParticipants();
         // Clean up stale WS-based voice status for the departed participant
         const { userId } = parseIdentity(participant.identity);
         useVoiceStore.getState().clearVoiceUserStatus(userId);
@@ -783,16 +950,18 @@ export function useLiveKit() {
       });
       newRoom.on(RoomEvent.LocalTrackUnpublished, (publication: LocalTrackPublication) => {
         if (publication.source === Track.Source.ScreenShare) {
-          // A codec change unpublishes and republishes the same track. Dropping
-          // ourselves from the watched set there makes the local tile flicker on
-          // every toggle, since only LocalTrackPublished puts it back — so this
-          // half of the teardown honours the republish guard too.
-          if (!isScreenShareRepublishing()) {
+          // screenShare decides whether the share is over: a stop (ours, the
+          // OS stop bar, the source ending) or a republish of the same share
+          // (a codec change, a full reconnect). Only an end drops our own
+          // stream from the watched set; a republish keeps it, or the local
+          // tile would flicker until LocalTrackPublished puts it back.
+          if (handleScreenShareUnpublished(newRoom)) {
             const { userId } = parseIdentity(newRoom.localParticipant.identity);
             useVoiceStore.getState().unwatchStream(userId);
           }
-          // OS-level "Stop sharing" fires this without going through stopScreenShare
-          handleScreenShareUnpublished();
+        }
+        if (publication.source === Track.Source.ScreenShareAudio) {
+          handleScreenShareAudioUnpublished(newRoom);
         }
         guardedUpdate();
       });
@@ -800,25 +969,49 @@ export function useLiveKit() {
       newRoom.on(RoomEvent.TrackUnmuted, guardedUpdate);
       newRoom.on(RoomEvent.ParticipantMetadataChanged, guardedUpdate);
       newRoom.on(RoomEvent.TrackPublished, (publication: RemoteTrackPublication, participant: RemoteParticipant) => {
+        if (!isCurrent()) return;
         if (
           publication.source !== Track.Source.ScreenShare &&
           publication.source !== Track.Source.ScreenShareAudio
         ) {
           publication.setSubscribed(true);
+        } else if (publication.source === Track.Source.ScreenShareAudio) {
+          // Stream tracks follow the watch state, and the watch click only
+          // subscribed what was published then. System Audio can be turned on
+          // mid-stream, so audio arriving for a stream being watched joins it.
+          if (useVoiceStore.getState().watchingStreams.has(resolveParticipantUserId(participant.identity))) {
+            publication.setSubscribed(true);
+          }
+        } else if (republish.completeWithPublication(participant.identity)) {
+          // The new track of an announced republish: a viewer who was watching
+          // keeps watching without clicking Watch again. Its audio, published
+          // after the video, is picked up by the branch above.
+          if (useVoiceStore.getState().watchingStreams.has(resolveParticipantUserId(participant.identity))) {
+            publication.setSubscribed(true);
+          }
+        } else {
+          // A share this viewer watched before a full reconnect, back.
+          const stream = resume.takeOnPublication(participant.identity);
+          if (stream) resumeRemoteStream(newRoom, participant.identity, stream);
         }
-        guardedUpdate();
+        updateParticipants();
       });
       newRoom.on(RoomEvent.TrackUnpublished, (publication: RemoteTrackPublication, participant: RemoteParticipant) => {
-        if (publication.source === Track.Source.ScreenShare) {
-          const { userId } = parseIdentity(participant.identity);
-          const state = useVoiceStore.getState();
-          state.unwatchStream(userId);
-          state.clearStreamVolume(userId);
-          state.clearStreamMute(userId);
+        if (!isCurrent()) return;
+        // An announced republish keeps the watch and the stream's audio
+        // settings for the next publication; anything else ends the share.
+        if (
+          publication.source === Track.Source.ScreenShare
+          && !republish.bridgeRemoval(participant.identity)
+        ) {
+          rememberWatchedShare(resume, participant.identity);
+          endRemoteStream(participant.identity);
         }
-        guardedUpdate();
+        updateParticipants();
       });
-      newRoom.on(RoomEvent.DataReceived, handleDataReceived);
+      newRoom.on(RoomEvent.DataReceived, (payload: Uint8Array, participant?: RemoteParticipant) => {
+        if (isCurrent()) handleDataReceived(newRoom, payload, participant, republish, resume);
+      });
       newRoom.on(RoomEvent.ConnectionQualityChanged, (quality: ConnectionQuality, participant: Participant) => {
         const normalizedQuality = toVoiceConnectionQuality(quality);
         useVoiceStore.getState().setConnectionQuality(normalizedQuality, participant.identity);
@@ -840,12 +1033,35 @@ export function useLiveKit() {
           setIsConnected(connected);
           setIsConnecting(connecting);
 
-          useVoiceStore.getState().setIsLiveKitConnected(connected);
-          useVoiceStore.getState().setVoiceConnectionStatus(
-            connected ? 'connected' : state === ConnectionState.Reconnecting ? 'reconnecting' : 'connecting',
-          );
+          // One update, so no subscriber sees the room disconnected but not
+          // yet reconnecting (SoundController would play a leave). Both kinds
+          // of reconnect count: a signal resume and a full reconnect.
+          const reconnecting = state === ConnectionState.Reconnecting || state === ConnectionState.SignalReconnecting;
+          useVoiceStore.setState({
+            isLiveKitConnected: connected,
+            voiceConnectionStatus: connected ? 'connected' : reconnecting ? 'reconnecting' : 'connecting',
+          });
+
+          if (state === ConnectionState.Reconnecting) {
+            fullReconnect = true;
+            resume.hold();
+          }
 
           if (connected) {
+            // A full reconnect republished every local track: the share goes
+            // on if its publication came back, and ends here if not.
+            settleScreenShareAfterReconnect(newRoom);
+            // Viewers kept while the room was not Connected stay only if they
+            // are here. A signal resume counts too: its signal is live again
+            // (SignalResumed) before the room is Connected (Resumed, after the
+            // ICE restart), so a viewer can really leave in between.
+            useVoiceStore.getState().retainWatchers(new Set(newRoom.remoteParticipants.keys()));
+            if (fullReconnect) {
+              fullReconnect = false;
+              // The shares this viewer was watching come back as they are
+              // published again (the rest through TrackPublished).
+              for (const identity of resume.selfReconnected()) resumeIfPublished(newRoom, resume, identity);
+            }
             // On LiveKit reconnect, re-register with WS server (server may have restarted)
             if (connectedChannelRef.current) {
               registerWithServer();
@@ -858,7 +1074,11 @@ export function useLiveKit() {
         }
       });
       newRoom.on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {
+        // A full reconnect that gave up: a share it had withdrawn ends here.
+        settleScreenShareAfterReconnect(newRoom);
         if (roomRef.current !== newRoom) return;
+        republish.clear();
+        resume.clear();
         // The SDK emits Disconnected before rejecting an initial connect.
         // Keep that attempt current so its catch can report the failure.
         if (!initialConnectPending) _connectGeneration++;
@@ -917,9 +1137,8 @@ export function useLiveKit() {
       });
 
       // Initial mute state check
-      const { isMuted: wasMuted, isDeafened: wasDeafened } = useVoiceStore.getState();
-      useVoiceStore.setState({ isCameraOn: false, isScreenSharing: false });
-      
+      const { isDeafened: wasDeafened } = useVoiceStore.getState();
+
       if (wasDeafened) {
         newRoom.remoteParticipants.forEach((p) => p.setVolume(0));
       }
@@ -954,6 +1173,7 @@ export function useLiveKit() {
       const roomToDestroy = roomRef.current;
       roomRef.current = null;
       _activeRoom = null;
+      clearRoomStreamState(roomToDestroy);
       await destroyRoom(roomToDestroy);
       if (gen !== _connectGeneration) return;
     }
@@ -973,7 +1193,7 @@ export function useLiveKit() {
 
   useEffect(() => {
     updateParticipants();
-  }, [voiceUserStates, isMuted, isDeafened, spaceMutedUserIds, spaceDeafenedUserIds, permissionMutedUserIds, updateParticipants]);
+  }, [voiceUserStates, isMuted, isDeafened, isScreenSharing, spaceMutedUserIds, spaceDeafenedUserIds, permissionMutedUserIds, updateParticipants]);
 
   useEffect(() => {
     if (!room) return;
@@ -983,6 +1203,9 @@ export function useLiveKit() {
     const updateActiveTracks = async () => {
       if (superseded) return;
       if (isScreenSharing) {
+        // System Audio first: a toggle change publishes or withdraws only the
+        // audio track, never the video.
+        await syncScreenShareAudio(room);
         const opts = buildScreenShareOptions(screenShareConfig);
         // Codec changed mid-stream — the codec is baked into SDP negotiation,
         // so republish the same track under the new options (no re-capture).
@@ -1014,7 +1237,7 @@ export function useLiveKit() {
     };
     _activeTrackUpdate = _activeTrackUpdate.then(updateActiveTracks).catch(() => {});
     return () => { superseded = true; };
-  }, [room, screenShareConfig, isScreenSharing, isCameraOn]);
+  }, [room, screenShareConfig, streamHostLimits, isScreenSharing, isCameraOn]);
 
   useEffect(() => {
     return () => {
@@ -1025,7 +1248,10 @@ export function useLiveKit() {
       const roomToDestroy = roomRef.current;
       roomRef.current = null;
       _activeRoom = null;
-      if (roomToDestroy) void destroyRoom(roomToDestroy);
+      if (roomToDestroy) {
+        clearRoomStreamState(roomToDestroy);
+        void destroyRoom(roomToDestroy);
+      }
     };
   }, []);
 

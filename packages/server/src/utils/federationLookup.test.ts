@@ -241,3 +241,76 @@ describe('lookupRemoteUser', () => {
     expect(result).toEqual({ ok: false, reason: 'unreachable' });
   });
 });
+
+describe('lookupRemoteUserByHomeId', () => {
+  function answer(status: number, body: unknown): void {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: status >= 200 && status < 300,
+      status,
+      headers: { get: () => null },
+      json: async () => body,
+    }));
+  }
+
+  it('returns ok:true with the answer on HTTP 200 + found', async () => {
+    answer(200, VALID_RESPONSE_BODY);
+    const { lookupRemoteUserByHomeId } = await import('./federationLookup.js');
+    const result = await lookupRemoteUserByHomeId(PEER_ORIGIN, 'remote-uid-1');
+    expect(result).toMatchObject({ ok: true, homeUserId: 'remote-uid-1', username: 'bob' });
+  });
+
+  it('reads the profile version and accent colour, and treats a malformed version as none', async () => {
+    const withVersion = (profileUpdatedAt: unknown, accentColor: unknown): unknown => ({
+      ...VALID_RESPONSE_BODY,
+      user: { ...VALID_RESPONSE_BODY.user, profile: { ...VALID_RESPONSE_BODY.user.profile, profileUpdatedAt, accentColor } },
+    });
+    const { lookupRemoteUserByHomeId } = await import('./federationLookup.js');
+
+    answer(200, withVersion(5000, '#7c6cf6'));
+    const versioned = await lookupRemoteUserByHomeId(PEER_ORIGIN, 'remote-uid-1');
+    expect(versioned.ok && versioned.profile).toMatchObject({ profileUpdatedAt: 5000, accentColor: '#7c6cf6' });
+
+    answer(200, withVersion('5000', 42));
+    const malformed = await lookupRemoteUserByHomeId(PEER_ORIGIN, 'remote-uid-1');
+    expect(malformed.ok && malformed.profile.profileUpdatedAt).toBeNull();
+    expect(malformed.ok && 'accentColor' in malformed.profile).toBe(false);
+
+    answer(200, VALID_RESPONSE_BODY);
+    const older = await lookupRemoteUserByHomeId(PEER_ORIGIN, 'remote-uid-1');
+    expect(older.ok && older.profile.profileUpdatedAt).toBeNull();
+    expect(older.ok && 'accentColor' in older.profile).toBe(false);
+  });
+
+  it('returns not_found only on an explicit { found: false }', async () => {
+    answer(200, { found: false });
+    const { lookupRemoteUserByHomeId } = await import('./federationLookup.js');
+    expect(await lookupRemoteUserByHomeId(PEER_ORIGIN, 'nobody')).toEqual({ ok: false, reason: 'not_found' });
+  });
+
+  it.each([403, 404, 500, 502])('returns unreachable on HTTP %i instead of throwing', async (status) => {
+    answer(status, { error: 'nope' });
+    const { lookupRemoteUserByHomeId } = await import('./federationLookup.js');
+    expect(await lookupRemoteUserByHomeId(PEER_ORIGIN, 'remote-uid-1')).toEqual({ ok: false, reason: 'unreachable' });
+  });
+
+  it('returns unreachable on a 200 body that is not JSON', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => { throw new SyntaxError('Unexpected token <'); },
+    }));
+    const { lookupRemoteUserByHomeId } = await import('./federationLookup.js');
+    expect(await lookupRemoteUserByHomeId(PEER_ORIGIN, 'remote-uid-1')).toEqual({ ok: false, reason: 'unreachable' });
+  });
+
+  it.each([
+    ['an empty object', {}],
+    ['null', null],
+    ['found without a user', { found: true }],
+  ])('returns unreachable on a 200 body that is %s, never not_found', async (_label, body) => {
+    answer(200, body);
+    const { lookupRemoteUserByHomeId } = await import('./federationLookup.js');
+    expect(await lookupRemoteUserByHomeId(PEER_ORIGIN, 'remote-uid-1')).toEqual({ ok: false, reason: 'unreachable' });
+  });
+});

@@ -2,6 +2,7 @@ export * from './profileStyle.js';
 export * from './cosmetics.js';
 import type { Cosmetics } from './cosmetics.js';
 import type { ProfileStyle } from './profileStyle.js';
+import type { ErrorCode, ErrorDetails } from './errors.js';
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 
@@ -37,6 +38,14 @@ export interface User {
   showActivity?: boolean;
   /** Self-view only: this federated account's home instance was reset/lost — it now operates as a sovereign local account (detach spec). */
   federationHomeOrphaned?: boolean;
+  /**
+   * Self-view only: the home instance a detached account was federated from
+   * before it was detached, or null. A detached account is homed on the
+   * instance that holds it (`homeInstance` and `homeUserId` are null), so this
+   * is the only place its former home is still named; re-attach needs it.
+   * Read it through {@link detachedHomeOf}.
+   */
+  detachedHomeInstance?: string | null;
 }
 
 export interface ReplicatedInstance {
@@ -60,6 +69,58 @@ export interface FederationRegistryEntry {
 }
 
 export type UserStatus = 'online' | 'idle' | 'dnd' | 'offline';
+/** A status a user can pick. 'offline' is never chosen: it means "no connection". */
+export type ChosenUserStatus = Exclude<UserStatus, 'offline'>;
+
+export const CHOSEN_USER_STATUSES: readonly ChosenUserStatus[] = ['online', 'idle', 'dnd'];
+
+export function isChosenUserStatus(value: unknown): value is ChosenUserStatus {
+  return typeof value === 'string' && (CHOSEN_USER_STATUSES as readonly string[]).includes(value);
+}
+
+/** Whether an account row carries the detached flag (integer on the server row, boolean on the client `User`). */
+function isDetached(account: { federationHomeOrphaned?: number | boolean | null }): boolean {
+  return account.federationHomeOrphaned === 1 || account.federationHomeOrphaned === true;
+}
+
+/**
+ * Whether an account owns its chosen status, so its own row is where the choice
+ * is stored and read (`users.chosen_status`). True for an account homed on the
+ * instance that holds the row: a native account, and a detached one (its home
+ * instance was reset, so it is homed here now); false for a replicated
+ * account, whose choice lives on its home instance. The same authority rule
+ * the server applies to profile edits and credential issuance.
+ *
+ * Since #310 a detached row carries no `homeInstance` (federation.md,
+ * "Detached accounts are homed here"), so `!homeInstance` alone decides for
+ * rows from this version. The detached flag still counts on its own for a row
+ * served by an instance that predates that rewrite, where a detached account
+ * kept its former home in `homeInstance`.
+ *
+ * Accepts the server row (integer flag) and the client `User` (boolean flag).
+ * activity-presence.md, "DB Persistence".
+ */
+export function ownsChosenStatus(account: {
+  homeInstance?: string | null;
+  federationHomeOrphaned?: number | boolean | null;
+}): boolean {
+  return !account.homeInstance || isDetached(account);
+}
+
+/**
+ * The home instance a detached account was federated from, or null when the
+ * account is not detached. Rows from this version name it in
+ * `detachedHomeInstance`; a row served by an instance that predates #310 kept
+ * it in `homeInstance`, which is read as the fallback.
+ */
+export function detachedHomeOf(account: {
+  homeInstance?: string | null;
+  detachedHomeInstance?: string | null;
+  federationHomeOrphaned?: number | boolean | null;
+}): string | null {
+  if (!isDetached(account)) return null;
+  return account.detachedHomeInstance || account.homeInstance || null;
+}
 
 export interface UserWithPassword extends User {
   passwordHash: string;
@@ -76,6 +137,12 @@ export interface Space {
   banner: string | null;
   avatarColor: AvatarColor | null;
   ownerId: string;
+  /**
+   * The owner group's heading in the member list, null for the default
+   * ("Owner"). Absent from instances up to 1.10.0, which do not keep it; the
+   * client reads it through `ownerGroupTitle` and `hostKeepsOwnerTitle`.
+   */
+  ownerTitle: string | null;
   inviteCode: string | null;
   visibility: SpaceVisibility;
   directoryListed: boolean;
@@ -91,6 +158,13 @@ export interface InvitePreview {
   avatarColor: AvatarColor | null;
   memberCount: number;
   instanceName: string;
+  /**
+   * The space's visibility when the preview was read. The invite page offers
+   * a join request for `request` and a join otherwise. Absent from an
+   * instance older than this field, where the page offers a join and switches
+   * to a request when the join answers `join_request_required`.
+   */
+  visibility?: SpaceVisibility;
 }
 
 export interface ExploreSpace {
@@ -250,6 +324,154 @@ export interface ReadState {
   lastReadMessageId: string;
 }
 
+// ─── Notification Settings ─────────────────────────────────────────────────
+// Per-space and per-channel alert preferences, stored on the instance that
+// hosts the space (docs/systems/sounds.md, "Notification settings").
+
+/**
+ * Which messages of a space channel alert the user (sound and desktop
+ * notification). DMs are not governed by it.
+ *
+ * - `all`: every message from someone else.
+ * - `mentions`: only messages that mention the user.
+ * - `nothing`: no message, mentions included.
+ */
+export const NOTIFICATION_LEVELS = ['all', 'mentions', 'nothing'] as const;
+export type NotificationLevel = (typeof NOTIFICATION_LEVELS)[number];
+
+/** The level of a space with no stored choice, and of every channel that inherits it. */
+export const DEFAULT_NOTIFICATION_LEVEL: NotificationLevel = 'mentions';
+
+export function isNotificationLevel(value: unknown): value is NotificationLevel {
+  return typeof value === 'string' && (NOTIFICATION_LEVELS as readonly string[]).includes(value);
+}
+
+/**
+ * How long a mute lasts. The server turns a duration into `mutedUntil` with
+ * its own clock, so every session of the user sees the same end time.
+ */
+export const NOTIFICATION_MUTE_DURATIONS = ['1h', '8h', '24h', 'indefinite'] as const;
+export type NotificationMuteDuration = (typeof NOTIFICATION_MUTE_DURATIONS)[number];
+
+/** Length of each timed mute in ms; `indefinite` has none. */
+export const NOTIFICATION_MUTE_DURATION_MS: Record<Exclude<NotificationMuteDuration, 'indefinite'>, number> = {
+  '1h': 60 * 60 * 1000,
+  '8h': 8 * 60 * 60 * 1000,
+  '24h': 24 * 60 * 60 * 1000,
+};
+
+export function isNotificationMuteDuration(value: unknown): value is NotificationMuteDuration {
+  return typeof value === 'string' && (NOTIFICATION_MUTE_DURATIONS as readonly string[]).includes(value);
+}
+
+/**
+ * One stored notification setting of the signed-in user, for a whole space
+ * (`channelId` null) or for one channel of it. Ids are the hosting
+ * instance's.
+ *
+ * `level` null means "not chosen": a channel then inherits its space's level,
+ * and a space uses `DEFAULT_NOTIFICATION_LEVEL`. `muted` with `mutedUntil`
+ * null is a mute until the user lifts it; with a time, the mute ends then
+ * (epoch ms, the server's clock). A mute that has ended reads as not muted.
+ *
+ * `updatedAt` is the server's write time. A setting with no choice left
+ * (`level` null, not muted and no mass-mention suppression) is not stored,
+ * and is sent as such so other
+ * sessions drop theirs.
+ */
+export interface NotificationSetting {
+  /** Space-wide suppression of mass mentions; omitted means false. Direct mentions are unaffected. */
+  suppressEveryone?: boolean;
+  suppressRoles?: boolean;
+  spaceId: string;
+  channelId: string | null;
+  level: NotificationLevel | null;
+  muted: boolean;
+  mutedUntil: number | null;
+  updatedAt: number;
+}
+
+/**
+ * Body of `PATCH /api/spaces/:spaceId/notification-settings` and
+ * `PATCH /api/channels/:channelId/notification-settings`. An absent field is
+ * left as it is. `level: null` clears the choice (inherit / default);
+ * `mute: null` lifts the mute.
+ */
+export interface UpdateNotificationSettingRequest {
+  /** Only accepted for space settings, not channel overrides. */
+  suppressEveryone?: boolean;
+  suppressRoles?: boolean;
+  level?: NotificationLevel | null;
+  mute?: NotificationMuteDuration | null;
+}
+
+export interface NotificationSettingsResponse {
+  settings: NotificationSetting[];
+}
+
+/** Whether a stored mute is in force at `now`. */
+export function isMuteActive(setting: Pick<NotificationSetting, 'muted' | 'mutedUntil'> | null | undefined, now: number): boolean {
+  if (!setting || !setting.muted) return false;
+  return setting.mutedUntil === null || setting.mutedUntil > now;
+}
+
+/** Where a channel's effective level came from. */
+export type NotificationLevelSource = 'channel' | 'space' | 'default';
+
+/**
+ * What applies to one space channel: its level after inheritance, and
+ * whether it is muted (its own mute or its space's). `mutedUntil` is the
+ * end of the mute in force (null while indefinite or not muted); with both
+ * the channel and the space muted it is the later of the two ends.
+ */
+export interface ChannelNotificationPolicy {
+  suppressEveryone: boolean;
+  suppressRoles: boolean;
+  level: NotificationLevel;
+  levelSource: NotificationLevelSource;
+  muted: boolean;
+  mutedUntil: number | null;
+  /** The channel's own mute is in force (as opposed to only the space's). */
+  channelMuted: boolean;
+  /** The space's mute is in force. */
+  spaceMuted: boolean;
+}
+
+/**
+ * The inheritance rule, in one place: a channel's own level wins, else its
+ * space's, else `DEFAULT_NOTIFICATION_LEVEL`. A channel is muted while its
+ * own mute or its space's is in force.
+ */
+export function resolveChannelNotificationPolicy(
+  spaceSetting: NotificationSetting | null | undefined,
+  channelSetting: NotificationSetting | null | undefined,
+  now: number,
+): ChannelNotificationPolicy {
+  let level: NotificationLevel = DEFAULT_NOTIFICATION_LEVEL;
+  let levelSource: NotificationLevelSource = 'default';
+  if (channelSetting?.level) {
+    level = channelSetting.level;
+    levelSource = 'channel';
+  } else if (spaceSetting?.level) {
+    level = spaceSetting.level;
+    levelSource = 'space';
+  }
+  const channelMuted = isMuteActive(channelSetting, now);
+  const spaceMuted = isMuteActive(spaceSetting, now);
+  const ends: Array<number | null> = [];
+  if (channelMuted && channelSetting) ends.push(channelSetting.mutedUntil);
+  if (spaceMuted && spaceSetting) ends.push(spaceSetting.mutedUntil);
+  let mutedUntil: number | null = null;
+  if (ends.length > 0 && !ends.includes(null)) {
+    mutedUntil = Math.max(...ends.filter((end): end is number => end !== null));
+  }
+  return {
+    level, levelSource, muted: channelMuted || spaceMuted, mutedUntil, channelMuted, spaceMuted,
+    suppressEveryone: spaceSetting?.suppressEveryone === true,
+    suppressRoles: spaceSetting?.suppressRoles === true,
+  };
+}
+
 // ─── Message Types ──────────────────────────────────────────────────────────
 
 export interface Message {
@@ -261,6 +483,16 @@ export interface Message {
   type?: 'user' | 'system';
   editedAt: number | null;
   createdAt: number;
+  /**
+   * Space channel messages only, set by the instance hosting the space
+   * (`massMentionFields` in `mentions.ts`): the content has `@everyone` or
+   * `@here`, and the role ids it mentions. That instance stores a new mass
+   * mention only from an author holding MENTION_EVERYONE, so a client alerts
+   * on mass mentions from these fields alone. Absent from instances before
+   * MENTION_EVERYONE, whose mass mentions therefore never alert.
+   */
+  mentionEveryone?: boolean;
+  mentionRoleIds?: string[];
 }
 
 export interface MessageWithUser extends Message {
@@ -361,18 +593,25 @@ export interface DmLastMessagePreview {
   attachments?: Array<{ type: string; filename: string }>;
 }
 
+/**
+ * A DM conversation as a current server puts it on the wire. Every field is
+ * required, nullable where the row can be null, so a server payload that
+ * forgets one does not compile; the server builds it only through
+ * `utils/dmChannelWire.ts` (ADR 0002).
+ */
 export interface DmChannel {
   id: string;
-  federatedId?: string | null;
-  ownerId?: string | null;
-  ownerHomeUserId?: string | null;
-  ownerHomeInstance?: string | null;
+  /** The conversation key: `null` only for a group no other instance holds. */
+  federatedId: string | null;
+  ownerId: string | null;
+  ownerHomeUserId: string | null;
+  ownerHomeInstance: string | null;
   createdAt: number;
   members: User[];
-  lastMessage?: DmLastMessagePreview | DmMessageWithUser | null;
-  name?: string | null;
-  icon?: string | null;
-  metadataUpdatedAt?: number;
+  lastMessage: DmLastMessagePreview | DmMessageWithUser | null;
+  name: string | null;
+  icon: string | null;
+  metadataUpdatedAt: number;
 }
 
 export interface DmMessage {
@@ -432,7 +671,22 @@ export type DmCallUndeliverableReason =
   | 'peer_awaiting_approval'
   | 'peer_transient_failure'
   | 'livekit_unavailable'
-  | 'no_recipient';
+  | 'no_recipient'
+  // The peer accepts no name this instance could give the call's caller (a
+  // federated account here whose home is a third instance), so its members
+  // cannot be rung through this instance (federation.md, "Who a call relay
+  // names").
+  | 'identity_not_accepted';
+
+/**
+ * A person's federated identity on the wire: their home user id and the
+ * instance that homes them. Compared by home user id and instance host,
+ * never by a local row id.
+ */
+export interface FederatedIdentity {
+  homeUserId: string;
+  homeInstance: string;
+}
 
 export type DmCallPhase = 'start' | 'accept' | 'reject' | 'end' | 'host_unreachable';
 
@@ -449,8 +703,9 @@ export type ClientEvent =
   | { type: 'message_create'; channelId: string; content: string; replyToId?: string }
   | { type: 'message_edit'; messageId: string; content: string }
   | { type: 'message_delete'; messageId: string }
+  | { type: 'channel_poke'; channelId: string; targetUserId: string }
   | { type: 'typing_start'; channelId: string }
-  | { type: 'presence_update'; status: 'online' | 'idle' | 'dnd' }
+  | { type: 'presence_update'; status: ChosenUserStatus }
   | { type: 'voice_join'; channelId: string }
   | { type: 'voice_leave' }
   | { type: 'dm_message_create'; dmChannelId: string; content?: string; attachments?: string[]; replyToId?: string }
@@ -473,16 +728,31 @@ export type ClientEvent =
   | { type: 'activity_update'; activities: Activity[] }
   | { type: 'ping' };
 
+/**
+ * Who a presence snapshot is about, beyond the delivering instance's local row
+ * id: the row's `homeUserId` and `homeInstance`, both null for a user native to
+ * the delivering instance. The client keys activities by the federated identity
+ * this names (see activityStore), so every instance's view of one person lands
+ * on one key. Absent on servers that predate the fields.
+ */
+export interface PresenceIdentity {
+  homeUserId: string | null;
+  homeInstance: string | null;
+}
+
 // Server → Client Events
 export type ServerEvent =
-  | { type: 'ready'; user: User; spaces: SpaceWithChannelsAndMembers[]; dmChannels: DmChannel[]; folders?: SpaceFolder[]; spaceLayout?: SpaceLayoutItem[] | null; layoutUpdatedAt?: number; voiceStates?: Record<string, string[]>; voiceChannelElapsedSeconds?: Record<string, number>; voiceUserStates?: Record<string, { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }>; readStates?: ReadState[]; activeCalls?: ActiveCallInfo[]; spaceVoiceStates?: Record<string, { spaceMuted: boolean; spaceDeafened: boolean }>; userActivities?: Record<string, Activity[]>; rejectedPeerOrigins?: string[]; awaitingApprovalPeerOrigins?: string[]; activePeerOrigins?: string[]; pendingApprovalCount?: number }
+  | { type: 'channel_poke'; message: MessageWithUser }
+  | { type: 'ready'; user: User; spaces: SpaceWithChannelsAndMembers[]; dmChannels: DmChannel[]; folders?: SpaceFolder[]; spaceLayout?: SpaceLayoutItem[] | null; layoutUpdatedAt?: number; voiceStates?: Record<string, string[]>; voiceChannelElapsedSeconds?: Record<string, number>; voiceUserStates?: Record<string, { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }>; supportsPoke?: boolean; unreadCounts?: Record<string, number>; readStates?: ReadState[]; activeCalls?: ActiveCallInfo[]; spaceVoiceStates?: Record<string, { spaceMuted: boolean; spaceDeafened: boolean }>; userActivities?: Record<string, Activity[]>; userActivityIdentities?: Record<string, PresenceIdentity>; rejectedPeerOrigins?: string[]; awaitingApprovalPeerOrigins?: string[]; activePeerOrigins?: string[]; pendingApprovalCount?: number }
+  | { type: 'channel_unread_count'; counts: Record<string, number> }
   | { type: 'message_created'; message: MessageWithUser }
   | { type: 'message_updated'; message: MessageWithUser }
   | { type: 'message_deleted'; messageId: string; channelId: string }
   | { type: 'typing'; channelId: string; userId: string; username: string }
-  | { type: 'presence_update'; userId: string; status: string; activities?: Activity[] }
+  | ({ type: 'presence_update'; userId: string; status: string; activities?: Activity[] } & Partial<PresenceIdentity>)
   | { type: 'voice_state_update'; channelId: string; userId: string; action: 'join' | 'leave'; channelElapsedSeconds?: number }
   | { type: 'member_joined'; spaceId: string; member: MemberWithUser }
+  | { type: 'member_updated'; spaceId: string; member: MemberWithUser }
   | { type: 'member_left'; spaceId: string; userId: string }
   | { type: 'dm_message_created'; message: DmMessageWithUser }
   | { type: 'dm_message_updated'; message: DmMessageWithUser }
@@ -495,9 +765,14 @@ export type ServerEvent =
   | { type: 'friend_request_received'; request: FriendRequest }
   | { type: 'friend_request_accepted'; friend: Friend; requestId: string }
   | { type: 'dm_call_incoming'; dmChannelId: string | null; federatedCallId?: string; callerId: string; callerName: string; livekitUrl?: string; livekitToken?: string; callOrigin?: string }
-  | { type: 'dm_call_accepted'; dmChannelId: string | null; federatedCallId?: string }
-  | { type: 'dm_call_rejected'; dmChannelId: string }
-  | { type: 'dm_call_ended'; dmChannelId: string }
+  // `answeredBy` names the member whose answer this is, by federated
+  // identity, so only that person's other sessions stop ringing. Absent from
+  // servers up to 1.9.0.
+  | { type: 'dm_call_accepted'; dmChannelId: string | null; federatedCallId?: string; answeredBy?: FederatedIdentity }
+  // `dmChannelId` is null and `federatedCallId` set when the instance holds a
+  // federated call with no local copy of the DM (Path B, voice.md).
+  | { type: 'dm_call_rejected'; dmChannelId: string | null; federatedCallId?: string }
+  | { type: 'dm_call_ended'; dmChannelId: string | null; federatedCallId?: string }
   | { type: 'dm_call_undeliverable'; dmChannelId: string | null; federatedCallId: string; terminal: boolean; phase: DmCallPhase; failures: DmCallUndeliverableFailure[] }
   | { type: 'voice_status_update'; userId: string; channelId: string; isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }
   | { type: 'space_voice_state'; spaceId: string; voiceStates: Record<string, string[]>; voiceChannelElapsedSeconds: Record<string, number>; voiceUserStates: Record<string, { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }>; spaceVoiceStates: Record<string, { spaceMuted: boolean; spaceDeafened: boolean; permissionMuted: boolean }> }
@@ -530,11 +805,15 @@ export type ServerEvent =
   | { type: 'category_deleted'; categoryId: string; spaceId: string }
   | { type: 'channel_layout_updated'; spaceId: string; channels: Channel[]; categories: ChannelCategory[] }
   | { type: 'space_layout_updated'; layout: SpaceLayoutItem[]; folders: SpaceFolder[]; updatedAt?: number }
+  // One of the user's notification settings on this instance changed (from
+  // any of their sessions here). A setting with level null and not muted was
+  // cleared. See docs/systems/websocket.md.
+  | { type: 'notification_settings_updated'; setting: NotificationSetting }
   | { type: 'mark_unread'; channelId: string; messageId: string }
   | { type: 'embeds_resolved'; messageId: string; channelId: string; embeds: Embed[] }
   | { type: 'dm_embeds_resolved'; messageId: string; dmChannelId: string; embeds: Embed[] }
   | { type: 'federation_file_rejected'; messageId: string; dmChannelId: string; attachmentId: string; affectedUsers: Array<{ userId: string; username: string; limit: number }> }
-  | { type: 'federation_peer_rejected'; peerOrigin: string; peerLabel?: string; reason: string; affectedContexts: Array<{ contextType: 'dm' | 'friend'; contextId: string; contextLabel: string }> }
+  | { type: 'federation_peer_rejected'; peerOrigin: string; peerLabel?: string; reason: string; reasonCode?: FederationPeerStatusReason; affectedContexts: Array<{ contextType: 'dm' | 'friend'; contextId: string; contextLabel: string }> }
   | { type: 'federation_peer_active'; peerOrigin: string }
   | { type: 'federation_peers_changed' }
   | { type: 'federation_peer_reset_detected'; origin: string }
@@ -556,7 +835,17 @@ export type ServerEvent =
       newOwnerHomeInstance?: string | null;
     }
   | { type: 'pong' }
-  | { type: 'error'; message: string };
+  // `code` is set where the refusal has a stable ErrorCode (e.g. a voice
+  // moderation action refused by the role hierarchy); older senders omit it.
+  // `details` fills the code's placeholders (`content_too_long` carries
+  // `max`), as in an HTTP error body. `dmChannelId` names the call of a refused `dm_call_start` or
+  // `dm_call_accept`; a client calling or in that call drops it (voice.md,
+  // "DM Call State Machine").
+  | { type: 'error'; message: string; code?: ErrorCode; details?: ErrorDetails; dmChannelId?: string }
+  // The space's roles or a member's roles changed: what the receiver may see
+  // or do there, and how its roles and members look, may be different now.
+  // The client refetches that space's detail (docs/systems/websocket.md).
+  | { type: 'space_access_changed'; spaceId: string };
 
 // ─── API Request/Response Types ─────────────────────────────────────────────
 
@@ -598,12 +887,14 @@ export interface CreateChannelRequest {
 
 export interface UpdateChannelRequest {
   name?: string;
-  topic?: string;
+  /** `null` or a value that trims to nothing clears the topic. */
+  topic?: string | null;
   position?: number;
   categoryId?: string | null;
 }
 
 export interface UpdateSpaceRequest {
+  ownerTitle?: string | null;
   name?: string;
   icon?: string;
   banner?: string;
@@ -623,7 +914,7 @@ export interface UpdateUserRequest {
   profileStyle?: ProfileStyle | null;
   cosmetics?: Cosmetics | null;
   customStatus?: string;
-  status?: UserStatus;
+  status?: ChosenUserStatus;
   replicatedInstances?: ReplicatedInstance[];
   homeUserId?: string;
   profileUpdatedAt?: number;
@@ -632,7 +923,9 @@ export interface UpdateUserRequest {
 }
 
 export interface UpdateMemberRequest {
-  roleIds: string[];
+  roleIds?: string[];
+  /** Space-local name; null explicitly restores the account display name. */
+  nickname?: string | null;
 }
 
 export interface CreateMessageRequest {
@@ -741,8 +1034,18 @@ export interface SpaceInviteSystemPayload {
 
 export interface PaginatedQuery {
   before?: string;
+  after?: string;
   limit?: number;
 }
+
+/**
+ * Set by the message history endpoints on a response that honoured `after`.
+ * A server that predates forward paging ignores `after` and answers with the
+ * newest page, without this header. Contract: docs/systems/api.md, "Message
+ * history paging".
+ */
+export const MESSAGE_PAGING_HEADER = 'X-Backspace-Paging';
+export const MESSAGE_PAGING_AFTER = 'after';
 
 export interface ApiError {
   error: string;
@@ -804,8 +1107,21 @@ export interface FriendRequest {
   user?: User; // The other user (if it's an incoming request, the sender; if outgoing, the recipient)
 }
 
+/**
+ * Body of `POST /api/social/requests`. The target is named one of two ways:
+ *
+ * - By federated identity (`homeUserId` + `homeInstance`), when the client
+ *   already holds the user. Takes precedence over `username`; both fields are
+ *   required together. `homeInstance` is a bare domain or a full origin.
+ * - By `username`, for a handle the user typed (`name` or `name@domain`).
+ *
+ * Clients that send an identity also send `username`: a server that predates
+ * the identity fields ignores them and reads `username`.
+ */
 export interface SendFriendRequest {
-  username: string;
+  username?: string;
+  homeUserId?: string;
+  homeInstance?: string;
 }
 
 export interface UpdateFriendRequest {
@@ -1122,13 +1438,35 @@ export interface FederationRelayEvent {
     homeInstance: string;
     type?: 'user' | 'system';
     content: string | null;
+    /** The sender's local id of the replied-to message. Meaningless to a receiver, which never adopts it; see `replyTo`. */
     replyToId: string | null;
+    /**
+     * The replied-to message in coordinates every instance shares. Optional:
+     * absent from older senders and on messages that are not replies. The
+     * receiver resolves it inside the conversation the message lands in and
+     * stores no reply target when it does not resolve there.
+     */
+    replyTo?: FederationMessageRef | null;
+    /**
+     * The users the content's `<@id>` tokens name, each as the sender's id
+     * with the federated identity it stands for. Optional: absent from older
+     * senders, from system messages and from content that mentions nobody.
+     * The receiver rewrites each token to its own row for that identity; see
+     * `FederationMentionRef`.
+     */
+    mentions?: FederationMentionRef[];
     editedAt: number | null;
     createdAt: number;
     attachments?: FederationRelayAttachment[];
   };
   reactions?: FederationRelayReaction[];
   reaction?: FederationRelayReaction;
+  /**
+   * `update` / `delete`: the message being changed and who is changing it.
+   * Optional: older senders omit it and are matched by `messageId` alone. See
+   * `FederationMessageTarget` for how a receiver applies it.
+   */
+  target?: FederationMessageTarget;
   membership?: FederationMembershipPayload;
   ownership?: FederationOwnershipPayload;
   group?: FederationGroupPayload;
@@ -1139,6 +1477,13 @@ export interface FederationRelayEvent {
   rejectionReason?: string;
   rejectionLimit?: number;
   affectedUserIds?: string[];
+  /**
+   * `file_rejected`: the same users as `affectedUserIds`, each with the
+   * instance that homes them, so the receiver matches the whole identity.
+   * Optional: absent from older senders, whose bare ids are matched only when
+   * exactly one local user carries that home user id.
+   */
+  affectedUsers?: Array<{ homeUserId: string; homeInstance: string }>;
   call?: FederationCallPayload;
   typing?: {
     homeUserId: string;
@@ -1161,11 +1506,40 @@ export interface FederationRelayEvent {
 export interface FederationCallPayload {
   livekitUrl?: string;
   tokens?: Record<string, string>;  // homeUserId → LiveKit token
+  /**
+   * The same tokens with each holder's federated identity. Optional: older
+   * senders omit it, and every key of `tokens` is then a user homed on the
+   * receiving instance. A receiver gives a token only to the local user its
+   * identity resolves to; a home user id alone is unique only where issued.
+   */
+  memberTokens?: Array<{ homeUserId: string; homeInstance: string; token: string }>;
   caller?: { homeUserId: string; homeInstance: string; displayName: string };
   acceptor?: { homeUserId: string; homeInstance: string };
   rejector?: { homeUserId: string; homeInstance: string };
   endedBy?: { homeUserId: string; homeInstance: string };
   participants?: FederationRelayParticipant[];  // All DM members for Path B identity matching
+  /**
+   * Group call rules, per member (voice.md, "Group calls across instances").
+   * On `dm_call_start` the host says it applies them: a member's end or
+   * decline removes only that member, and the host relays `dm_call_end` to
+   * every peer once the call is over. On `dm_call_accept` from an instance
+   * holding the call's entry: it relays this member's leave, also when they
+   * just go away, so the host seats them. On `dm_call_end` /
+   * `dm_call_reject` from that instance: only this member left or declined,
+   * and the sender keeps the call for its other members. Senders up to 1.8.0
+   * omit it; their acceptors are not seated, and their ends and declines end
+   * the call for all of the sender's members.
+   */
+  perMember?: boolean;
+  /**
+   * On `dm_call_accept`: the member who answered. `acceptor` names a user the
+   * receiving peer accepts from the sender, which is the caller when the
+   * member who answered is homed on a third instance; this names the member
+   * themselves. It authorizes nothing: it only tells the receiver whose other
+   * sessions stop ringing. Senders up to 1.9.0 omit it, and `acceptor` is
+   * then the best answer there is.
+   */
+  answeredBy?: FederatedIdentity;
 }
 
 export interface FederationMembershipPayload {
@@ -1267,6 +1641,52 @@ export interface FederationFriendshipPayload {
   createdAt: number;
 }
 
+/**
+ * A DM message named across instances. Every instance holds its own copy of a
+ * federated message under its own local id, so a reference that crosses
+ * instances uses the id the message has on the instance it was created on,
+ * together with that instance's origin (as its `getOurOrigin()` reports it).
+ */
+export interface FederationMessageRef {
+  messageId: string;
+  messageHomeInstance: string;
+}
+
+/**
+ * One user a relayed message's content mentions.
+ *
+ * A `<@id>` token carries an id issued by the instance the content was written
+ * on, which names nobody on another instance. `id` is that id as it appears in
+ * the relayed content; `homeUserId` + `homeInstance` is the federated identity
+ * of the user it names there. A receiver resolves the identity to its own row
+ * and rewrites `<@id>` to that row's id before storing the content, and keeps
+ * the token as written when it holds no row for the identity.
+ */
+export interface FederationMentionRef {
+  id: string;
+  homeUserId: string;
+  homeInstance: string;
+}
+
+/**
+ * The message an `update` or `delete` relay changes.
+ *
+ * `messageId` on the event is the sender's local id, which only identifies the
+ * message when the sender created it. A receiver given a target instead
+ * resolves `message` inside its copy of the conversation `federatedId`, and
+ * applies the change only when `actor` is that message's author, compared as
+ * federated identities, and `actor` passes the relay attribution check. The
+ * rule is written out in docs/systems/dm-system.md, "Relayed edits and
+ * deletes".
+ */
+export interface FederationMessageTarget {
+  message: FederationMessageRef;
+  /** The conversation's `federatedId` (1-on-1 and group alike). */
+  federatedId: string;
+  /** The user editing or deleting, as a federated identity. */
+  actor: { homeUserId: string; homeInstance: string };
+}
+
 export interface FederationRelayReaction {
   messageId?: string;
   messageHomeInstance?: string;
@@ -1300,8 +1720,28 @@ export interface FederationRelayRequest {
   // with peers that predate epoch self-healing; when present, the receiver can
   // detect that the source instance has been re-provisioned.
   sourceInstanceId?: string;
+  /**
+   * Relay behaviours the sender implements beyond plain v1. Optional for wire
+   * compatibility: a receiver treats a missing or malformed list as empty and
+   * answers with v1 behaviour only. See `FederationRelayCapability`.
+   */
+  capabilities?: FederationRelayCapability[];
   events: FederationRelayEvent[];
 }
+
+/**
+ * A relay behaviour a sender opts into by listing it in
+ * `FederationRelayRequest.capabilities`. Each one gates something the receiver
+ * would otherwise not send, so an older sender is never handed an answer it was
+ * not built to handle.
+ *
+ * - `attribution_unproven`: the sender retries an event rejected with the
+ *   reason `attribution_unproven` on its normal backoff, until the outbox TTL.
+ *   A receiver may then use that reason for a homeward claim whose proof it
+ *   does not hold yet; for any other sender it answers the same case with the
+ *   terminal `attribution_mismatch`.
+ */
+export type FederationRelayCapability = 'attribution_unproven';
 
 export interface FederationEpochResponse {
   instanceId: string;
@@ -1323,9 +1763,16 @@ export interface FederationRelayResponse {
 
 export interface FederationSyncRequest {
   sinceTimestamp: number;
+  /**
+   * Keyset tiebreak: with it, the server returns the log rows after the row
+   * `(sinceTimestamp, afterId)` in `(mutated_at, id)` order, so rows sharing a
+   * millisecond across a page boundary are all served. Older servers ignore it
+   * and return rows with `mutated_at > sinceTimestamp`.
+   */
+  afterId?: string;
   dmChannelId?: string;
   federatedId?: string;
-  contextType?: 'dm' | 'friend';
+  contextType?: 'dm' | 'friend' | 'profile';
   limit: number;
 }
 
@@ -1333,6 +1780,12 @@ export interface FederationSyncResponse {
   events: FederationRelayEvent[];
   hasMore: boolean;
   checkpoint: number;
+  /**
+   * The id of the last log row the page covered (before any filtering), to be
+   * sent back as `afterId` with `sinceTimestamp: checkpoint`. Absent from older
+   * servers, whose next page has to start at `checkpoint - 1`.
+   */
+  checkpointId?: string;
 }
 
 // Detached-account re-attach (re-attach spec §3.1–3.2).
@@ -1369,6 +1822,12 @@ export interface FederationUserLookupProfile {
   // Carried so the requester can seed the stub's status at creation time.
   // Optional for backwards compat with peers that pre-date the field.
   status?: 'online' | 'idle' | 'dnd' | 'offline' | null;
+  // `/users/by-home-id` only, from homes that send it: the profile's version
+  // (the value `profile_update` carries; a never-edited profile is at its
+  // account's creation time) and the accent colour, so the answer can be
+  // applied like a `profile_update`. Absent from older homes.
+  profileUpdatedAt?: number | null;
+  accentColor?: string | null;
 }
 
 export type FederationUserLookupResponse =
@@ -1389,7 +1848,7 @@ export interface FederationPeer {
   secretRotatedAt: number | null;
   rotationInProgress: boolean;
   createdAt: number;
-  needsAttentionReason: 'auth_failures' | 'peer_reset_detected' | 'repeer_incomplete' | null;
+  statusReason: FederationPeerStatusReason | null;
 }
 
 // ─── Reset-cleanup admin surface (instance-epoch self-healing §6.4) ──────────
@@ -1437,8 +1896,32 @@ export interface FederationResetEventsResponse {
  * Recorded on `peer_approval_subscribers.trigger_reason` so admins can see
  * the human-readable cause and the user can recover their original action
  * after approval. Persisted as a string column with this exact set of values.
+ *
+ * `instance_connect`: the user opened a session on the remote instance
+ * (connect, explicit login, token resume, or app start), and the client asked
+ * its home instance to peer so DMs written there can be relayed home.
  */
-export type PeeringTriggerReason = 'friend_add' | 'space_join' | 'direct_message';
+export type PeeringTriggerReason = 'friend_add' | 'space_join' | 'direct_message' | 'instance_connect';
+
+/**
+ * The trigger reasons a client may state in `POST /api/federation/peer/ensure`.
+ * The server refuses any other value with `validation_failed`, and derives the
+ * target itself for each one. `friend_add` is deliberately absent: friend-add
+ * peers server-side with a target it has checked, so a client stating it
+ * could only put a friend request the admin cannot verify into the queue.
+ */
+export const PEER_ENSURE_REASONS = ['instance_connect'] as const satisfies readonly PeeringTriggerReason[];
+export type PeerEnsureReason = (typeof PEER_ENSURE_REASONS)[number];
+
+/**
+ * Body of `POST /api/federation/peer/ensure`. `reason` is optional for clients
+ * that predate it; the server reads a missing reason as `instance_connect`,
+ * the only thing those clients called the endpoint for.
+ */
+export interface PeerEnsureRequest {
+  remoteOrigin: string;
+  reason?: PeerEnsureReason;
+}
 
 /**
  * Caller intent passed into `ensurePeered()`. The gate (when
@@ -1451,7 +1934,8 @@ export type PeeringTriggerReason = 'friend_add' | 'space_join' | 'direct_message
  *
  * `target` is the human-readable target identifier the user acted on
  * (e.g. `username@instance.example` for friend_add, the space invite code
- * for space_join, the federated DM channel id for direct_message).
+ * for space_join, the federated DM channel id for direct_message, the remote
+ * origin for instance_connect).
  */
 export type EnsurePeeredCallerIntent =
   | { kind: 'user_action'; userId: string; reason: PeeringTriggerReason; target: string }
@@ -1627,3 +2111,36 @@ export interface TelemetryStatus {
    */
   askDue: boolean;
 }
+
+export type { DmSystemEvent } from './dmSystemEvents.js';
+export type { ChannelSystemEvent } from './channelSystemEvents.js';
+
+// ─── Federation peer state (docs/systems/federation.md, "Peer state") ────────
+
+/** Every value `federation_peers.status` takes. */
+export type FederationPeerStatus =
+  | 'pending'
+  | 'awaiting_approval'
+  | 'active'
+  | 'unreachable'
+  | 'needs_attention'
+  | 'rejected'
+  | 'revoked';
+
+/** Why a peer is in `needs_attention`. */
+export type FederationNeedsAttentionReason = 'auth_failures' | 'peer_reset_detected' | 'repeer_incomplete';
+
+/**
+ * Why a peer is `rejected`. `denied_by_local_admin` is our own refusal; every
+ * other value is the remote refusing us, or holding an older peering with us
+ * that its admin has to reset (`stale_peering_on_remote`).
+ */
+export type FederationRejectedReason =
+  | 'denied_by_local_admin'
+  | 'denied_by_remote'
+  | 'revoked_by_remote'
+  | 'expired_on_remote'
+  | 'stale_peering_on_remote';
+
+/** `federation_peers.status_reason`: set for `needs_attention` and `rejected`, null otherwise. */
+export type FederationPeerStatusReason = FederationNeedsAttentionReason | FederationRejectedReason;

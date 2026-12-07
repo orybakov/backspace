@@ -19,7 +19,19 @@ type ModalType =
   | 'groupDmSettings'
   | 'userProfile'
   | 'connectAndJoin'
+  | 'memberRoles'
   | null;
+
+/**
+ * The space member a profile was opened for: the space, and that member's user
+ * id on the space's instance (a federated member's local replicated id there,
+ * not their home id). Surfaces that know they are showing a space member pass
+ * it so the profile can show the member's roles; everywhere else leaves it out.
+ */
+export interface ProfileMemberContext {
+  spaceId: string;
+  userId: string;
+}
 
 interface MobileStackEntry {
   screen: string;
@@ -48,11 +60,14 @@ interface UIState {
   imagePreviewUrl: string | null;
   userProfilePopout: {
     user: User | null;
+    /** The instance that issued `user` ('' = the page's own). */
+    origin: string;
     /** Rect of the element the card was opened from. The card places itself off
      *  this rect once it knows its own measured size — callers never compute
      *  coordinates, so no surface can drift by re-anchoring to itself. */
     anchor: AnchorRect | null;
     placement: Placement;
+    member: ProfileMemberContext | null;
   };
   toasts: Toast[];
   toggleSidebar: () => void;
@@ -63,7 +78,11 @@ interface UIState {
   setShowDms: (show: boolean) => void;
   openImagePreview: (url: string) => void;
   closeImagePreview: () => void;
-  openUserProfile: (user: User, anchor: AnchorRect, placement?: Placement) => void;
+  /**
+   * Show `user`'s profile: `origin` is the instance that issued the row, which
+   * every lookup and request the profile makes goes to or is keyed by.
+   */
+  openUserProfile: (user: User, origin: string, anchor: AnchorRect, placement?: Placement, member?: ProfileMemberContext) => void;
   closeUserProfile: () => void;
   addToast: (message: string, type?: 'info' | 'warning' | 'success', duration?: number, action?: ToastAction) => void;
   removeToast: (id: string) => void;
@@ -105,8 +124,10 @@ export const useUIStore = create<UIState>()(
       imagePreviewUrl: null,
       userProfilePopout: {
         user: null,
+        origin: '',
         anchor: null,
         placement: 'right',
+        member: null,
       },
       toasts: [],
 
@@ -133,19 +154,24 @@ export const useUIStore = create<UIState>()(
       openImagePreview: (url) => set({ activeModal: 'imagePreview', imagePreviewUrl: url }),
       closeImagePreview: () => set({ activeModal: null, imagePreviewUrl: null }),
 
-      openUserProfile: (user, anchor, placement = 'right') => {
+      openUserProfile: (user, origin, anchor, placement = 'right', member) => {
         if (get().isMobile) {
           // On mobile, push a full-screen user profile instead of a positioned popout
+          const params: Record<string, string> = { userId: user.id, origin };
+          if (member) {
+            params.spaceId = member.spaceId;
+            params.memberUserId = member.userId;
+          }
           set((state) => ({
-            mobileStack: [...state.mobileStack, { screen: 'user-profile', params: { userId: user.id } }],
+            mobileStack: [...state.mobileStack, { screen: 'user-profile', params }],
           }));
           history.pushState({ mobileScreen: 'user-profile' }, '');
         } else {
-          set({ userProfilePopout: { user, anchor, placement } });
+          set({ userProfilePopout: { user, origin, anchor, placement, member: member ?? null } });
         }
       },
       closeUserProfile: () => set({
-        userProfilePopout: { user: null, anchor: null, placement: 'right' }
+        userProfilePopout: { user: null, origin: '', anchor: null, placement: 'right', member: null }
       }),
 
       addToast: (message, type = 'info', duration = 5000, action) => {

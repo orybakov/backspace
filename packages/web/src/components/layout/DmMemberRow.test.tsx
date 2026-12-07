@@ -71,6 +71,7 @@ function renderRow(props: Partial<Parameters<typeof DmMemberRow>[0]> = {}) {
     <>
       <DmMemberRow
         member={member}
+        origin={props.origin ?? ''}
         isOwner={props.isOwner ?? false}
         isSelf={props.isSelf ?? false}
         callerIsOwner={props.callerIsOwner ?? false}
@@ -176,6 +177,12 @@ describe('DmMemberRow — visual markers', () => {
     expect(container.querySelector('[data-federation-globe]')).toBeTruthy();
     // Subtitle "@orbit.example"
     expect(container.textContent).toContain('@orbit.example');
+  });
+
+  it('shows a display name that contains "@" in full, without a globe', () => {
+    const { container } = renderRow({ member: makeUser({ displayName: 'kai@work' }) });
+    expect(container.textContent).toContain('kai@work');
+    expect(container.querySelector('svg')).toBeNull();
   });
 
   it('does NOT render the globe for native members', () => {
@@ -289,6 +296,7 @@ describe('DmMemberRow — profile popout anchoring', () => {
     // own coordinates once it knows how tall it is (see UserProfilePopout).
     expect(openUserProfileMock).toHaveBeenCalledWith(
       expect.objectContaining({ id: member.id }),
+      '',
       rect,
       'left',
     );

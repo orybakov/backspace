@@ -73,11 +73,6 @@
       "count": 2
     }
   },
-  "packages/server/src/routes/federation/events/calls.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/server/src/routes/federation/events/dispatch.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -90,7 +85,7 @@
   },
   "packages/server/src/routes/federation/events/friends.ts": {
     "prefer-const": {
-      "count": 3
+      "count": 1
     }
   },
   "packages/server/src/routes/federation/events/membership.ts": {
@@ -114,11 +109,6 @@
     }
   },
   "packages/server/src/routes/federation/handlers/peerHandshake.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
-  "packages/server/src/routes/federation/handlers/relay.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
     }
@@ -188,11 +178,6 @@
       "count": 1
     }
   },
-  "packages/server/src/utils/fileCleanup.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "packages/server/src/utils/spaceInviteSnapshot.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 7
@@ -205,12 +190,12 @@
   },
   "packages/server/src/ws/events.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 8
+      "count": 6
     }
   },
   "packages/server/src/ws/handler.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 3
+      "count": 2
     }
   },
   "packages/server/test/federation-e2e-call-addressing.test.ts": {
@@ -253,7 +238,7 @@
   },
   "packages/web/src/components/chat/FriendsPage.test.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 8
+      "count": 6
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 2
@@ -281,7 +266,7 @@
   },
   "packages/web/src/components/chat/MessageList.tsx": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/web/src/components/chat/OuterSpaceSection.test.tsx": {
@@ -302,9 +287,6 @@
   "packages/web/src/components/layout/ChannelSidebar.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "packages/web/src/components/layout/DmListItem.tsx": {
@@ -356,11 +338,6 @@
   "packages/web/src/components/modals/CategorySettingsModal.tsx": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    }
-  },
-  "packages/web/src/components/modals/ChannelSettingsModal.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "packages/web/src/components/modals/ConnectedInstances.tsx": {
@@ -419,9 +396,6 @@
     }
   },
   "packages/web/src/components/modals/spaceSettingsPanels/OverviewPanel.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
     "react-hooks/exhaustive-deps": {
       "count": 1
     }
@@ -432,11 +406,6 @@
     }
   },
   "packages/web/src/components/ui/ContextMenuRenderer.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/web/src/components/ui/PermissionsEditor.tsx": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -491,7 +460,7 @@
       "count": 3
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 6
+      "count": 4
     }
   },
   "packages/web/src/hooks/useMascotAnimation.ts": {
@@ -511,10 +480,10 @@
   },
   "packages/web/src/hooks/useWebSocket.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 23
+      "count": 20
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 4
+      "count": 3
     }
   },
   "packages/web/src/i18n/formatters.ts": {
@@ -529,7 +498,7 @@
   },
   "packages/web/src/stores/chatStore.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 5
+      "count": 2
     }
   },
   "packages/web/src/stores/directoryStore.test.ts": {
@@ -557,20 +526,12 @@
       "count": 1
     }
   },
-  "packages/web/src/stores/socialStore.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/web/src/stores/spaceStore.dmAlternatives.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },
   "packages/web/src/stores/spaceStore.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -609,11 +570,6 @@
   "packages/web/src/utils/dmFormatters.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 5
-    }
-  },
-  "packages/web/src/utils/dmOriginFailover.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
     }
   },
   "packages/web/src/utils/livekitInternals.ts": {

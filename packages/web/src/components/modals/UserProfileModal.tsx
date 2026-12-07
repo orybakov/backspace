@@ -1,60 +1,37 @@
 import { profilePresentation } from '../../utils/profilePresentation';
 import { useCanonicalUserView } from '../../utils/userViewLookup';
+import { getFriendshipStatus, type FriendshipStatus } from '../../utils/friendshipStatus';
+import { ProfileSpaceNickname } from '../ui/ProfileSpaceNickname';
 import React, { useEffect, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFormatters } from '../../i18n/formatters';
 import { describeError } from '../../i18n/errors';
 import { useNavigate } from 'react-router-dom';
-import ReactMarkdown from 'react-markdown';
 import type { User } from '@backspace/shared';
 import { Avatar } from '../ui/Avatar';
 import { Username } from '../ui/Username';
-import { useUIStore } from '../../stores/uiStore';
-import { useSpaceStore, getApiForOrigin, resolveUserOrigin } from '../../stores/spaceStore';
+import { ProfileBio } from '../ui/ProfileBio';
+import { useUIStore, type ProfileMemberContext } from '../../stores/uiStore';
+import { useSpaceStore, getApiForOrigin } from '../../stores/spaceStore';
 import { api } from '../../api/client';
-import { useSocialStore, type TaggedFriend, type TaggedFriendRequest } from '../../stores/socialStore';
-import { useAuthStore } from '../../stores/authStore';
+import { useSocialStore } from '../../stores/socialStore';
+import { useSelfIdentity } from '../../stores/authStore';
 import { getAvatarGradient, getSpaceGradient, adjustColor, mutedGradient } from '../../utils/gradients';
-import { parseFederatedUsername, isSelf, canonicalUserMatch, canonicalUserKey } from '../../utils/identity';
+import { parseFederatedUsername, userKey } from '../../utils/identity';
+import { openDirectMessage } from '../../utils/openDirectMessage';
+import { normalizeUserAssets } from '../../utils/assetUrls';
 import { loadFederatedMutuals, type TaggedMutualFriend, type MutualSpace } from '../../utils/mutuals';
+import { friendRequestTarget } from '../../utils/friendRequestTarget';
 import { presenceLabel } from '../../i18n/presence';
+import { replaceEmojiShortcodes, useEmojiShortcodeNames } from '../../utils/emojiShortcodes';
+import { getProfileMember, useProfileMemberRoles } from '../../hooks/useProfileMember';
+import { useShownStatus } from '../../hooks/useShownStatus';
+import { ProfileRoles } from '../ui/ProfileRoles';
 
 type Tab = 'about' | 'friends' | 'spaces';
 
-type FriendshipStatus =
-  | { state: 'self' }
-  | { state: 'friends'; friend: TaggedFriend }
-  | { state: 'outbound_pending'; request: TaggedFriendRequest }
-  | { state: 'inbound_pending'; request: TaggedFriendRequest }
-  | { state: 'none' };
-
-function getFriendshipStatus(
-  viewedUser: User,
-  currentUser: User | null,
-  friends: TaggedFriend[],
-  requests: TaggedFriendRequest[],
-): FriendshipStatus {
-  if (!currentUser) return { state: 'none' };
-  if (isSelf(viewedUser, currentUser)) return { state: 'self' };
-
-  const friend = friends.find(f => canonicalUserMatch(f, viewedUser));
-  if (friend) return { state: 'friends', friend };
-
-  const request = requests.find(r =>
-    r.user && canonicalUserMatch(r.user, viewedUser)
-  );
-  if (request?.user) {
-    // request.user is the OTHER party. If their ID === toId, then I am fromId (outbound)
-    const isOutbound = request.user.id === request.toId;
-    return isOutbound
-      ? { state: 'outbound_pending', request }
-      : { state: 'inbound_pending', request };
-  }
-
-  return { state: 'none' };
-}
-
 export function UserProfileModal() {
+  useEmojiShortcodeNames();
   const { t } = useTranslation(['social', 'common']);
   const activeModal = useUIStore((s) => s.activeModal);
   const modalData = useUIStore((s) => s.modalData);
@@ -62,24 +39,23 @@ export function UserProfileModal() {
   const addToast = useUIStore((s) => s.addToast);
   const navigate = useNavigate();
   const f = useFormatters();
-  const addDmChannel = useSpaceStore((s) => s.addDmChannel);
   const friends = useSocialStore((s) => s.friends);
   const requests = useSocialStore((s) => s.requests);
   const sendFriendRequest = useSocialStore((s) => s.sendFriendRequest);
   const removeFriend = useSocialStore((s) => s.removeFriend);
   const updateFriendRequest = useSocialStore((s) => s.updateFriendRequest);
   const cancelFriendRequest = useSocialStore((s) => s.cancelFriendRequest);
-  const currentUser = useAuthStore((s) => s.user);
+  const self = useSelfIdentity();
 
   const [loadedUser, setUser] = useState<User | null>(null);
-  const canonicalUser = useCanonicalUserView(loadedUser);
+  const [userOrigin, setUserOrigin] = useState('');
+  const canonicalUser = useCanonicalUserView(loadedUser, userOrigin);
   // Native home views include live WS changes. A remote cache may carry
   // different instance-local IDs/assets: keep the serving identity and only
   // adopt its canonical, asset-free style here.
   const user = loadedUser && canonicalUser
     ? loadedUser.homeInstance ? { ...loadedUser, profileStyle: canonicalUser.profileStyle, cosmetics: (canonicalUser.profileUpdatedAt ?? 0) >= (loadedUser.profileUpdatedAt ?? 0) && canonicalUser.cosmetics !== undefined ? canonicalUser.cosmetics : loadedUser.cosmetics } : canonicalUser
     : loadedUser;
-  const [userOrigin, setUserOrigin] = useState('');
   const [activeTab, setActiveTab] = useState<Tab>('about');
   const [mutualFriends, setMutualFriends] = useState<TaggedMutualFriend[]>([]);
   const [mutualSpaces, setMutualSpaces] = useState<MutualSpace[]>([]);
@@ -90,10 +66,14 @@ export function UserProfileModal() {
   const userId = modalData?.userId as string | undefined;
   const passedUser = modalData?.user as User | undefined;
   const passedOrigin = (modalData?.origin as string | undefined) ?? '';
+  const memberContext = (modalData?.member as ProfileMemberContext | null | undefined) ?? null;
+  const memberSpaceId = memberContext?.spaceId;
+  const memberUserId = memberContext?.userId;
+  const roles = useProfileMemberRoles(memberContext);
 
   // Determine friendship status (federation-safe canonical matching)
   const friendship: FriendshipStatus = user
-    ? getFriendshipStatus(user, currentUser, friends, requests)
+    ? getFriendshipStatus({ viewedUser: user, origin: userOrigin, self, friends, requests })
     : { state: 'none' };
 
   const loadUser = useCallback(async (id: string, origin: string, isCurrent: () => boolean) => {
@@ -101,12 +81,13 @@ export function UserProfileModal() {
       const cacheAtRequest = useSpaceStore.getState().userViews;
       const targetApi = getApiForOrigin(origin);
       const u = await targetApi.users.get(id);
+      // Another instance's assets as absolute URLs, like every other row.
+      if (origin) normalizeUserAssets(u, origin);
       if (!isCurrent()) return;
-      const key = canonicalUserKey(u);
-      // Entry objects are replaced on upsert. A WS update/reset that landed
-      // during this GET outranks its earlier snapshot, including same-ms writes.
-      const cacheChanged = useSpaceStore.getState().userViews.get(key) !== cacheAtRequest.get(key);
-      if (!cacheChanged) useSpaceStore.getState().upsertUserView(u, origin);
+      const key = userKey(u, origin);
+      if (useSpaceStore.getState().userViews.get(key) === cacheAtRequest.get(key)) {
+        useSpaceStore.getState().upsertUserView(u, origin);
+      }
       setUser(u);
     } catch {
       // User not found
@@ -131,18 +112,27 @@ export function UserProfileModal() {
     let active = true;
     if (isOpen && userId) {
       setActiveTab('about');
-      const origin = passedOrigin || (passedUser ? resolveUserOrigin(passedUser) : '');
+      // Opened with ids only (the mobile profile screen): a space member's
+      // user comes from the space it was opened in, whose instance is the one
+      // that id belongs to. Looking it up on the home instance would miss for
+      // any member of a federated space.
+      const fromSpace = !passedUser && memberSpaceId && memberUserId
+        ? getProfileMember({ spaceId: memberSpaceId, userId: memberUserId })
+        : undefined;
+      const knownUser = passedUser ?? fromSpace?.row.user;
+      // The instance that issued the row: every opener names it; a member
+      // opened by ids alone is its space's.
+      const origin = passedUser || !fromSpace ? passedOrigin : fromSpace.origin;
       setUserOrigin(origin);
-      if (passedUser) setUser(passedUser);
-      else setUser(null);
-      // Discover can carry a stale snapshot even after a successful save.
-      // Refresh native profiles on open. Remote snapshots retain the existing
-      // no-local-ID-lookup contract to avoid cross-instance 404s/misattribution.
-      if (!passedUser || !passedUser.homeInstance) loadUser(userId, origin, () => active);
-      loadMutuals(userId, passedUser);
+      // Use a user already in hand (avoids 404 for federated users on local API)
+      setUser(knownUser ?? null);
+      // A passed native snapshot (e.g. Discover) may carry a stale profile
+      // style; a member row is already live and needs no request.
+      if (!knownUser || (passedUser && !passedUser.homeInstance)) loadUser(userId, origin, () => active);
+      loadMutuals(userId, knownUser);
     }
     return () => { active = false; };
-  }, [isOpen, userId, passedUser, passedOrigin, loadUser, loadMutuals]);
+  }, [isOpen, userId, passedUser, passedOrigin, memberSpaceId, memberUserId, loadUser, loadMutuals]);
 
   // Reset on close
   useEffect(() => {
@@ -164,16 +154,18 @@ export function UserProfileModal() {
     return () => document.removeEventListener('keydown', handleKey);
   }, [isOpen, closeModal]);
 
+  const shownStatus = useShownStatus(user, userOrigin, user?.status);
+
   if (!isOpen || !user) return null;
 
   const { baseName, domain } = parseFederatedUsername(user.username);
   const displayName = user.displayName ?? baseName;
   const presentation = profilePresentation(user);
 
-  // Banner — use correct API client for remote users
-  const profileApi = getApiForOrigin(userOrigin);
+  // Banner. Another instance's assets are absolute URLs
+  // (`normalizeUserAssets`); a bare filename is the page's own instance's.
   const bannerSrc = user.banner
-    ? (user.banner.startsWith('http') ? user.banner : profileApi.uploads.url(user.banner))
+    ? (user.banner.startsWith('http') || user.banner.startsWith('/') ? user.banner : api.uploads.url(user.banner))
     : null;
   const bannerFallback = user.accentColor
     ? mutedGradient(user.accentColor, adjustColor(user.accentColor, -40))
@@ -184,31 +176,19 @@ export function UserProfileModal() {
 
   const handleSendMessage = async () => {
     try {
-      const existing = useSpaceStore.getState().findExistingDmForUser(user);
-      if (existing) {
-        useUIStore.getState().setShowDms(true);
-        closeModal();
-        navigate(`/channels/@me/${existing.dm.id}`);
-        return;
-      }
-      const channel = await api.dm.create({
-        userId: user.homeInstance ? undefined : user.id,
-        homeUserId: user.homeUserId ?? undefined,
-        homeInstance: user.homeInstance ?? undefined,
-      });
-      addDmChannel(channel);
+      const rowId = await openDirectMessage(user, userOrigin);
       useUIStore.getState().setShowDms(true);
       closeModal();
-      navigate(`/channels/@me/${channel.id}`);
+      navigate(`/channels/@me/${rowId}`);
     } catch (err) {
-      console.error('Failed to create DM channel:', err);
+      addToast(t('social:sendMessage.failed', { reason: describeError(err) }), 'warning');
     }
   };
 
   const handleAddFriend = async () => {
     setFriendActionLoading(true);
     try {
-      await sendFriendRequest(user.username);
+      await sendFriendRequest(friendRequestTarget(user, userOrigin));
     } catch (err) {
       addToast(describeError(err), 'warning');
     } finally {
@@ -219,7 +199,7 @@ export function UserProfileModal() {
   const handleRemoveFriend = async () => {
     if (friendship.state !== 'friends') return;
     setFriendActionLoading(true);
-    try { await removeFriend(friendship.friend.id); }
+    try { await removeFriend(friendship.friend, friendship.friend._instanceOrigin); }
     catch (err) { addToast(describeError(err), 'warning'); }
     finally { setFriendActionLoading(false); }
   };
@@ -227,7 +207,7 @@ export function UserProfileModal() {
   const handleCancelRequest = async () => {
     if (friendship.state !== 'outbound_pending') return;
     setFriendActionLoading(true);
-    try { await cancelFriendRequest(friendship.request.id); }
+    try { await cancelFriendRequest(friendship.request.id, friendship.request._instanceOrigin); }
     catch (err) { addToast(describeError(err), 'warning'); }
     finally { setFriendActionLoading(false); }
   };
@@ -235,7 +215,7 @@ export function UserProfileModal() {
   const handleAcceptRequest = async () => {
     if (friendship.state !== 'inbound_pending') return;
     setFriendActionLoading(true);
-    try { await updateFriendRequest(friendship.request.id, 'accepted'); }
+    try { await updateFriendRequest(friendship.request.id, friendship.request._instanceOrigin, 'accepted'); }
     catch (err) { addToast(describeError(err), 'warning'); }
     finally { setFriendActionLoading(false); }
   };
@@ -243,13 +223,13 @@ export function UserProfileModal() {
   const handleDeclineRequest = async () => {
     if (friendship.state !== 'inbound_pending') return;
     setFriendActionLoading(true);
-    try { await updateFriendRequest(friendship.request.id, 'declined'); }
+    try { await updateFriendRequest(friendship.request.id, friendship.request._instanceOrigin, 'declined'); }
     catch (err) { addToast(describeError(err), 'warning'); }
     finally { setFriendActionLoading(false); }
   };
 
   const handleViewFriend = (friend: TaggedMutualFriend) => {
-    const friendOrigin = friend._instanceOrigin || resolveUserOrigin(friend);
+    const friendOrigin = friend._instanceOrigin;
     setUserOrigin(friendOrigin);
     setUser(friend);
     loadMutuals(friend.id, friend);
@@ -299,7 +279,7 @@ export function UserProfileModal() {
             src={user.avatar}
             name={displayName}
             size={96}
-            status={user.status as 'online' | 'idle' | 'dnd' | 'offline' | null}
+            status={shownStatus}
             userId={user.homeUserId ?? user.id}
             user={user}
             profileFrame={presentation.frame}
@@ -308,16 +288,14 @@ export function UserProfileModal() {
           />
 
           <div className="mb-3">
-            <Username
-              username={displayName}
-              className="profile-name text-[20px] font-bold leading-tight"
-            />
+            <ProfileSpaceNickname member={memberContext} />
+            <span className="profile-name text-[20px] font-bold leading-tight">{displayName}</span>
             <div className="text-[14px] text-txt-tertiary mt-0.5">
               <Username username={user.username} showAt className="text-[14px] text-txt-tertiary" />
             </div>
             {user.customStatus && (
               <div className="profile-custom-status text-[13px] text-txt-secondary italic mt-1">
-                {user.customStatus}
+                {replaceEmojiShortcodes(user.customStatus)}
               </div>
             )}
           </div>
@@ -358,21 +336,11 @@ export function UserProfileModal() {
                   <span className="text-[11px] uppercase tracking-wide font-semibold text-txt-tertiary">
                     {t('social:profile.aboutMe')}
                   </span>
-                  <div className="text-[13px] text-txt-secondary mt-1 whitespace-pre-wrap break-words leading-relaxed [&_strong]:font-semibold [&_strong]:text-txt-primary [&_em]:italic [&_a]:text-accent-primary [&_a]:underline">
-                    <ReactMarkdown
-                      allowedElements={['p', 'strong', 'em', 'a', 'br']}
-                      unwrapDisallowed
-                      components={{
-                        a: ({ href, children }) => (
-                          <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
-                        ),
-                      }}
-                    >
-                      {user.bio}
-                    </ReactMarkdown>
-                  </div>
+                  <ProfileBio bio={user.bio} />
                 </div>
               )}
+
+              <ProfileRoles roles={roles} />
 
               {/* Member Since */}
               <div>
@@ -510,49 +478,52 @@ export function UserProfileModal() {
           )}
         </div>
 
-        {/* Action buttons */}
-        <div className="flex-shrink-0 px-5 py-3 border-t border-white/[0.06] flex gap-2">
-          <button
-            onClick={handleSendMessage}
-            className="flex-1 py-2 rounded-lg text-[13px] font-medium text-white bg-accent-primary hover:bg-accent-primary/80 transition-colors"
-          >
-            {t('social:profile.sendMessage')}
-          </button>
-
-          {friendship.state === 'none' && (
-            <button onClick={handleAddFriend} disabled={friendActionLoading}
-              className="flex-1 py-2 rounded-lg text-[13px] font-medium text-txt-primary border border-white/[0.08] bg-white/[0.06] hover:bg-white/[0.10] transition-colors disabled:opacity-50">
-              {friendActionLoading ? '...' : t('social:profile.addFriend')}
+        {/* Action buttons. Your own profile offers none: nobody messages or
+            befriends themselves. */}
+        {friendship.state !== 'self' && (
+          <div className="flex-shrink-0 px-5 py-3 border-t border-white/[0.06] flex gap-2">
+            <button
+              onClick={handleSendMessage}
+              className="flex-1 py-2 rounded-lg text-[13px] font-medium text-white bg-accent-primary hover:bg-accent-primary/80 transition-colors"
+            >
+              {t('social:profile.sendMessage')}
             </button>
-          )}
 
-          {friendship.state === 'outbound_pending' && (
-            <button onClick={handleCancelRequest} disabled={friendActionLoading}
-              className="flex-1 py-2 rounded-lg text-[13px] font-medium text-amber-400 border border-amber-400/30 hover:bg-amber-400/10 transition-colors disabled:opacity-50">
-              {friendActionLoading ? '...' : t('social:request.cancel')}
-            </button>
-          )}
-
-          {friendship.state === 'inbound_pending' && (
-            <>
-              <button onClick={handleAcceptRequest} disabled={friendActionLoading}
-                className="flex-1 py-2 rounded-lg text-[13px] font-medium text-white bg-accent-primary hover:bg-accent-primary/80 transition-colors disabled:opacity-50">
-                {friendActionLoading ? '...' : t('common:actions.accept')}
+            {friendship.state === 'none' && (
+              <button onClick={handleAddFriend} disabled={friendActionLoading}
+                className="flex-1 py-2 rounded-lg text-[13px] font-medium text-txt-primary border border-white/[0.08] bg-white/[0.06] hover:bg-white/[0.10] transition-colors disabled:opacity-50">
+                {friendActionLoading ? '...' : t('social:profile.addFriend')}
               </button>
-              <button onClick={handleDeclineRequest} disabled={friendActionLoading}
-                className="py-2 px-3 rounded-lg text-[13px] font-medium text-txt-tertiary border border-white/[0.06] hover:bg-white/[0.06] transition-colors disabled:opacity-50">
-                {friendActionLoading ? '...' : t('social:request.ignore')}
-              </button>
-            </>
-          )}
+            )}
 
-          {friendship.state === 'friends' && (
-            <button onClick={handleRemoveFriend} disabled={friendActionLoading}
-              className="flex-1 py-2 rounded-lg text-[13px] font-medium text-txt-danger border border-txt-danger/30 hover:bg-txt-danger/10 transition-colors disabled:opacity-50">
-              {friendActionLoading ? '...' : t('social:friend.remove')}
-            </button>
-          )}
-        </div>
+            {friendship.state === 'outbound_pending' && (
+              <button onClick={handleCancelRequest} disabled={friendActionLoading}
+                className="flex-1 py-2 rounded-lg text-[13px] font-medium text-amber-400 border border-amber-400/30 hover:bg-amber-400/10 transition-colors disabled:opacity-50">
+                {friendActionLoading ? '...' : t('social:request.cancel')}
+              </button>
+            )}
+
+            {friendship.state === 'inbound_pending' && (
+              <>
+                <button onClick={handleAcceptRequest} disabled={friendActionLoading}
+                  className="flex-1 py-2 rounded-lg text-[13px] font-medium text-white bg-accent-primary hover:bg-accent-primary/80 transition-colors disabled:opacity-50">
+                  {friendActionLoading ? '...' : t('common:actions.accept')}
+                </button>
+                <button onClick={handleDeclineRequest} disabled={friendActionLoading}
+                  className="py-2 px-3 rounded-lg text-[13px] font-medium text-txt-tertiary border border-white/[0.06] hover:bg-white/[0.06] transition-colors disabled:opacity-50">
+                  {friendActionLoading ? '...' : t('social:request.ignore')}
+                </button>
+              </>
+            )}
+
+            {friendship.state === 'friends' && (
+              <button onClick={handleRemoveFriend} disabled={friendActionLoading}
+                className="flex-1 py-2 rounded-lg text-[13px] font-medium text-txt-danger border border-txt-danger/30 hover:bg-txt-danger/10 transition-colors disabled:opacity-50">
+                {friendActionLoading ? '...' : t('social:friend.remove')}
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
     </div>

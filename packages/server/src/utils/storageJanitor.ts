@@ -1,12 +1,17 @@
 import fs from 'fs';
 import path from 'path';
-import { and, eq, inArray, isNotNull, isNull, lt, lte } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, lt, lte, notExists } from 'drizzle-orm';
 import { FileStore } from '@tus/file-store';
 import { config } from '../config.js';
 import { getDb, getRawDb, schema } from '../db/index.js';
 import { deleteUploadFile, deleteAttachmentFiles } from './fileCleanup.js';
 import { generateSnowflake } from './snowflake.js';
 import { federationFetch } from './federationFetch.js';
+import { MUTATION_LOG_RETENTION_MS } from './federationOutbox.js';
+import { expireOutboxQueues } from './federationOutboxQueue.js';
+import { sweepAppliedEvents } from './federationAppliedEvents.js';
+import { sweepSubjectClocks } from './federationSubjectClock.js';
+import { cleanupUnusedStickerAssets } from './stickerAssets.js';
 import type { StorageStats, StorageBreakdown, OrphanedFile, CleanupResult } from '@backspace/shared';
 
 const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg', '.ico', '.bmp', '.avif']);
@@ -364,6 +369,13 @@ export function cleanupStorage(dryRun: boolean): CleanupResult {
     deletedAttachmentRecords++;
   }
 
+  // Phase 4: Sticker assets no collection, message or reaction on this
+  // instance names any more, past their grace period (utils/stickerAssets.ts).
+  const stickers = cleanupUnusedStickerAssets(dryRun);
+  deletedFiles += stickers.deletedFiles;
+  freedBytes += stickers.freedBytes;
+  errors.push(...stickers.errors);
+
   return {
     dryRun,
     deletedFiles,
@@ -414,24 +426,78 @@ export function cleanupOldMedia(maxAgeDays: number, dryRun: boolean): CleanupRes
 }
 
 /**
- * Delete expired federation outbox entries (expiresAt < now).
- * Returns the number of rows deleted.
+ * Delete federation outbox rows past their relay TTL, by queue: see
+ * `expireOutboxQueues`. Returns the number of rows deleted.
  */
-export function cleanupFederationOutbox(): number {
-  const db = getDb();
-  const result = db.delete(schema.federationOutbox)
-    .where(lt(schema.federationOutbox.expiresAt, Date.now()))
-    .run();
-  return result.changes;
+export function cleanupFederationOutbox(now: number = Date.now()): number {
+  return expireOutboxQueues(now);
 }
 
 /**
- * Delete federation mutation log entries older than `retentionDays` (default 90).
+ * How old an `initiatedBy = 'auto'` pending peer row must be before
+ * cleanupUnusedAutoPendingPeers may remove it. One hour, the same grace
+ * UNLINKED_AGE_MS gives an upload that was never attached to a message, and the
+ * janitor's own interval: a row that local traffic has just created is never
+ * swept on the sweep that first sees it, and the worker has made several
+ * handshake attempts on it (immediately, then 1m, 5m, 15m later) before it can go.
+ */
+export const AUTO_PENDING_PEER_GRACE_MS = 60 * 60 * 1000;
+
+/**
+ * Remove `pending` peer rows with `initiatedBy = 'auto'` that nothing is
+ * waiting on: older than AUTO_PENDING_PEER_GRACE_MS, with no outbox entry, and
+ * no handshake with the origin in flight (that handshake still writes to the
+ * row). Broadcasts are not queued onto pending peers (`queueOutboxEvent`), so
+ * every entry on such a row was addressed to that origin and waits on its
+ * handshake. A row with none is what local traffic leaves behind once its
+ * events have expired at the relay TTL; left alone it lives forever and makes
+ * an admin's `/peer/initiate` for the origin a takeover of a dead row. Rows an
+ * admin or the remote created, and auto rows that have left `pending`, are
+ * never touched. Returns the number of rows removed.
+ */
+export function cleanupUnusedAutoPendingPeers(
+  isHandshakeInFlight: (origin: string) => boolean,
+  now: number = Date.now(),
+): number {
+  const db = getDb();
+  const unusedRowConditions = and(
+    eq(schema.federationPeers.status, 'pending'),
+    eq(schema.federationPeers.initiatedBy, 'auto'),
+    lt(schema.federationPeers.createdAt, now - AUTO_PENDING_PEER_GRACE_MS),
+    notExists(
+      db.select({ id: schema.federationOutbox.id })
+        .from(schema.federationOutbox)
+        .where(eq(schema.federationOutbox.peerId, schema.federationPeers.id)),
+    ),
+  );
+
+  const candidates = db
+    .select({ id: schema.federationPeers.id, origin: schema.federationPeers.origin })
+    .from(schema.federationPeers)
+    .where(unusedRowConditions)
+    .all()
+    .filter((peer) => !isHandshakeInFlight(peer.origin));
+
+  let removed = 0;
+  for (const peer of candidates) {
+    const deleted = db.delete(schema.federationPeers)
+      .where(and(eq(schema.federationPeers.id, peer.id), unusedRowConditions))
+      .run();
+    if (deleted.changes > 0) {
+      removed += 1;
+      console.log(`[storage-janitor] Removed unused auto-created pending peer row for ${peer.origin}`);
+    }
+  }
+  return removed;
+}
+
+/**
+ * Delete federation mutation log entries older than `MUTATION_LOG_RETENTION_MS`.
  * Returns the number of rows deleted.
  */
-export function cleanupFederationMutationLog(retentionDays: number = 90): number {
+export function cleanupFederationMutationLog(): number {
   const db = getDb();
-  const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
+  const cutoff = Date.now() - MUTATION_LOG_RETENTION_MS;
   const result = db.delete(schema.federationMutationLog)
     .where(lt(schema.federationMutationLog.mutatedAt, cutoff))
     .run();
@@ -716,7 +782,7 @@ export function cleanupSoftDeletedDmChannels(): number {
 
       purged++;
     } catch (err) {
-      console.error(`[storage-janitor] Failed to purge soft-deleted DM channel ${channel.id}:`, err);
+      console.error('[storage-janitor] Failed to purge soft-deleted DM channel %s:', channel.id, err);
     }
   }
 
@@ -883,21 +949,35 @@ let lastStorageCleanupAt = 0;
  * Run all periodic federation/GC cleanup tasks:
  *  - Expired outbox entries
  *  - Old mutation log entries
+ *  - Applied-event ledger rows past their retention (sweepAppliedEvents)
+ *  - Member and friend clock rows past their retention (sweepSubjectClocks)
  *  - Stale file queue entries
  *  - Soft-deleted DM channels past grace period
- *  - Once-per-day: cleanupStorage (orphan files + unlinked + dangling)
+ *  - Unused auto-created pending peer rows (cleanupUnusedAutoPendingPeers)
+ *  - Once-per-day: cleanupStorage (orphan files + unlinked + dangling + unused stickers)
  */
 export async function runFederationJanitor(): Promise<void> {
   try {
     const outbox = cleanupFederationOutbox();
     const mutLog = cleanupFederationMutationLog();
+    const appliedEvents = sweepAppliedEvents();
+    const subjectClocks = sweepSubjectClocks();
     const fileQ = cleanupFederationFileQueue();
     const dmGc = cleanupSoftDeletedDmChannels();
 
-    const total = outbox + mutLog + fileQ + dmGc;
+    // After the outbox expiry above, so a row whose last real entry just hit
+    // its TTL goes in the same sweep.
+    const { isHandshakeInFlight } = await import('./federationPeering.js');
+    const pendingPeers = cleanupUnusedAutoPendingPeers(isHandshakeInFlight);
+    if (pendingPeers > 0) {
+      const { connectionManager } = await import('../ws/handler.js');
+      connectionManager.sendToAdmins({ type: 'federation_peers_changed' as const });
+    }
+
+    const total = outbox + mutLog + appliedEvents + subjectClocks + fileQ + dmGc + pendingPeers;
     if (total > 0) {
       console.log(
-        `[storage-janitor] Federation GC sweep: outbox=${outbox} mutationLog=${mutLog} fileQueue=${fileQ} dmChannels=${dmGc}`,
+        `[storage-janitor] Federation GC sweep: outbox=${outbox} mutationLog=${mutLog} appliedEvents=${appliedEvents} subjectClocks=${subjectClocks} fileQueue=${fileQ} dmChannels=${dmGc} pendingPeers=${pendingPeers}`,
       );
     }
 

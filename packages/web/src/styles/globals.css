@@ -225,16 +225,35 @@
       inset 0 1px 0 var(--glass-highlight);
   }
 
-  /* Modal glass — center-screen dialogs with backdrop */
+  /* Modal glass — center-screen dialogs with backdrop.
+     The blur and the tint sit on a layer behind the dialog's content
+     (::before), not on the dialog itself. An element with backdrop-filter
+     is the backdrop root for everything inside it, so a glass control
+     inside the dialog (a Save/Discard pill over scrolling rows) would blur
+     nothing. With the filter on the layer, nested glass works: see
+     design-system.md, "Nested glass". `position: relative` places the layer
+     and loses to a `fixed`/`absolute` utility on the dialog; `isolation`
+     keeps the layer behind the content without making the dialog a
+     backdrop root. */
   .glass-modal {
-    -webkit-backdrop-filter: blur(20px) saturate(120%);
-    backdrop-filter: blur(20px) saturate(120%);
-    background: var(--glass-modal-bg);
+    position: relative;
+    isolation: isolate;
     border: 1px solid var(--glass-border);
     box-shadow:
       0 4px 16px rgba(0, 0, 0, 0.30),
       0 12px 40px rgba(0, 0, 0, 0.20),
       inset 0 1px 0 var(--glass-highlight);
+  }
+  .glass-modal::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    -webkit-backdrop-filter: blur(20px) saturate(120%);
+    backdrop-filter: blur(20px) saturate(120%);
+    background: var(--glass-modal-bg);
   }
 
   /* Reaction pill glass — lighter blur for small inline elements */
@@ -248,6 +267,15 @@
   .glass-pill:hover {
     background: rgba(255, 255, 255, 0.10);
     border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  /* Drop scrim — blurred, tinted veil over a chat region while files are
+     dragged onto it. A scrim, not a surface: it carries no border or shadow,
+     the dashed frame and the glass-bubble label inside it are the controls. */
+  .drop-scrim {
+    -webkit-backdrop-filter: blur(12px) saturate(110%);
+    backdrop-filter: blur(12px) saturate(110%);
+    background: var(--glass-bg);
   }
   .glass-pill-mine {
     background: rgba(134, 239, 172, 0.10);
@@ -355,7 +383,7 @@
     backdrop-filter: none;
     background: rgb(var(--bg-elevated));
   }
-  .glass-modal {
+  .glass-modal::before {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     background: rgb(var(--bg-elevated));
@@ -364,6 +392,11 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     background: rgb(var(--bg-elevated));
+  }
+  .drop-scrim {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: rgb(var(--bg-elevated) / 0.92);
   }
 }
 
@@ -499,11 +532,13 @@
 .skeleton-bar    { height: 12px; border-radius: 6px; }
 .skeleton-block  { border-radius: 8px; }
 
-@keyframes search-flash {
+/* Jump-to-message flash: the row a search result or a reply preview jumped to.
+   MessageList adds the class and removes it on animationend. */
+@keyframes message-jump-flash {
   0% { background-color: rgb(var(--accent-primary) / 0.2); }
   100% { background-color: transparent; }
 }
-.search-highlight { animation: search-flash 2s ease-out; }
+.message-jump-highlight { animation: message-jump-flash 2s ease-out; }
 
 @keyframes stepForward {
   from { transform: translateX(24px); opacity: 0; }

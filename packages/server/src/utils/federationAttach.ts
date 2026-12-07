@@ -1,4 +1,3 @@
-import { readCosmetics, type Cosmetics, isProfileStyle, type ProfileStyle } from '@backspace/shared';
 import { buildFederationHeaders, verifySignature, getOurOrigin } from './federationAuth.js';
 import { federationFetch } from './federationFetch.js';
 
@@ -60,55 +59,4 @@ export async function verifyAttachProofWithPeer(
     // fall through
   }
   return { valid: false };
-}
-
-/**
- * Fetch the home instance's current profile for a native user via the
- * existing POST /api/federation/users/by-home-id endpoint. Best-effort:
- * null on any failure — re-attach proceeds without an initial profile
- * (the next profile_update relay fills it).
- */
-export async function fetchHomeProfileByHomeId(
-  peer: PeerForAttach,
-  homeUserId: string,
-): Promise<{ username: string; profile: { displayName: string | null; avatar: string | null; avatarColor: string | null; banner: string | null; bio: string | null; profileStyle?: ProfileStyle | null; cosmetics?: Cosmetics | null } } | null> {
-  const body = JSON.stringify({ homeUserId });
-  const headers = buildFederationHeaders(body, peer.hmacSecret, getOurOrigin());
-
-  let res: Response;
-  try {
-    res = await federationFetch(peer.origin, '/api/federation/users/by-home-id', {
-      method: 'POST',
-      headers,
-      body,
-      signal: AbortSignal.timeout(10_000),
-    }, 'approved');
-  } catch {
-    return null;
-  }
-  if (!res.ok) return null;
-
-  try {
-    const parsed = await res.json() as {
-      found?: boolean;
-      user?: { username?: string; profile?: { displayName?: string | null; avatar?: string | null; avatarColor?: string | null; banner?: string | null; bio?: string | null; profileStyle?: unknown; cosmetics?: unknown } };
-    };
-    if (!parsed.found || !parsed.user || typeof parsed.user.username !== 'string' || !parsed.user.profile) return null;
-    const p = parsed.user.profile;
-    if (p.profileStyle !== undefined && p.profileStyle !== null && !isProfileStyle(p.profileStyle)) return null;
-    return {
-      username: parsed.user.username,
-      profile: {
-        displayName: p.displayName ?? null,
-        avatar: p.avatar ?? null,
-        avatarColor: p.avatarColor ?? null,
-        banner: p.banner ?? null,
-        bio: p.bio ?? null,
-        ...(p.cosmetics !== undefined ? { cosmetics: readCosmetics(p.cosmetics) } : {}),
-        ...(p.profileStyle !== undefined ? { profileStyle: p.profileStyle } : {}),
-      },
-    };
-  } catch {
-    return null;
-  }
 }

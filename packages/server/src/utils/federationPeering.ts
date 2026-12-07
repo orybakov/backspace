@@ -4,10 +4,18 @@ import { and, eq } from 'drizzle-orm';
 import { generateSnowflake } from './snowflake.js';
 import { getOurOrigin, generateHmacSecret } from './federationAuth.js';
 import { validateOrigin } from '../routes/federation.js';
-import { onPeerActivated, onPeerDeactivated } from './federationPeerActivation.js';
-import { getInstanceId } from './federationEpoch.js';
-import { federationFetch } from './federationFetch.js';
 import type { EnsurePeeredCallerIntent } from '@backspace/shared';
+import {
+  insertPeer,
+  peerStatusOf,
+  peerStatusReasonOf,
+  peerStatusReasonText,
+  removePeer,
+  transitionPeer,
+  type PeerRow,
+} from './federationPeerState.js';
+import { probeEpoch } from './federationEpoch.js';
+import { runOutboundHandshake, type HandshakeOutcome } from './federationHandshake.js';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -19,16 +27,6 @@ export type EnsurePeeredResult =
   | { status: 'admin_required'; error: string };
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
-
-function getInstanceName(): string | undefined {
-  const db = getDb();
-  const row = db
-    .select({ name: schema.instanceSettings.instanceName })
-    .from(schema.instanceSettings)
-    .where(eq(schema.instanceSettings.id, 1))
-    .get();
-  return row?.name ?? undefined;
-}
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -193,28 +191,114 @@ export function createAutoPlaceholderPeer(
     return null;
   }
 
-  const peerId = generateSnowflake();
-  db.insert(schema.federationPeers)
-    .values({
-      id: peerId,
-      origin,
-      hmacSecret: generateHmacSecret(),
-      status: 'pending',
-      initiatedBy: 'auto',
-      createdAt: Date.now(),
-    })
-    .run();
-
+  const inserted = insertPeer({ origin, hmacSecret: generateHmacSecret(), initiatedBy: 'auto', status: 'pending' });
+  if (inserted) return inserted.row;
+  // A row for the origin appeared since the caller looked: use it.
   return db
     .select()
     .from(schema.federationPeers)
-    .where(eq(schema.federationPeers.id, peerId))
+    .where(eq(schema.federationPeers.origin, origin))
     .get() ?? null;
+}
+
+// ─── Settled peer rows ──────────────────────────────────────────────────────
+
+/**
+ * The answer `ensurePeered` gives for a peer row whose status is settled, or
+ * `null` for a `pending` row, which still needs a handshake (or the gate).
+ * Settled answers are read from the row alone: no network, no writes.
+ */
+function settledResultFor(
+  peer: Pick<PeerRow, 'id' | 'status' | 'statusReason'>,
+): EnsurePeeredResult | null {
+  switch (peerStatusOf(peer)) {
+    case 'active':
+      return { status: 'active', peerId: peer.id };
+    case 'unreachable':
+      // Unreachable peers were active: treat as active for peering (the
+      // recovery probe restores them; a handshake would be refused anyway).
+      return { status: 'active', peerId: peer.id };
+    case 'rejected': {
+      const reason = peerStatusReasonOf(peer);
+      return {
+        status: 'rejected',
+        error: reason ? peerStatusReasonText(reason) : 'Remote instance requires manual peering approval',
+      };
+    }
+    case 'revoked':
+      return { status: 'rejected', error: 'Peer was revoked by admin' };
+    case 'needs_attention': {
+      // Admin intervention required: never auto-healed by a handshake.
+      const reason = peerStatusReasonOf(peer);
+      return { status: 'rejected', error: reason ? peerStatusReasonText(reason) : 'Peer in needs_attention; an admin has to reset it' };
+    }
+    case 'awaiting_approval':
+      return { status: 'pending', error: 'Awaiting admin approval on remote instance' };
+    case 'pending':
+      // Still needs a handshake (or the gate).
+      return null;
+  }
+}
+
+/**
+ * What `ensurePeered(origin)` would answer without doing any work, or `null`
+ * when it would have to handshake or run the outbound gate. Lets
+ * `POST /api/federation/peer/ensure` confirm an existing peering without
+ * charging the caller's rate limit, which exists to bound handshakes.
+ */
+export function settledPeeringResult(origin: string): EnsurePeeredResult | null {
+  const normalized = validateOrigin(origin);
+  if (!normalized) return null;
+  const peer = getDb()
+    .select({
+      id: schema.federationPeers.id,
+      status: schema.federationPeers.status,
+      statusReason: schema.federationPeers.statusReason,
+    })
+    .from(schema.federationPeers)
+    .where(eq(schema.federationPeers.origin, normalized))
+    .get();
+  return peer ? settledResultFor(peer) : null;
 }
 
 // ─── In-flight deduplication ─────────────────────────────────────────────────
 
 const inFlightPeering = new Map<string, Promise<EnsurePeeredResult>>();
+
+/**
+ * Origins an admin's `POST /peer/initiate` is handshaking with right now. That
+ * route runs its own exchange instead of going through ensurePeered, so it
+ * claims the origin here; while the claim is held ensurePeered starts no
+ * handshake of its own for that origin. Two `/peer/accept` requests in flight
+ * with the same origin race on the remote, and the loser's answer (409
+ * PEER_EXISTS_RESET_REQUIRED) makes /peer/initiate discard its row.
+ */
+const adminHandshakes = new Set<string>();
+
+/**
+ * Whether a handshake with `origin` is in flight on this instance, from
+ * ensurePeered or from an admin's /peer/initiate. `origin` must be normalized
+ * (validateOrigin), as both maps are keyed by the normalized origin.
+ */
+export function isHandshakeInFlight(origin: string): boolean {
+  return inFlightPeering.has(origin) || adminHandshakes.has(origin);
+}
+
+/**
+ * Claim `origin` for an admin-initiated handshake. Returns false, claiming
+ * nothing, when a handshake with it is already in flight. A successful claim
+ * must be released with releaseAdminHandshake once the exchange has settled.
+ */
+export function claimAdminHandshake(origin: string): boolean {
+  if (isHandshakeInFlight(origin)) return false;
+  adminHandshakes.add(origin);
+  return true;
+}
+
+/** Release a claim taken with claimAdminHandshake. */
+export function releaseAdminHandshake(origin: string): void {
+  adminHandshakes.delete(origin);
+}
 
 /**
  * Ensure we have an active peering relationship with the given origin.
@@ -251,26 +335,15 @@ export async function ensurePeered(
     .get();
 
   if (existing) {
-    switch (existing.status) {
-      case 'active':
-        return { status: 'active', peerId: existing.id };
-      case 'rejected':
-        return { status: 'rejected', error: 'Remote instance requires manual peering approval' };
-      case 'revoked':
-        return { status: 'rejected', error: 'Peer was revoked by admin' };
-      case 'unreachable':
-        // Unreachable peers were previously active — treat as active for peering
-        // (the health check will restore them; don't re-handshake)
-        return { status: 'active', peerId: existing.id };
-      case 'needs_attention':
-        // Admin intervention required — do not auto-heal via performHandshake
-        return { status: 'rejected', error: 'Peer in needs_attention — admin Reset required' };
-      case 'awaiting_approval':
-        return { status: 'pending', error: 'Awaiting admin approval on remote instance' };
-      case 'pending':
-        // Fall through to dedup logic below
-        break;
-    }
+    const settled = settledResultFor(existing);
+    if (settled) return settled;
+  }
+
+  // An admin's /peer/initiate owns this origin's handshake right now. Its
+  // outcome settles the row; a second exchange would only race it, and
+  // neither gate below may act on the row while the admin's exchange runs.
+  if (adminHandshakes.has(normalized)) {
+    return { status: 'failed', error: 'An admin-initiated handshake with this instance is in progress' };
   }
 
   // Pre-handshake gate: refuse if we have an unresolved inbound approval-request
@@ -299,8 +372,10 @@ export async function ensurePeered(
     .get();
 
   if (pendingInbound) {
+    // The local admin's decision on that request settles the peering either
+    // way; nothing may be sent before it.
     return {
-      status: 'rejected',
+      status: 'admin_required',
       error: 'Local admin must resolve pending peering approval before initiating',
     };
   }
@@ -339,9 +414,7 @@ export async function ensurePeered(
       // conversation itself lives in `federation_mutation_log` and replays on
       // activation, the same way a rejected peer's queue is handled.
       if (ungatedPlaceholder && existing) {
-        db.delete(schema.federationPeers)
-          .where(eq(schema.federationPeers.id, existing.id))
-          .run();
+        removePeer(existing.id, { from: ['pending'] });
         console.warn(
           `[federation] discarded ungated placeholder peer for ${normalized}: outbound peering requires admin approval`,
         );
@@ -380,162 +453,138 @@ export async function ensurePeered(
 }
 
 /**
- * Perform the actual handshake with a remote instance.
- * Creates a pending peer if one doesn't exist, then POSTs to peer/accept.
+ * Perform the actual handshake with a remote instance: create the `pending`
+ * row when there is none, then run the shared outbound handshake on it. The
+ * row is inserted before the request goes out, so traffic queued while it is
+ * in flight lands on it; a transient failure removes a row this attempt
+ * created only when nothing was queued against it.
  */
 async function performHandshake(
   origin: string,
   existingPeerId?: string,
   existingSecret?: string,
 ): Promise<EnsurePeeredResult> {
-  const db = getDb();
-  const ourOrigin = getOurOrigin();
-
-  // Reuse existing pending peer's secret, or generate a new one
-  const hmacSecret = existingSecret || generateHmacSecret();
+  const startedAt = Date.now();
   let peerId = existingPeerId;
+  let hmacSecret = existingSecret;
 
-  if (!peerId) {
-    // Create pending peer placeholder. Reaching here means the outbound gate in
-    // ensurePeered() let this through, which for a brand-new origin only
-    // happens with auto-accept on — so it records local traffic, not an admin
-    // decision, and is tagged 'auto' accordingly.
-    peerId = generateSnowflake();
-    db.insert(schema.federationPeers)
-      .values({
-        id: peerId,
-        origin,
-        hmacSecret,
-        status: 'pending',
-        initiatedBy: 'auto',
-        createdAt: Date.now(),
-      })
-      .run();
+  if (!peerId || !hmacSecret) {
+    // Reaching here means the outbound gate in ensurePeered() let this
+    // through, which for a brand-new origin only happens with auto-accept on,
+    // so the row records local traffic, not an admin decision.
+    hmacSecret = generateHmacSecret();
+    const inserted = insertPeer({ origin, hmacSecret, initiatedBy: 'auto', status: 'pending' });
+    if (!inserted) return { status: 'failed', error: 'A peer row for this instance appeared meanwhile; try again' };
+    peerId = inserted.row.id;
   }
 
-  try {
-    // 'asserted': performHandshake only runs when no settled peer row exists,
-    // and its origin reaches here from a handle a user typed (friend-add,
-    // POST /peer/ensure) or from a placeholder row local traffic created. No
-    // admin has named it, so it must be publicly routable.
-    const response = await federationFetch(origin, '/api/federation/peer/accept', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sourceOrigin: ourOrigin,
-        hmacSecret,
-        instanceName: getInstanceName(),
-        instanceId: getInstanceId(),
-      }),
-      signal: AbortSignal.timeout(10_000),
-    }, 'asserted');
+  // 'asserted': performHandshake only runs when no settled peer row exists,
+  // and its origin reaches here from a handle a user typed (friend-add,
+  // POST /peer/ensure) or from a placeholder row local traffic created. No
+  // admin has named it, so it must be publicly routable.
+  const outcome = await runOutboundHandshake({
+    peerId,
+    origin,
+    hmacSecret,
+    trust: 'asserted',
+    activation: 'ensure_peered',
+    startedAt,
+    onFailure: existingPeerId ? 'keep' : 'remove_unless_queued',
+  });
+  return ensureResultFor(outcome);
+}
 
-    if (response.status === 202) {
-      // Capture the approval token from the 202 body if present. Stored on
-      // our federation_peers row so a subsequent inbound /peer/accept (from
-      // the remote's /approve flow) can be cryptographically verified before
-      // we promote awaiting_approval → active. Spec §3.7.
-      let approvalToken: string | null = null;
-      try {
-        const body = (await response.json()) as { approvalToken?: string };
-        if (typeof body?.approvalToken === 'string' && body.approvalToken.length > 0) {
-          approvalToken = body.approvalToken;
-        }
-      } catch {
-        // Non-JSON or empty body — legacy receiver, leave null.
-      }
-
-      db.update(schema.federationPeers)
-        .set({ status: 'awaiting_approval', approvalToken })
-        .where(eq(schema.federationPeers.id, peerId))
-        .run();
-      const { connectionManager } = await import('../ws/handler.js');
-      connectionManager.sendToAdmins({ type: 'federation_peers_changed' as const });
+/** The `ensurePeered` answer for where a handshake left the row. */
+function ensureResultFor(outcome: HandshakeOutcome): EnsurePeeredResult {
+  switch (outcome.kind) {
+    case 'active':
+      return { status: 'active', peerId: outcome.peerId };
+    case 'awaiting_approval':
       return { status: 'pending', error: 'Awaiting admin approval on remote instance' };
-    }
-
-    if (response.ok) {
-      // 200 = peer accepted and activated. Parse remote's instanceName and
-      // instanceId (epoch) from the response body so we can render a friendly
-      // label for the peer and record its authenticated epoch baseline.
-      // Tolerate omission (older peers) and non-JSON bodies (defensive).
-      let remoteInstanceName: string | null = null;
-      let remoteInstanceId: string | null = null;
-      try {
-        const body = (await response.json()) as { instanceName?: string | null; instanceId?: string | null };
-        if (typeof body?.instanceName === 'string' && body.instanceName.length > 0) {
-          remoteInstanceName = body.instanceName;
-        }
-        if (typeof body?.instanceId === 'string' && body.instanceId.length > 0) {
-          remoteInstanceId = body.instanceId;
-        }
-      } catch {
-        // Non-JSON or empty body — leave remoteInstanceName/Id as null.
-      }
-
-      db.update(schema.federationPeers)
-        .set({ status: 'active', lastSeenAt: Date.now(), instanceName: remoteInstanceName, peerInstanceId: remoteInstanceId, approvalToken: null })
-        .where(eq(schema.federationPeers.id, peerId))
-        .run();
-      const { connectionManager } = await import('../ws/handler.js');
-      connectionManager.sendToAdmins({ type: 'federation_peers_changed' as const });
-      onPeerActivated(peerId, 'ensure_peered').catch(err =>
-        console.error('[federation] onPeerActivated from ensurePeered failed:', err)
-      );
-      return { status: 'active', peerId };
-    }
-
-    // Check for explicit rejection (autoAcceptPeering = 0)
-    let code: string | undefined;
-    let errorMessage = `Remote rejected peering (HTTP ${response.status})`;
-    try {
-      const body = (await response.json()) as { error?: string; code?: string };
-      if (body.error) errorMessage = body.error;
-      code = body.code;
-    } catch {
-      // Ignore parse failures
-    }
-
-    if (response.status === 403 && code === 'PEERING_REQUIRES_APPROVAL') {
-      // Explicit rejection — set rejected status (sticky)
-      db.update(schema.federationPeers)
-        .set({ status: 'rejected' })
-        .where(eq(schema.federationPeers.id, peerId))
-        .run();
-      const { connectionManager } = await import('../ws/handler.js');
-      connectionManager.sendToAdmins({ type: 'federation_peers_changed' as const });
-      onPeerDeactivated(peerId, 'remote_rejected').catch(err =>
-        console.error('[federation] onPeerDeactivated from performHandshake rejected failed:', err)
-      );
-      return { status: 'rejected', error: errorMessage };
-    }
-
-    // Other errors (4xx, 5xx) — transient, clean up pending peer
-    if (!existingPeerId) {
-      db.delete(schema.federationPeers)
-        .where(eq(schema.federationPeers.id, peerId))
-        .run();
-    }
-    return { status: 'failed', error: errorMessage };
-  } catch (err: unknown) {
-    // Network or timeout error — transient, clean up pending peer
-    if (!existingPeerId) {
-      db.delete(schema.federationPeers)
-        .where(eq(schema.federationPeers.id, peerId))
-        .run();
-    }
-
-    const message = err instanceof Error ? err.message : 'Unknown error';
-    if (err instanceof DOMException && err.name === 'TimeoutError') {
-      return { status: 'failed', error: 'Remote instance did not respond within 10 seconds' };
-    }
-    return { status: 'failed', error: `Failed to reach remote instance: ${message}` };
+    case 'rejected':
+      return {
+        status: 'rejected',
+        error: outcome.reason ? peerStatusReasonText(outcome.reason) : outcome.error,
+      };
+    case 'needs_attention':
+      return {
+        status: 'rejected',
+        error: outcome.reason ? peerStatusReasonText(outcome.reason) : 'Peer in needs_attention; an admin has to reset it',
+      };
+    case 'revoked':
+      return { status: 'rejected', error: 'Peer was revoked by admin' };
+    case 'failed':
+      return { status: 'failed', error: outcome.error };
   }
 }
 
-/** Clear in-flight peering map (for tests). */
+/**
+ * The backstop for rows parked as `rejected` / `stale_peering_on_remote`: the
+ * remote answered our handshake with 409 PEER_EXISTS_RESET_REQUIRED, so it
+ * holds an older peering with us that only its admin can clear. Nothing
+ * retries the handshake; instead each run sends one signed /epoch per parked
+ * row, which has no side effect on the remote:
+ *
+ * - verified: the remote holds our secret now, so the peering is whole.
+ * - not_peered (403): the remote dropped its row; one handshake can land.
+ *   If it fails for a transient reason the row is parked again.
+ * - anything else: the remote still holds its older row; stay parked.
+ *
+ * The remote admin's Re-peer does not wait for this: it arrives as a
+ * handshake, which /peer/accept takes on a parked row.
+ */
+export async function resolveStaleParkedPeers(): Promise<void> {
+  const db = getDb();
+  const parked = db
+    .select({ id: schema.federationPeers.id, origin: schema.federationPeers.origin, hmacSecret: schema.federationPeers.hmacSecret })
+    .from(schema.federationPeers)
+    .where(and(
+      eq(schema.federationPeers.status, 'rejected'),
+      eq(schema.federationPeers.statusReason, 'stale_peering_on_remote'),
+    ))
+    .all();
+
+  for (const row of parked) {
+    if (isHandshakeInFlight(row.origin)) continue;
+    const probe = await probeEpoch({ origin: row.origin, hmacSecret: row.hmacSecret });
+
+    if (probe.kind === 'verified') {
+      transitionPeer(row.id, {
+        from: ['rejected'],
+        expectSecret: row.hmacSecret,
+        to: 'active',
+        cause: 'stale_peering_verified',
+        fields: { peerInstanceId: probe.instanceId, lastSeenAt: Date.now(), approvalToken: null },
+      });
+      continue;
+    }
+
+    if (probe.kind === 'not_peered') {
+      const reopened = transitionPeer(row.id, {
+        from: ['rejected'],
+        expectSecret: row.hmacSecret,
+        to: 'pending',
+        cause: 'retry_after_remote_reset',
+      });
+      if (!reopened.applied) continue;
+      // Through ensurePeered so the outbound gate still applies to the row.
+      const result = await ensurePeered(row.origin, { kind: 'system' });
+      if (result.status === 'failed') {
+        transitionPeer(row.id, {
+          from: ['pending'],
+          to: 'rejected',
+          reason: 'stale_peering_on_remote',
+          cause: 'stale_peering',
+        });
+      }
+    }
+  }
+}
+
+/** Clear in-flight peering state (for tests). */
 export function _clearInFlightPeering(): void {
   inFlightPeering.clear();
+  adminHandshakes.clear();
 }
 
 /**

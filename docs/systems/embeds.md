@@ -255,6 +255,8 @@ interface UrlMetadata {
 
 Main pipeline function. Iterates over extracted URLs, resolves each independently (one URL failure does not block others).
 
+A complete canonical `sticker:<absolute asset URL>` value returns no embeds (`extractUrls` checks `stickerUrl` first): `StickerMessage` renders that asset directly, so it must not also be unfurled as an image embed. Other content keeps the normal extraction path. An instance older than this check does unfurl a sticker sent to a space it hosts, so the client also draws no embeds for a sticker message. Token grammar: [uploads.md](uploads.md#14-personal-stickers).
+
 ### Per-URL Resolution Logic
 
 ```
@@ -485,7 +487,7 @@ YouTube uses hardcoded 480×360 for `hqdefault.jpg` (`embedResolver.ts:153-154`)
 
 **Client side.** Every embed renderer whose output contains an image, iframe, or video MUST reserve dimensions when they are known. The reference pattern is `packages/web/src/components/chat/AttachmentRenderer.tsx:81-100` — wrap the media in a sized container with `style={{ aspectRatio: ${width}/${height}, maxWidth: ..., maxHeight: ... }}` (inline style, not Tailwind, because `maxWidth` is a runtime value).
 
-When dimensions are not populated (probe failed, no OG tags, non-image type), the renderer must NOT apply a fallback `aspect-ratio` with a default ratio (e.g. 4/3). A fallback wrapper produces visible letterbox bars on content whose true ratio differs and was the cause of the revert in commit `0c84029`. Renderers without dimensions must use either a structurally fixed layout (iframe with hardcoded height, fixed-size thumbnail) or render unsized; the message list's `lastProgrammaticBottomScrollRef` sentinel and ResizeObserver/load defenses absorb residual shift. See `docs/systems/message-list.md` for the auto-scroll model.
+When dimensions are not populated (probe failed, no OG tags, non-image type), the renderer must NOT apply a fallback `aspect-ratio` with a default ratio (e.g. 4/3). A fallback wrapper produces visible letterbox bars on content whose true ratio differs and was the cause of the revert in commit `0c84029`. Renderers without dimensions must use either a structurally fixed layout (iframe with hardcoded height, fixed-size thumbnail) or render unsized; the message list's anchoring model re-applies its anchor on every size change and media load, which absorbs residual shift. See `docs/systems/message-list.md`, "Anchoring model".
 
 **Why bidirectional.** If only the server populates dims but the client ignores them, the database fills with unused data and embeds shift on load (the symptom from 2026-04-24 onward). If only the client reserves but the server doesn't populate, every embed falls into the unreserved branch and the contract has no effect. Both halves are required.
 

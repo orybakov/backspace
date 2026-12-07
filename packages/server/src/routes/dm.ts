@@ -1,13 +1,14 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { eq, and, or, desc, lt, inArray, isNull, sql } from 'drizzle-orm';
+import { eq, and, or, inArray, isNull } from 'drizzle-orm';
 import { getDb, schema } from '../db/index.js';
+import { insertDmMember, reopenClosedDmMembers, setDmMemberClosed } from '../utils/dmMemberClosed.js';
 import { authenticate } from '../utils/auth.js';
 import { generateSnowflake } from '../utils/snowflake.js';
-import { isDmMember, isDeadOneOnOne } from '../utils/permissions.js';
+import { isDmMember } from '../utils/permissions.js';
+import { checkDmMessageCreate, checkDmMessageDelete, checkDmMessageEdit } from '../utils/dmMessageRules.js';
+import { DM_MESSAGE_CREATE_RATE_LIMIT } from '../utils/dmMessageRateLimit.js';
 import { connectionManager } from '../ws/handler.js';
 import {
-  MAX_MESSAGE_LENGTH,
-  type DmChannel,
   type DmMessage,
   type DmMessageWithUser,
   type CreateDmRequest,
@@ -24,7 +25,10 @@ import {
 } from '@backspace/shared';
 import { fetchSpaceInviteSnapshot, getLocalInviteSnapshot } from '../utils/spaceInviteSnapshot.js';
 import { sanitizeUser } from '../utils/sanitize.js';
+import { loadDmChannelWire, loadOpenDmChannels } from '../utils/dmChannelWire.js';
+import { findOrCreateOneOnOne, mintGroupKey, type OneOnOneResult } from '../utils/dmConversation.js';
 import { sendError } from '../utils/httpErrors.js';
+import { parseHistoryPage, selectHistoryPage, markHistoryPageHonoured } from '../utils/messagePaging.js';
 
 /** Members a group DM can hold, the owner included. */
 const GROUP_DM_MAX_MEMBERS = 10;
@@ -42,19 +46,24 @@ import {
   queueOutboxEvent,
   queueDmRelay,
   queueDmMessageDeleteRelay,
+  dmMessageMutationTarget,
   queueDmCloseRelay,
   queueGroupMetadataRelay,
   getDmParticipants,
   getGroupDmTargetOrigins,
   isFederationRelayEnabled,
-  computeFederatedId,
   sendTypingRelay,
   normalizeIconForWire,
 } from '../utils/federationOutbox.js';
 import { getOurOrigin, canonicalizeHomeInstance } from '../utils/federationAuth.js';
+import { recordLocalMemberChange } from '../utils/federationSubjectClock.js';
 import { resolveOriginFromHostname } from '../utils/federationOriginResolve.js';
 import type { FederationRelayEvent } from '@backspace/shared';
-import { resolveLocalUser, resolveOrCreateReplicatedUser } from './federation.js';
+import { resolveLocalUser } from './federation.js';
+import { resolveRemoteIdentityForClient } from '../utils/federationClientIdentity.js';
+import { dmSystemContent, dmSystemName } from '../utils/dmSystemMessages.js';
+import { announceDmReconcile } from '../utils/dmConversationEvents.js';
+import { parseDmSystemEvent } from '@backspace/shared/src/dmSystemEvents.js';
 
 /**
  * Batch-fetch reactions for a set of DM message IDs.
@@ -153,24 +162,6 @@ export function fetchDmReplyToMessages(
 }
 
 /**
- * True when `replyToId` names an existing message inside `dmChannelId`.
- *
- * Used by both DM message-create paths (REST and WebSocket) so a reply can only
- * ever point at the conversation it is posted into.
- */
-export function isDmReplyTargetInChannel(dmChannelId: string, replyToId: string): boolean {
-  const db = getDb();
-  const target = db.select({ id: schema.dmMessages.id })
-    .from(schema.dmMessages)
-    .where(and(
-      eq(schema.dmMessages.id, replyToId),
-      eq(schema.dmMessages.dmChannelId, dmChannelId),
-    ))
-    .get();
-  return target !== undefined;
-}
-
-/**
  * Pure transformer: builds a DmMessageWithUser from pre-fetched data.
  */
 export function buildDmMessageWithUser(
@@ -216,6 +207,52 @@ export function buildDmMessageWithUser(
 }
 
 /**
+ * Hydrate DM message rows into the wire shape, keeping their order.
+ *
+ * One batch each for authors, attachments, reactions, embeds and reply
+ * targets (confined to `dmChannelId`, see fetchDmReplyToMessages). A row whose
+ * author row is missing is dropped. Every read path that returns a page of DM
+ * messages goes through here: history, messages-around and search.
+ */
+export function hydrateDmMessages(
+  dmChannelId: string,
+  messageRows: (typeof schema.dmMessages.$inferSelect)[],
+): DmMessageWithUser[] {
+  if (messageRows.length === 0) return [];
+  const db = getDb();
+
+  const userIds = [...new Set(messageRows.map(m => m.userId))];
+  const users = db.select().from(schema.users).where(inArray(schema.users.id, userIds)).all();
+  const userMap = new Map(users.map(u => [u.id, u]));
+
+  const messageIds = messageRows.map(m => m.id);
+  const allAttachments = db.select()
+    .from(schema.attachments)
+    .where(inArray(schema.attachments.dmMessageId, messageIds))
+    .all();
+  const attachmentMap = new Map<string, (typeof schema.attachments.$inferSelect)[]>();
+  for (const att of allAttachments) {
+    const mid = att.dmMessageId ?? '';
+    if (!attachmentMap.has(mid)) attachmentMap.set(mid, []);
+    attachmentMap.get(mid)!.push(att);
+  }
+
+  const reactionsMap = fetchDmReactionsForMessages(messageIds);
+  const embedMap = fetchDmEmbedsForMessages(messageIds);
+  const replyToMap = fetchDmReplyToMessages(dmChannelId, messageRows);
+
+  return messageRows
+    .map(m => {
+      const user = userMap.get(m.userId);
+      if (!user) return null;
+      const reactions = reactionsMap.get(m.id) ?? [];
+      const replyTo = m.replyToId ? (replyToMap.get(m.replyToId) ?? null) : null;
+      return buildDmMessageWithUser(m, user, attachmentMap.get(m.id) ?? [], reactions, replyTo, embedMap.get(m.id) ?? []);
+    })
+    .filter((m): m is DmMessageWithUser => m !== null);
+}
+
+/**
  * Fetches a DM message by ID and hydrates it with user, attachments, reactions, and replyTo.
  */
 export function getDmMessageWithUser(dmMessageId: string): DmMessageWithUser | null {
@@ -250,10 +287,32 @@ export function getDmMessageWithUser(dmMessageId: string): DmMessageWithUser | n
 }
 
 /**
- * Broadcasts a DM message to all members of a DM channel.
- * For members who have closed the channel (closed=1), also sends a
- * dm_channel_created event to resurface the channel in their sidebar,
- * and flips their closed flag back to 0.
+ * Reopen a conversation for every member who has it closed, and send each of
+ * them `dm_channel_created` so it appears in their list. `lastMessage` is the
+ * message being delivered with it; without one, the newest stored message is
+ * the preview. Run before anything that needs the conversation in a member's
+ * list: a new message (`broadcastDmMessage`) and a call (call start), which is
+ * how a new 1-on-1 reaches its recipient (#360).
+ */
+export function reopenForClosedMembers(dmChannelId: string, lastMessage?: DmMessageWithUser): void {
+  const db = getDb();
+  const reopened = reopenClosedDmMembers(db.$client, dmChannelId);
+  if (reopened.length === 0) return;
+
+  const dmChannel = loadDmChannelWire(db, dmChannelId, lastMessage);
+  if (!dmChannel) return;
+  for (const userId of reopened) {
+    connectionManager.sendToUser(userId, {
+      type: 'dm_channel_created',
+      dmChannel,
+    });
+  }
+}
+
+/**
+ * Broadcasts a DM message to all members of a DM channel. Members who have
+ * closed the channel get it back first (`reopenForClosedMembers`), with this
+ * message as its last message.
  */
 export function broadcastDmMessage(dmChannelId: string, message: DmMessageWithUser): void {
   const db = getDb();
@@ -276,47 +335,9 @@ export function broadcastDmMessage(dmChannelId: string, message: DmMessageWithUs
   // Relay typing stop to remote peers (fire-and-forget)
   sendTypingRelay(dmChannelId, 'dm_typing_stop', message.userId);
 
+  reopenForClosedMembers(dmChannelId, message);
+
   for (const member of dmMembers) {
-    // If this member had closed the DM, resurface it first
-    if (member.closed === 1) {
-      db.update(schema.dmMembers)
-        .set({ closed: 0 })
-        .where(and(
-          eq(schema.dmMembers.dmChannelId, dmChannelId),
-          eq(schema.dmMembers.userId, member.userId),
-        ))
-        .run();
-
-      // Build and send dm_channel_created so their sidebar picks it up
-      const allMemberRows = db.select()
-        .from(schema.dmMembers)
-        .where(eq(schema.dmMembers.dmChannelId, dmChannelId))
-        .all();
-      const memberUserIds = allMemberRows.map(m => m.userId);
-      const users = memberUserIds.length > 0
-        ? db.select().from(schema.users).where(inArray(schema.users.id, memberUserIds)).all()
-        : [];
-
-      const dmChannel = db.select()
-        .from(schema.dmChannels)
-        .where(and(eq(schema.dmChannels.id, dmChannelId), isNull(schema.dmChannels.deletedAt)))
-        .get();
-
-      if (dmChannel) {
-        connectionManager.sendToUser(member.userId, {
-          type: 'dm_channel_created',
-          dmChannel: {
-            id: dmChannel.id,
-            ownerId: dmChannel.ownerId ?? null,
-            federatedId: dmChannel.federatedId ?? null,
-            createdAt: dmChannel.createdAt,
-            members: users.map(u => sanitizeUser(u)),
-            lastMessage: message,
-          },
-        });
-      }
-    }
-
     connectionManager.sendToUser(member.userId, {
       type: 'dm_message_created',
       message,
@@ -325,140 +346,50 @@ export function broadcastDmMessage(dmChannelId: string, message: DmMessageWithUs
 }
 
 /**
- * Find the existing 1-on-1 DM channel between two users, reopening it if
- * the caller had it soft-closed. Creates a new channel atomically when none
- * exists. Returns the channel id.
+ * Open the 1-on-1 between the caller and `targetUser` for the caller: the
+ * conversation `findOrCreateOneOnOne` finds or creates, reopened on the
+ * caller's side (with a `dm_reopen` relay) when they had closed it.
  *
- * Mirrors the dedup-or-create behavior of the existing `POST /api/dm`
- * handler, including:
- *  - skipping group DMs (ownerId !== null) and channels with !== 2 members
- *  - excluding soft-deleted channels
- *  - reopening on the caller side and queueing a `dm_reopen` relay
- *  - computing a deterministic `federatedId` when either party is federated
- *  - notifying the target on a fresh create with the same `dm_channel_created`
- *    payload shape (`id`, `ownerId`, `federatedId`, `createdAt`, `members`,
- *    `lastMessage: null`).
- *
- * NOTE: This helper is intentionally duplicated from `POST /api/dm` rather
- * than refactored out of it — mixing a behavior-preserving rewrite of a
- * heavily-used path with new feature work is the regression pattern this
- * codebase avoids.
+ * Nothing reaches the target (#360). A new conversation gets the target's
+ * membership closed, and an existing one the target closed stays closed: the
+ * next message sent in it reopens it for them and delivers it with that
+ * message (`broadcastDmMessage`), the way a conversation reaches a recipient
+ * on another instance. `POST /api/dm` and `ensureOneOnOneDmChannel` both open
+ * conversations through it.
+ */
+function openOneOnOne(
+  callerId: string,
+  targetUser: typeof schema.users.$inferSelect,
+  db: ReturnType<typeof getDb>,
+): OneOnOneResult {
+  const callerRow = db.select().from(schema.users).where(eq(schema.users.id, callerId)).get();
+  const opened = findOrCreateOneOnOne(
+    db,
+    { id: callerId, homeUserId: callerRow?.homeUserId ?? null },
+    targetUser,
+    { open: 'first' },
+  );
+  announceDmReconcile(opened.reconciled);
+  if (opened.created) return opened;
+
+  if (setDmMemberClosed(db.$client, opened.channelId, callerId, false)) {
+    // Relay reopen to federated peers
+    queueDmCloseRelay(opened.channelId, callerId, 'dm_reopen');
+  }
+  return opened;
+}
+
+/**
+ * The 1-on-1 between `callerId` and `targetUser`, opened for the caller
+ * (`openOneOnOne`). Returns the channel id. Used where a feature needs the
+ * conversation to post into, such as a space invite.
  */
 export function ensureOneOnOneDmChannel(
   callerId: string,
   targetUser: typeof schema.users.$inferSelect,
   db: ReturnType<typeof getDb>,
 ): string {
-  // 1. Look for an existing 1-on-1 channel between caller and target.
-  const callerMemberships = db.select()
-    .from(schema.dmMembers)
-    .where(eq(schema.dmMembers.userId, callerId))
-    .all();
-
-  for (const membership of callerMemberships) {
-    const otherMember = db.select()
-      .from(schema.dmMembers)
-      .where(and(
-        eq(schema.dmMembers.dmChannelId, membership.dmChannelId),
-        eq(schema.dmMembers.userId, targetUser.id),
-      ))
-      .get();
-    if (!otherMember) continue;
-
-    // Only match 1-on-1 DMs (exactly 2 members). Skip group DMs that
-    // happen to include the target user.
-    const memberCount = db.select()
-      .from(schema.dmMembers)
-      .where(eq(schema.dmMembers.dmChannelId, membership.dmChannelId))
-      .all()
-      .length;
-    if (memberCount !== 2) continue;
-
-    const dmChannel = db.select()
-      .from(schema.dmChannels)
-      .where(and(
-        eq(schema.dmChannels.id, membership.dmChannelId),
-        isNull(schema.dmChannels.deletedAt),
-      ))
-      .get();
-    if (!dmChannel) continue;
-    if (dmChannel.ownerId !== null) continue; // belt-and-braces: skip group DMs
-
-    // Reopen if caller had it closed
-    if (membership.closed === 1) {
-      db.update(schema.dmMembers)
-        .set({ closed: 0 })
-        .where(and(
-          eq(schema.dmMembers.dmChannelId, membership.dmChannelId),
-          eq(schema.dmMembers.userId, callerId),
-        ))
-        .run();
-
-      // Relay reopen to federated peers
-      queueDmCloseRelay(membership.dmChannelId, callerId, 'dm_reopen');
-    }
-    return dmChannel.id;
-  }
-
-  // 2. Create new channel atomically.
-  const dmChannelId = generateSnowflake();
-  const now = Date.now();
-
-  // Compute deterministic federatedId for federated 1-on-1 DMs so that the
-  // S2S relay can find this channel when the reply arrives, preventing duplicates.
-  let federatedId: string | null = null;
-  if (isFederationRelayEnabled()) {
-    const callerUser = db.select().from(schema.users).where(eq(schema.users.id, callerId)).get();
-    const callerHomeUserId = callerUser?.homeUserId || callerId;
-    const targetHomeUserId = targetUser.homeUserId || targetUser.id;
-    const callerHomeInstance = callerUser?.homeInstance || null;
-    const targetHomeInstance = targetUser.homeInstance || null;
-
-    if (callerHomeInstance || targetHomeInstance) {
-      federatedId = computeFederatedId(callerHomeUserId, targetHomeUserId);
-    }
-  }
-
-  db.transaction((tx) => {
-    tx.insert(schema.dmChannels).values({
-      id: dmChannelId,
-      ownerId: null,
-      federatedId,
-      createdAt: now,
-    }).run();
-
-    tx.insert(schema.dmMembers).values({
-      dmChannelId,
-      userId: callerId,
-    }).run();
-
-    tx.insert(schema.dmMembers).values({
-      dmChannelId,
-      userId: targetUser.id,
-    }).run();
-  });
-
-  // Notify the target so their sidebar updates — same payload shape as POST /api/dm.
-  const callerUser = db.select().from(schema.users).where(eq(schema.users.id, callerId)).get();
-  const members = [callerUser, targetUser]
-    .filter((u): u is NonNullable<typeof u> => u !== undefined)
-    .map(u => sanitizeUser(u));
-
-  const payload: DmChannel = {
-    id: dmChannelId,
-    ownerId: null,
-    federatedId: federatedId ?? null,
-    createdAt: now,
-    members,
-    lastMessage: null,
-  };
-
-  connectionManager.sendToUser(targetUser.id, {
-    type: 'dm_channel_created',
-    dmChannel: payload,
-  });
-
-  return dmChannelId;
+  return openOneOnOne(callerId, targetUser, db).channelId;
 }
 
 /**
@@ -560,10 +491,6 @@ function transferGroupDmOwnership(
     ? previousOwnerRow
     : db.select().from(schema.users).where(eq(schema.users.id, actorUserId)).get();
 
-  const newOwnerBaseName = newOwnerRow?.username?.includes('@')
-    ? newOwnerRow.username.split('@')[0]
-    : (newOwnerRow?.username ?? 'Unknown');
-  const newOwnerDisplayName = newOwnerRow?.displayName ?? newOwnerBaseName;
 
   // Federation targets must be computed BEFORE the channel update so we use the
   // current home-identity columns; membership doesn't change in a transfer, so a
@@ -590,10 +517,10 @@ function transferGroupDmOwnership(
 
   const ownerSysMsgId = generateSnowflake();
   const ownerNow = Date.now();
-  const ownerSysContent = JSON.stringify({
+  const ownerSysContent = dmSystemContent({
     event: 'owner_changed',
     newOwnerId,
-    newOwnerDisplayName,
+    newOwnerDisplayName: dmSystemName(newOwnerRow),
   });
 
   // Wire homeInstance values are canonicalized to full URLs so receivers store
@@ -725,17 +652,13 @@ function removeDmMember(
     ? targetUserRow
     : db.select().from(schema.users).where(eq(schema.users.id, actorUserId)).get();
 
-  const targetBaseName = targetUserRow?.username?.includes('@')
-    ? targetUserRow.username.split('@')[0]
-    : (targetUserRow?.username ?? 'Unknown');
-
   // Insert + broadcast member_removed system message (still a member at this point)
   const sysMsgId = generateSnowflake();
   const sysNow = Date.now();
-  const sysContent = JSON.stringify({
+  const sysContent = dmSystemContent({
     event: 'member_removed',
     targetUserId,
-    targetDisplayName: targetUserRow?.displayName ?? targetBaseName,
+    targetDisplayName: dmSystemName(targetUserRow),
     reason,
   });
 
@@ -778,6 +701,15 @@ function removeDmMember(
     eq(schema.readStates.channelId, channelId),
   )).run();
 
+  // The member's clock (federation.md "Subject clocks") moves to the removal,
+  // at the timestamp the relayed member_remove carries.
+  const removedAt = Date.now();
+  const removedIdentity = {
+    homeUserId: targetUserRow?.homeUserId || targetUserId,
+    homeInstance: targetUserRow?.homeInstance || getOurOrigin(),
+  };
+  recordLocalMemberChange(dmChannel.federatedId, removedIdentity, removedAt, db);
+
   // Federation: relay member_remove event with the reason
   if (isFederationRelayEnabled() && dmChannel.federatedId) {
     const domainOrigin = getOurOrigin();
@@ -785,15 +717,12 @@ function removeDmMember(
     const memberRemovePayload: FederationRelayEvent = {
       eventType: 'member_remove',
       dmChannelId: channelId,
-      messageId: `member_remove:${targetUserId}:${Date.now()}`,
+      messageId: `member_remove:${targetUserId}:${removedAt}`,
       federatedId: dmChannel.federatedId,
       encryptionVersion: 0,
-      timestamp: Date.now(),
+      timestamp: removedAt,
       membership: {
-        user: {
-          homeUserId: targetUserRow?.homeUserId || targetUserId,
-          homeInstance: targetUserRow?.homeInstance || domainOrigin,
-        },
+        user: removedIdentity,
         removedBy: {
           homeUserId: actorUserRow?.homeUserId || actorUserId,
           homeInstance: actorUserRow?.homeInstance || domainOrigin,
@@ -856,125 +785,9 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
   // Centralized auth for all DM routes
   app.addHook('preHandler', authenticate);
 
-  // GET /api/dm - List user's DM channels
+  // GET /api/dm - List user's DM channels, in the same shape as the ready payload
   app.get('/api/dm', async (request, reply) => {
-    const db = getDb();
-
-    const memberships = db.select()
-      .from(schema.dmMembers)
-      .where(and(
-        eq(schema.dmMembers.userId, request.userId),
-        eq(schema.dmMembers.closed, 0),
-      ))
-      .all();
-
-    if (memberships.length === 0) {
-      return reply.code(200).send([]);
-    }
-
-    const dmChannelIds = memberships.map(m => m.dmChannelId);
-
-    // Batch fetch all DM channels (exclude soft-deleted)
-    const channelRows = db.select().from(schema.dmChannels)
-      .where(and(inArray(schema.dmChannels.id, dmChannelIds), isNull(schema.dmChannels.deletedAt))).all();
-    const channelMap = new Map(channelRows.map(c => [c.id, c]));
-
-    // Batch fetch all DM members
-    const allMemberRows = db.select().from(schema.dmMembers)
-      .where(inArray(schema.dmMembers.dmChannelId, dmChannelIds)).all();
-    const membersByChannel = new Map<string, string[]>();
-    for (const m of allMemberRows) {
-      if (!membersByChannel.has(m.dmChannelId)) membersByChannel.set(m.dmChannelId, []);
-      membersByChannel.get(m.dmChannelId)!.push(m.userId);
-    }
-
-    // Batch fetch all unique users
-    const allUserIds = [...new Set(allMemberRows.map(m => m.userId))];
-    const userRows = allUserIds.length > 0
-      ? db.select().from(schema.users).where(inArray(schema.users.id, allUserIds)).all()
-      : [];
-    const userMap = new Map(userRows.map(u => [u.id, u]));
-
-    // Batch fetch last message per DM channel:
-    // Get the max created_at per channel, then fetch matching messages
-    const maxTimestamps = db.select({
-      dmChannelId: schema.dmMessages.dmChannelId,
-      maxCreatedAt: sql<number>`MAX(${schema.dmMessages.createdAt})`.as('max_created_at'),
-    })
-      .from(schema.dmMessages)
-      .where(inArray(schema.dmMessages.dmChannelId, dmChannelIds))
-      .groupBy(schema.dmMessages.dmChannelId)
-      .all();
-
-    const lastMessageMap = new Map<string, { id: string; dmChannelId: string; userId: string; content: string | null; createdAt: number; type: 'user' | 'system' }>();
-    if (maxTimestamps.length > 0) {
-      // Build conditions to fetch the actual message rows matching max timestamps
-      const conditions = maxTimestamps.map(t =>
-        and(eq(schema.dmMessages.dmChannelId, t.dmChannelId), eq(schema.dmMessages.createdAt, t.maxCreatedAt!))
-      );
-      const lastMessages = db.select()
-        .from(schema.dmMessages)
-        .where(or(...conditions))
-        .all();
-      for (const m of lastMessages) {
-        // In case of ties, keep the first one per channel
-        if (!lastMessageMap.has(m.dmChannelId)) {
-          lastMessageMap.set(m.dmChannelId, {
-            id: m.id, dmChannelId: m.dmChannelId, userId: m.userId,
-            content: m.content, createdAt: m.createdAt,
-            type: m.type === 'system' ? 'system' : 'user',
-          });
-        }
-      }
-    }
-
-    // Batch fetch attachments for last messages
-    const lastMsgIds = [...lastMessageMap.values()].map(m => m.id);
-    const lastMsgAttachments = lastMsgIds.length > 0
-      ? db.select({
-          dmMessageId: schema.attachments.dmMessageId,
-          type: schema.attachments.mimetype,
-          filename: schema.attachments.originalName,
-        }).from(schema.attachments).where(inArray(schema.attachments.dmMessageId, lastMsgIds)).all()
-      : [];
-    const lastMsgAttachmentMap = new Map<string, Array<{ type: string; filename: string }>>();
-    for (const a of lastMsgAttachments) {
-      if (!a.dmMessageId) continue;
-      const arr = lastMsgAttachmentMap.get(a.dmMessageId) ?? [];
-      arr.push({ type: a.type, filename: a.filename });
-      lastMsgAttachmentMap.set(a.dmMessageId, arr);
-    }
-
-    // Assemble results
-    const dmChannels: DmChannel[] = [];
-    for (const channelId of dmChannelIds) {
-      const channel = channelMap.get(channelId);
-      if (!channel) continue;
-
-      const memberIds = membersByChannel.get(channelId) ?? [];
-      const members = memberIds
-        .map(id => userMap.get(id))
-        .filter((u): u is NonNullable<typeof u> => u !== undefined)
-        .map(u => sanitizeUser(u));
-
-      const lastMsg = lastMessageMap.get(channelId) ?? null;
-
-      dmChannels.push({
-        id: channel.id,
-        ownerId: channel.ownerId ?? null,
-        createdAt: channel.createdAt,
-        members,
-        lastMessage: lastMsg ? {
-          id: lastMsg.id,
-          dmChannelId: lastMsg.dmChannelId,
-          userId: lastMsg.userId,
-          content: lastMsg.content,
-          createdAt: lastMsg.createdAt,
-          type: lastMsg.type,
-          attachments: lastMsgAttachmentMap.get(lastMsg.id) ?? [],
-        } : null,
-      });
-    }
+    const dmChannels = loadOpenDmChannels(getDb(), request.userId);
 
     // Sort by last message timestamp (newest first)
     dmChannels.sort((a, b) => {
@@ -1028,8 +841,8 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
         }
       }
 
-      // Federated identity: resolve or create a replicated user stub
-      targetUser = resolveOrCreateReplicatedUser(homeUserId, homeInstance, db) ?? undefined;
+      // Federated identity: resolve it, named from its home on first contact
+      targetUser = (await resolveRemoteIdentityForClient(homeUserId, homeInstance, db)) ?? undefined;
     } else if (userId && typeof userId === 'string') {
       // Local ID: direct lookup (existing behavior)
       targetUser = db.select().from(schema.users).where(eq(schema.users.id, userId)).get();
@@ -1047,151 +860,12 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
       return sendError(reply, 400, 'cannot_dm_self');
     }
 
-    // Check if DM channel already exists between these two users
-    // (both have membership rows, regardless of closed state)
-    const myDms = db.select()
-      .from(schema.dmMembers)
-      .where(eq(schema.dmMembers.userId, request.userId))
-      .all();
-
-    for (const myDm of myDms) {
-      const otherMember = db.select()
-        .from(schema.dmMembers)
-        .where(and(
-          eq(schema.dmMembers.dmChannelId, myDm.dmChannelId),
-          eq(schema.dmMembers.userId, targetUserId),
-        ))
-        .get();
-
-      if (otherMember) {
-        // Only match 1-on-1 DMs (exactly 2 members). Skip group DMs that
-        // happen to include the target user to avoid returning the wrong channel.
-        const memberCount = db.select()
-          .from(schema.dmMembers)
-          .where(eq(schema.dmMembers.dmChannelId, myDm.dmChannelId))
-          .all()
-          .length;
-        if (memberCount !== 2) continue;
-
-        // DM channel already exists between these users (exclude soft-deleted)
-        const dmChannel = db.select()
-          .from(schema.dmChannels)
-          .where(and(eq(schema.dmChannels.id, myDm.dmChannelId), isNull(schema.dmChannels.deletedAt)))
-          .get();
-
-        if (!dmChannel) continue;
-
-        // Reopen if the requesting user had closed it
-        if (myDm.closed === 1) {
-          db.update(schema.dmMembers)
-            .set({ closed: 0 })
-            .where(and(
-              eq(schema.dmMembers.dmChannelId, myDm.dmChannelId),
-              eq(schema.dmMembers.userId, request.userId),
-            ))
-            .run();
-
-          // Relay reopen to federated peers
-          queueDmCloseRelay(myDm.dmChannelId, request.userId, 'dm_reopen');
-        }
-
-        const dmMemberRows = db.select()
-          .from(schema.dmMembers)
-          .where(eq(schema.dmMembers.dmChannelId, myDm.dmChannelId))
-          .all();
-
-        const memberUserIds = dmMemberRows.map(m => m.userId);
-        const users = db.select().from(schema.users).where(inArray(schema.users.id, memberUserIds)).all();
-
-        // Fetch actual last message
-        const lastMsgRows = db.select()
-          .from(schema.dmMessages)
-          .where(eq(schema.dmMessages.dmChannelId, myDm.dmChannelId))
-          .orderBy(desc(schema.dmMessages.createdAt))
-          .limit(1)
-          .all();
-        const lastMsg = lastMsgRows[0] ?? null;
-
-        const result: DmChannel = {
-          id: dmChannel.id,
-          ownerId: dmChannel.ownerId ?? null,
-          federatedId: dmChannel.federatedId ?? null,
-          createdAt: dmChannel.createdAt,
-          members: users.map(u => sanitizeUser(u)),
-          lastMessage: lastMsg ? {
-            id: lastMsg.id,
-            dmChannelId: lastMsg.dmChannelId,
-            userId: lastMsg.userId,
-            content: lastMsg.content,
-            createdAt: lastMsg.createdAt,
-            type: lastMsg.type === 'system' ? 'system' : 'user',
-          } : null,
-        };
-
-        return reply.code(200).send(result);
-      }
+    const opened = openOneOnOne(request.userId, targetUser, db);
+    const result = loadDmChannelWire(db, opened.channelId);
+    if (!result) {
+      return sendError(reply, 500, 'internal_error');
     }
-
-    // Create new DM channel with both members atomically
-    const dmChannelId = generateSnowflake();
-    const now = Date.now();
-
-    // Compute deterministic federatedId for federated 1-on-1 DMs so that the
-    // S2S relay can find this channel when the reply arrives, preventing duplicates.
-    let federatedId: string | null = null;
-    if (isFederationRelayEnabled()) {
-      const callerUser = db.select().from(schema.users).where(eq(schema.users.id, request.userId)).get();
-      const callerHomeUserId = callerUser?.homeUserId || request.userId;
-      const targetHomeUserId = targetUser.homeUserId || targetUser.id;
-      const callerHomeInstance = callerUser?.homeInstance || null;
-      const targetHomeInstance = targetUser.homeInstance || null;
-
-      // If either user is federated, this DM needs a federatedId for S2S relay matching
-      if (callerHomeInstance || targetHomeInstance) {
-        federatedId = computeFederatedId(callerHomeUserId, targetHomeUserId);
-      }
-    }
-
-    db.transaction((tx) => {
-      tx.insert(schema.dmChannels).values({
-        id: dmChannelId,
-        ownerId: null,
-        federatedId,
-        createdAt: now,
-      }).run();
-
-      tx.insert(schema.dmMembers).values({
-        dmChannelId,
-        userId: request.userId,
-      }).run();
-
-      tx.insert(schema.dmMembers).values({
-        dmChannelId,
-        userId: targetUserId,
-      }).run();
-    });
-
-    const currentUserRow = db.select().from(schema.users).where(eq(schema.users.id, request.userId)).get();
-    const members = [currentUserRow, targetUser]
-      .filter((u): u is NonNullable<typeof u> => u !== undefined)
-      .map(u => sanitizeUser(u));
-
-    const result: DmChannel = {
-      id: dmChannelId,
-      ownerId: null,
-      federatedId: federatedId ?? null,
-      createdAt: now,
-      members,
-      lastMessage: null,
-    };
-
-    // Broadcast dm_channel_created to the other user so their sidebar updates
-    connectionManager.sendToUser(targetUserId, {
-      type: 'dm_channel_created',
-      dmChannel: result,
-    });
-
-    return reply.code(201).send(result);
+    return reply.code(opened.created ? 201 : 200).send(result);
   });
 
   // POST /api/dm/group - Create a new group DM with multiple members
@@ -1214,14 +888,22 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
 
     const db = getDb();
 
+    // Federated users are resolved first, all at once: each may wait for its
+    // home to report the name (first contact), and those waits must not add up.
+    const federatedRows = await Promise.all(userIdentities.map((identity) =>
+      identity.homeUserId && identity.homeInstance
+        ? resolveRemoteIdentityForClient(identity.homeUserId, identity.homeInstance, db)
+        : Promise.resolve(null),
+    ));
+
     // Resolve each identity to a local user row
     const targetUsers: Array<typeof schema.users.$inferSelect> = [];
-    for (const identity of userIdentities) {
+    for (const [index, identity] of userIdentities.entries()) {
       let localUser: typeof schema.users.$inferSelect | undefined;
 
       if (identity.homeUserId && identity.homeInstance) {
-        // Federated user — resolve via homeUserId, creating a replicated stub if needed
-        localUser = resolveOrCreateReplicatedUser(identity.homeUserId, identity.homeInstance, db) ?? undefined;
+        // Federated user — resolved above, named from its home on first contact
+        localUser = federatedRows[index] ?? undefined;
       } else {
         // Local user — direct ID lookup
         localUser = db.select().from(schema.users).where(
@@ -1302,16 +984,10 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
         createdAt: now,
       }).run();
 
-      tx.insert(schema.dmMembers).values({
-        dmChannelId,
-        userId: request.userId,
-      }).run();
+      insertDmMember(db.$client, dmChannelId, request.userId, { at: now });
 
       for (const targetUser of targetUsers) {
-        tx.insert(schema.dmMembers).values({
-          dmChannelId,
-          userId: targetUser.id,
-        }).run();
+        insertDmMember(db.$client, dmChannelId, targetUser.id, { at: now });
       }
     });
 
@@ -1326,7 +1002,7 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
       const hasRemote = allUsers.some(u => u.homeInstance && u.homeInstance !== domainOrigin);
 
       if (hasRemote) {
-        federatedId = computeFederatedId();
+        federatedId = mintGroupKey();
         db.update(schema.dmChannels)
           .set({
             federatedId,
@@ -1337,6 +1013,14 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
           })
           .where(eq(schema.dmChannels.id, dmChannelId))
           .run();
+        // Every member's clock (federation.md "Subject clocks") starts at the
+        // creation, the timestamp the relayed member_add events carry.
+        for (const member of allUsers) {
+          recordLocalMemberChange(federatedId, {
+            homeUserId: member.homeUserId || member.id,
+            homeInstance: member.homeInstance || domainOrigin,
+          }, now, db);
+        }
       }
     }
 
@@ -1345,14 +1029,10 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
       .filter((u): u is NonNullable<typeof u> => u !== undefined)
       .map(u => sanitizeUser(u));
 
-    const result: DmChannel = {
-      id: dmChannelId,
-      ownerId: request.userId,
-      federatedId: federatedId ?? null,
-      createdAt: now,
-      members: allMembers,
-      lastMessage: null,
-    };
+    const result = loadDmChannelWire(db, dmChannelId);
+    if (!result) {
+      return sendError(reply, 500, 'internal_error');
+    }
 
     // Broadcast dm_channel_created only to LOCAL members.
     // Remote members will receive the channel via federation relay → bootstrap
@@ -1375,15 +1055,14 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
     // Remote instances create their own system messages via federation event handlers.
     for (const targetUser of targetUsers) {
       if (!targetUser) continue;
-      const baseName = targetUser.username.includes('@') ? targetUser.username.split('@')[0] : targetUser.username;
       const sysMsg = {
         id: generateSnowflake(),
         dmChannelId: dmChannelId,
         userId: request.userId,
-        content: JSON.stringify({
+        content: dmSystemContent({
           event: 'member_added',
           targetUserId: targetUser.id,
-          targetDisplayName: targetUser.displayName ?? baseName,
+          targetDisplayName: dmSystemName(targetUser),
         }),
         type: 'system' as const,
         createdAt: now,
@@ -1432,10 +1111,10 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
         const memberAddPayload: FederationRelayEvent = {
           eventType: 'member_add',
           dmChannelId,
-          messageId: `member_add:${targetUser.id}:${Date.now()}`,
+          messageId: `member_add:${targetUser.id}:${now}`,
           federatedId,
           encryptionVersion: 0,
-          timestamp: Date.now(),
+          timestamp: now,
           membership: {
             user: {
               homeUserId: targetUser.homeUserId || targetUser.id,
@@ -1645,7 +1324,7 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
 
       if (nameChanged) {
         const sysId = generateSnowflake();
-        const content = JSON.stringify({ event: 'name_changed', oldName, newName: nextName });
+        const content = dmSystemContent({ event: 'name_changed', oldName, newName: nextName });
         tx.insert(schema.dmMessages).values({
           id: sysId,
           dmChannelId: id,
@@ -1660,7 +1339,7 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
 
       if (iconChanged) {
         const sysId = generateSnowflake();
-        const content = JSON.stringify({ event: 'icon_changed' });
+        const content = dmSystemContent({ event: 'icon_changed' });
         tx.insert(schema.dmMessages).values({
           id: sysId,
           dmChannelId: id,
@@ -1756,13 +1435,7 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
     }
 
     // Soft close: set closed flag (preserves membership for future message delivery)
-    db.update(schema.dmMembers)
-      .set({ closed: 1 })
-      .where(and(
-        eq(schema.dmMembers.dmChannelId, id),
-        eq(schema.dmMembers.userId, request.userId),
-      ))
-      .run();
+    setDmMemberClosed(db.$client, id, request.userId, true);
 
     // Broadcast dm_channel_closed to self for multi-tab sync
     connectionManager.sendToUser(request.userId, {
@@ -1785,8 +1458,8 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
     let targetUser: typeof schema.users.$inferSelect | undefined;
 
     if (homeUserId && homeInstance) {
-      // Federated identity: resolve or create a replicated user stub
-      targetUser = resolveOrCreateReplicatedUser(homeUserId, homeInstance, db) ?? undefined;
+      // Federated identity: resolve it, named from its home on first contact
+      targetUser = (await resolveRemoteIdentityForClient(homeUserId, homeInstance, db)) ?? undefined;
     } else if (targetUserIdRaw && typeof targetUserIdRaw === 'string') {
       // Local ID: direct lookup (existing behavior)
       targetUser = db.select().from(schema.users).where(eq(schema.users.id, targetUserIdRaw)).get();
@@ -1852,10 +1525,7 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
     }
 
     // Insert dm_members row for new user
-    db.insert(schema.dmMembers).values({
-      dmChannelId: id,
-      userId: targetUserId,
-    }).run();
+    insertDmMember(db.$client, id, targetUserId);
 
     // If the channel doesn't have a federatedId and now has a remote member, assign one
     if (!dmChannel.federatedId && isFederationRelayEnabled()) {
@@ -1864,7 +1534,7 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
       const hasRemote = participants.some(p => p.homeInstance !== domainOrigin);
 
       if (hasRemote) {
-        const newFederatedId = computeFederatedId();
+        const newFederatedId = mintGroupKey();
         const ownerUser = db.select().from(schema.users).where(eq(schema.users.id, dmChannel.ownerId!)).get();
         db.update(schema.dmChannels)
           .set({
@@ -1886,40 +1556,11 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
       }
     }
 
-    // Build full DmChannel response with all members
-    const allMemberRows = db.select()
-      .from(schema.dmMembers)
-      .where(eq(schema.dmMembers.dmChannelId, id))
-      .all();
-    const memberUserIds = allMemberRows.map(m => m.userId);
-    const users = memberUserIds.length > 0
-      ? db.select().from(schema.users).where(inArray(schema.users.id, memberUserIds)).all()
-      : [];
-
-    // Fetch last message
-    const lastMsgRows = db.select()
-      .from(schema.dmMessages)
-      .where(eq(schema.dmMessages.dmChannelId, id))
-      .orderBy(desc(schema.dmMessages.createdAt))
-      .limit(1)
-      .all();
-    const lastMsg = lastMsgRows[0] ?? null;
-
-    const result: DmChannel = {
-      id: dmChannel.id,
-      ownerId: dmChannel.ownerId ?? null,
-      federatedId: dmChannel.federatedId ?? null,
-      createdAt: dmChannel.createdAt,
-      members: users.map(u => sanitizeUser(u)),
-      lastMessage: lastMsg ? {
-        id: lastMsg.id,
-        dmChannelId: lastMsg.dmChannelId,
-        userId: lastMsg.userId,
-        content: lastMsg.content,
-        createdAt: lastMsg.createdAt,
-        type: lastMsg.type === 'system' ? 'system' : 'user',
-      } : null,
-    };
+    // The channel as the new member's sidebar gets it
+    const result = loadDmChannelWire(db, id);
+    if (!result) {
+      return sendError(reply, 404, 'dm_not_found');
+    }
 
     const newUser = sanitizeUser(targetUser);
 
@@ -1939,15 +1580,14 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
     });
 
     // Insert & broadcast system message for member addition
-    const addBaseName = targetUser.username.includes('@') ? targetUser.username.split('@')[0] : targetUser.username;
     const addSysMsg = {
       id: generateSnowflake(),
       dmChannelId: id,
       userId: request.userId,
-      content: JSON.stringify({
+      content: dmSystemContent({
         event: 'member_added',
-        targetUserId: targetUserId,
-        targetDisplayName: targetUser.displayName ?? addBaseName,
+        targetUserId,
+        targetDisplayName: dmSystemName(targetUser),
       }),
       type: 'system' as const,
       createdAt: Date.now(),
@@ -1971,12 +1611,21 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
       message: { ...addSysMsg, user: addSysMsg.user ? sanitizeUser(addSysMsg.user) : undefined } as any,
     });
 
+    // The added member's clock (federation.md "Subject clocks") moves to the
+    // add, at the timestamp the relayed member_add carries.
+    const addedAt = Date.now();
+    const addedUser = db.select().from(schema.users).where(eq(schema.users.id, targetUserId)).get();
+    const addedIdentity = {
+      homeUserId: addedUser?.homeUserId || targetUserId,
+      homeInstance: addedUser?.homeInstance || getOurOrigin(),
+    };
+    recordLocalMemberChange(dmChannel.federatedId, addedIdentity, addedAt, db);
+
     // Federation: relay member_add to peers
     if (isFederationRelayEnabled() && dmChannel.federatedId) {
       const domainOrigin = getOurOrigin();
       const allParticipants = getDmParticipants(id);
 
-      const addedUser = db.select().from(schema.users).where(eq(schema.users.id, targetUserId)).get();
       const adderUser = db.select().from(schema.users).where(eq(schema.users.id, request.userId)).get();
 
       // Carry the current group metadata snapshot so a fresh peer can
@@ -1990,15 +1639,12 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
       const memberAddPayload: FederationRelayEvent = {
         eventType: 'member_add',
         dmChannelId: id,
-        messageId: `member_add:${targetUserId}:${Date.now()}`,
+        messageId: `member_add:${targetUserId}:${addedAt}`,
         federatedId: dmChannel.federatedId,
         encryptionVersion: 0,
-        timestamp: Date.now(),
+        timestamp: addedAt,
         membership: {
-          user: {
-            homeUserId: addedUser?.homeUserId || targetUserId,
-            homeInstance: addedUser?.homeInstance || domainOrigin,
-          },
+          user: addedIdentity,
           addedBy: {
             homeUserId: adderUser?.homeUserId || request.userId,
             homeInstance: adderUser?.homeInstance || domainOrigin,
@@ -2099,7 +1745,7 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
   // The `:targetUserId` URL segment carries either a local user id OR a
   // federated home user id. When the optional `homeInstance` query string is
   // present, the segment is interpreted as a home id and resolved via
-  // `resolveOrCreateReplicatedUser(targetUserId, homeInstance)` — same pattern
+  // `resolveRemoteIdentityForClient(targetUserId, homeInstance)` — same pattern
   // as POST /api/dm/:id/transfer and POST /api/dm/:id/members. This is
   // necessary when the client only knows the target's home identity (the
   // common case for federated members rendered through `useCanonicalUserView`,
@@ -2120,7 +1766,7 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
     // user id and look it up directly.
     let targetUserRow: typeof schema.users.$inferSelect | undefined;
     if (typeof homeInstanceQuery === 'string' && homeInstanceQuery.length > 0) {
-      targetUserRow = resolveOrCreateReplicatedUser(rawTargetSegment, homeInstanceQuery, db) ?? undefined;
+      targetUserRow = (await resolveRemoteIdentityForClient(rawTargetSegment, homeInstanceQuery, db)) ?? undefined;
     } else {
       targetUserRow = db.select().from(schema.users).where(eq(schema.users.id, rawTargetSegment)).get();
     }
@@ -2219,11 +1865,11 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
     // so the explicit federated args wins over a possibly-stale local id.
     let newOwnerRow: typeof schema.users.$inferSelect | undefined;
     if (hasFederatedArgs) {
-      newOwnerRow = resolveOrCreateReplicatedUser(
+      newOwnerRow = (await resolveRemoteIdentityForClient(
         rawHomeUserId as string,
         rawHomeInstance as string,
         db,
-      ) ?? undefined;
+      )) ?? undefined;
     } else {
       newOwnerRow = db.select().from(schema.users).where(eq(schema.users.id, rawNewOwnerId as string)).get();
     }
@@ -2266,83 +1912,33 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
     return reply.code(200).send({ success: true });
   });
 
-  // GET /api/dm/:id/messages - Get DM messages with pagination
+  // GET /api/dm/:id/messages - Get DM messages with cursor pagination
+  // (before or after; see docs/systems/api.md, "Message history paging")
   app.get<{ Params: { id: string }; Querystring: PaginatedQuery }>('/api/dm/:id/messages', async (request, reply) => {
     const { id } = request.params;
-    const before = request.query.before;
-    const limit = Math.min(Math.max(Number(request.query.limit) || 50, 1), 100);
+
+    const parsed = parseHistoryPage(request.query);
+    if (!parsed.ok) {
+      return sendError(reply, 400, parsed.code);
+    }
+    const { page } = parsed;
 
     if (!isDmMember(id, request.userId)) {
       return sendError(reply, 403, 'not_dm_member');
     }
 
     const db = getDb();
-
-    let messageRows: (typeof schema.dmMessages.$inferSelect)[];
-
-    if (before) {
-      messageRows = db.select()
+    const messageRows = selectHistoryPage(page, schema.dmMessages, (cursor, orderBy, limit) =>
+      db.select()
         .from(schema.dmMessages)
-        .where(and(
-          eq(schema.dmMessages.dmChannelId, id),
-          lt(schema.dmMessages.id, before)
-        ))
-        .orderBy(desc(schema.dmMessages.createdAt))
+        .where(and(eq(schema.dmMessages.dmChannelId, id), cursor))
+        .orderBy(...orderBy)
         .limit(limit)
-        .all();
-    } else {
-      messageRows = db.select()
-        .from(schema.dmMessages)
-        .where(eq(schema.dmMessages.dmChannelId, id))
-        .orderBy(desc(schema.dmMessages.createdAt))
-        .limit(limit)
-        .all();
-    }
+        .all(),
+    );
 
-    messageRows.reverse();
-
-    if (messageRows.length === 0) {
-      return reply.code(200).send([]);
-    }
-
-    // Batch fetch users
-    const userIds = [...new Set(messageRows.map(m => m.userId))];
-    const users = db.select().from(schema.users).where(inArray(schema.users.id, userIds)).all();
-    const userMap = new Map(users.map(u => [u.id, u]));
-
-    // Batch fetch attachments by dmMessageId
-    const messageIds = messageRows.map(m => m.id);
-    const allAttachments = db.select()
-      .from(schema.attachments)
-      .where(inArray(schema.attachments.dmMessageId, messageIds))
-      .all();
-    const attachmentMap = new Map<string, (typeof schema.attachments.$inferSelect)[]>();
-    for (const att of allAttachments) {
-      const mid = att.dmMessageId ?? '';
-      if (!attachmentMap.has(mid)) attachmentMap.set(mid, []);
-      attachmentMap.get(mid)!.push(att);
-    }
-
-    // Batch fetch reactions
-    const reactionsMap = fetchDmReactionsForMessages(messageIds);
-
-    // Batch fetch embeds
-    const embedMap = fetchDmEmbedsForMessages(messageIds);
-
-    // Batch fetch reply-to messages, confined to this DM channel
-    const replyToMap = fetchDmReplyToMessages(id, messageRows);
-
-    const messages: DmMessageWithUser[] = messageRows
-      .map(m => {
-        const user = userMap.get(m.userId);
-        if (!user) return null;
-        const reactions = reactionsMap.get(m.id) ?? [];
-        const replyTo = m.replyToId ? (replyToMap.get(m.replyToId) ?? null) : null;
-        return buildDmMessageWithUser(m, user, attachmentMap.get(m.id) ?? [], reactions, replyTo, embedMap.get(m.id) ?? []);
-      })
-      .filter((m): m is DmMessageWithUser => m !== null);
-
-    return reply.code(200).send(messages);
+    markHistoryPageHonoured(reply, page);
+    return reply.code(200).send(hydrateDmMessages(id, messageRows));
   });
 
   // POST /api/dm/space-invite — Send a space invite card to a friend via DM.
@@ -2375,7 +1971,7 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
       targetUser = db.select().from(schema.users)
         .where(eq(schema.users.id, body.target.userId)).get() ?? null;
     } else if ('homeUserId' in body.target && 'homeInstance' in body.target) {
-      targetUser = resolveOrCreateReplicatedUser(
+      targetUser = await resolveRemoteIdentityForClient(
         body.target.homeUserId,
         body.target.homeInstance,
         db,
@@ -2419,26 +2015,10 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
       return sendError(reply, 400, 'invite_invalid');
     }
 
-    // Request-only spaces are approval-gated and have no usable invite links, so
-    // refuse to send an invite card that would dead-end at the recipient's join
-    // guard. This is checked against our LOCAL spaces table by id, independent of
-    // the caller-supplied spaceInstanceOrigin: if the space is genuinely local and
-    // request-only we reject even when the origin is spoofed to look remote. A
-    // truly remote space is absent from this table (undefined → allowed); its own
-    // home instance enforces the same rule when the recipient tries to join.
-    const localSpace = db.select({ visibility: schema.spaces.visibility })
-      .from(schema.spaces).where(eq(schema.spaces.id, body.spaceId)).get();
-    if (localSpace?.visibility === 'request') {
-      return sendError(reply, 403, 'space_requires_approval');
-    }
-
-    // 4. Resolve / create the 1-on-1 DM (delegate to dedup helper).
-    const dmChannelId = ensureOneOnOneDmChannel(callerId, targetUser, db);
-
-    // 5. Build content + insert system message.
-    const now = Date.now();
-    const messageId = generateSnowflake();
-    const payload: SpaceInviteSystemPayload = {
+    // The invite's content, in the form every receiving instance checks it
+    // against (parseDmSystemEvent). An invite a receiver would refuse is not
+    // sent, and nothing is written for it.
+    const invite = parseDmSystemEvent(JSON.stringify({
       event: 'space_invite',
       spaceId: body.spaceId,
       spaceInstanceOrigin: spaceOrigin,
@@ -2451,13 +2031,22 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
         description: snapshot.description,
         instanceName: snapshot.instanceName,
       },
-    };
+    } satisfies SpaceInviteSystemPayload));
+    if (!invite || invite.event !== 'space_invite') {
+      return sendError(reply, 400, 'invite_invalid');
+    }
 
+    // 4. Resolve / create the 1-on-1 DM (delegate to dedup helper).
+    const dmChannelId = ensureOneOnOneDmChannel(callerId, targetUser, db);
+
+    // 5. Insert the system message.
+    const now = Date.now();
+    const messageId = generateSnowflake();
     db.insert(schema.dmMessages).values({
       id: messageId,
       dmChannelId,
       userId: callerId,
-      content: JSON.stringify(payload),
+      content: dmSystemContent(invite),
       type: 'system',
       createdAt: now,
     }).run();
@@ -2469,10 +2058,13 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
     }
     broadcastDmMessage(dmChannelId, message);
 
-    // 7. Federation relay if the recipient is on a remote instance.
-    if (isFederationRelayEnabled() && targetUser.homeInstance && targetUser.homeInstance !== ourOrigin) {
-      queueDmRelay(message, dmChannelId, 'create');
-    }
+    // 7. Federation relay, as for every DM message: to each instance that
+    // hosts a participant (`queueDmRelay` derives the targets from the
+    // conversation's members, and relays nothing for a pair homed here). The
+    // sender's own home is one of them when the sender is a federated account
+    // acting on this instance, which is how the invite reaches the copy of
+    // the conversation the sender reads at home.
+    queueDmRelay(message, dmChannelId, 'create');
 
     const response: SpaceInviteResponse = { dmChannelId, messageId, message };
     return reply.code(200).send(response);
@@ -2482,56 +2074,26 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Params: { id: string }; Body: CreateDmMessageRequest }>('/api/dm/:id/messages', {
     config: {
       rateLimit: {
-        max: 5,
-        timeWindow: '5 seconds',
+        // The WebSocket dm_message_create applies the same numbers, keyed on
+        // the same address (utils/dmMessageRateLimit.ts).
+        max: DM_MESSAGE_CREATE_RATE_LIMIT.max,
+        timeWindow: DM_MESSAGE_CREATE_RATE_LIMIT.windowMs,
         // Per client address; see the note on the space-invite limit above.
         keyGenerator: (request: FastifyRequest) => request.ip,
       },
     },
   }, async (request, reply) => {
     const { id } = request.params;
-    const { content, attachments: attachmentIds, replyToId } = request.body;
 
-    if (!isDmMember(id, request.userId)) {
-      return sendError(reply, 403, 'not_dm_member');
+    const check = checkDmMessageCreate(id, request.userId, request.body ?? {});
+    if (!check.ok) {
+      return sendError(reply, check.refusal.status, check.refusal.code, check.refusal.details);
     }
-
-    if (isDeadOneOnOne(id, request.userId)) {
-      return sendError(reply, 403, 'recipient_deleted');
-    }
-
-    const hasContent = content && typeof content === 'string' && content.trim().length > 0;
-    const hasAttachments = attachmentIds && attachmentIds.length > 0;
-
-    if (!hasContent && !hasAttachments) {
-      return sendError(reply, 400, 'content_required');
-    }
-
-    if (content && content.length > MAX_MESSAGE_LENGTH) {
-      return sendError(reply, 400, 'content_too_long', { max: MAX_MESSAGE_LENGTH });
-    }
-
-    // A reply may only target a message in the channel it is posted into.
-    if (replyToId && !isDmReplyTargetInChannel(id, replyToId)) {
-      return sendError(reply, 400, 'reply_target_invalid');
-    }
+    const { content, attachmentIds, replyToId } = check.value;
 
     const db = getDb();
     const messageId = generateSnowflake();
     const now = Date.now();
-
-    // Verify attachment ownership before linking
-    if (attachmentIds && attachmentIds.length > 0) {
-      for (const attId of attachmentIds) {
-        const att = db.select().from(schema.attachments).where(eq(schema.attachments.id, attId)).get();
-        if (!att || att.messageId || att.dmMessageId) {
-          return sendError(reply, 400, 'attachment_invalid');
-        }
-        if (att.uploaderId && att.uploaderId !== request.userId) {
-          return sendError(reply, 400, 'attachment_not_owned');
-        }
-      }
-    }
 
     // Insert message and link attachments atomically
     db.transaction((tx) => {
@@ -2539,18 +2101,16 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
         id: messageId,
         dmChannelId: id,
         userId: request.userId,
-        replyToId: replyToId || null,
-        content: content?.trim() || null,
+        replyToId,
+        content,
         createdAt: now,
       }).run();
 
-      if (attachmentIds && attachmentIds.length > 0) {
-        for (const attId of attachmentIds) {
-          tx.update(schema.attachments)
-            .set({ dmMessageId: messageId })
-            .where(eq(schema.attachments.id, attId))
-            .run();
-        }
+      for (const attId of attachmentIds) {
+        tx.update(schema.attachments)
+          .set({ dmMessageId: messageId })
+          .where(eq(schema.attachments.id, attId))
+          .run();
       }
     });
 
@@ -2567,7 +2127,7 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
 
     // Resolve embeds asynchronously after responding
     setImmediate(() => {
-      resolveEmbeds(messageId, content?.trim() || null, id, true, null).catch(() => {});
+      resolveEmbeds(messageId, content, id, true, null).catch(() => {});
     });
 
     return reply.code(201).send(message);
@@ -2576,34 +2136,17 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
   // PATCH /api/dm/messages/:id - Edit a DM message
   app.patch<{ Params: { id: string }; Body: { content: string } }>('/api/dm/messages/:id', async (request, reply) => {
     const { id } = request.params;
-    const { content } = request.body;
 
-    if (!content || typeof content !== 'string' || content.trim().length === 0) {
-      return sendError(reply, 400, 'content_required');
+    const check = checkDmMessageEdit(id, request.userId, request.body?.content);
+    if (!check.ok) {
+      return sendError(reply, check.refusal.status, check.refusal.code, check.refusal.details);
     }
-
-    if (content.length > MAX_MESSAGE_LENGTH) {
-      return sendError(reply, 400, 'content_too_long', { max: MAX_MESSAGE_LENGTH });
-    }
+    const { message: msg, content } = check.value;
 
     const db = getDb();
-
-    const msg = db.select().from(schema.dmMessages).where(eq(schema.dmMessages.id, id)).get();
-    if (!msg) {
-      return sendError(reply, 404, 'message_not_found');
-    }
-
-    if (msg.userId !== request.userId) {
-      return sendError(reply, 403, 'not_message_author');
-    }
-
-    if (isDeadOneOnOne(msg.dmChannelId, request.userId)) {
-      return sendError(reply, 403, 'recipient_deleted');
-    }
-
     const now = Date.now();
     db.update(schema.dmMessages)
-      .set({ content: content.trim(), editedAt: now })
+      .set({ content, editedAt: now })
       .where(eq(schema.dmMessages.id, id))
       .run();
 
@@ -2633,7 +2176,7 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
 
     // Resolve new embeds asynchronously (old ones already deleted above)
     setImmediate(() => {
-      resolveEmbeds(id, content.trim(), msg.dmChannelId, true, null).catch(() => {});
+      resolveEmbeds(id, content, msg.dmChannelId, true, null).catch(() => {});
     });
 
     return reply.code(200).send(updated);
@@ -2642,20 +2185,17 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
   // DELETE /api/dm/messages/:id - Delete a DM message
   app.delete<{ Params: { id: string } }>('/api/dm/messages/:id', async (request, reply) => {
     const { id } = request.params;
+
+    const check = checkDmMessageDelete(id, request.userId);
+    if (!check.ok) {
+      return sendError(reply, check.refusal.status, check.refusal.code, check.refusal.details);
+    }
+    const msg = check.value;
     const db = getDb();
 
-    const msg = db.select().from(schema.dmMessages).where(eq(schema.dmMessages.id, id)).get();
-    if (!msg) {
-      return sendError(reply, 404, 'message_not_found');
-    }
-
-    if (msg.userId !== request.userId) {
-      return sendError(reply, 403, 'not_message_author');
-    }
-
-    if (isDeadOneOnOne(msg.dmChannelId, request.userId)) {
-      return sendError(reply, 403, 'recipient_deleted');
-    }
+    // The relay names the message by its shared coordinates, read from the
+    // row before it is gone.
+    const relayTarget = dmMessageMutationTarget(msg, request.userId);
 
     // Collect attachment filenames before deleting
     const attachmentRows = db.select({ filename: schema.attachments.filename })
@@ -2696,7 +2236,7 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
     }
 
     // Federation: log mutation and queue for relay
-    queueDmMessageDeleteRelay(id, msg.dmChannelId);
+    queueDmMessageDeleteRelay(id, msg.dmChannelId, relayTarget);
 
     return reply.code(200).send({ success: true });
   });

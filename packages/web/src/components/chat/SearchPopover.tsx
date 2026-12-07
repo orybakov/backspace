@@ -6,6 +6,9 @@ import { createPortal } from 'react-dom';
 import { useFloatingPosition } from '../../hooks/useFloatingPosition';
 import { isDmChannel, getChannelOrigin, getApiForOrigin } from '../../stores/spaceStore';
 import { Avatar } from '../ui/Avatar';
+import { highlightMatch } from './searchHighlight';
+import { messageTextForPreview } from '../../utils/stickerMessages';
+import { useEmojiShortcodeNames } from '../../utils/emojiShortcodes';
 import { useCanonicalUserView } from '../../utils/userViewLookup';
 import type { MessageWithUser, DmMessageWithUser, User } from '@backspace/shared';
 
@@ -33,30 +36,23 @@ function formatTime(timestamp: number): string {
   return formatters.formatDateTime(timestamp);
 }
 
-function highlightMatch(text: string, query: string): React.ReactNode {
-  if (!query.trim() || !text) return text;
-  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const parts = text.split(new RegExp(`(${escaped})`, 'gi'));
-  return parts.map((part, i) =>
-    part.toLowerCase() === query.toLowerCase()
-      ? <mark key={i} className="bg-accent-primary/30 text-txt-primary rounded-sm px-0.5">{part}</mark>
-      : part
-  );
-}
-
 const _FALLBACK_USER = { id: '', username: '', createdAt: 0, isAdmin: false, replicatedInstances: [] } as unknown as User;
 
 function SearchResultRow({
   msg,
+  origin,
   query,
   onJumpToMessage,
 }: {
   msg: AnyMessage;
+  /** The instance that issued the result (the searched channel's). */
+  origin: string;
   query: string;
   onJumpToMessage: (id: string) => void;
 }) {
+  useEmojiShortcodeNames();
   const { t } = useTranslation(['search']);
-  const canonical = useCanonicalUserView(msg.user ?? _FALLBACK_USER);
+  const canonical = useCanonicalUserView(msg.user ?? _FALLBACK_USER, origin);
   const displayName = canonical.displayName ?? canonical.username ?? '?';
   const avatar = msg.user ? canonical.avatar : undefined;
   return (
@@ -82,7 +78,7 @@ function SearchResultRow({
           </span>
         </div>
         <div className="text-[13px] text-txt-secondary leading-[1.4] line-clamp-2 mt-0.5">
-          {highlightMatch(msg.content ?? '', query)}
+          {highlightMatch(messageTextForPreview(msg.content ?? ''), query)}
         </div>
         {msg.attachments && msg.attachments.length > 0 && (
           <div className="flex items-center gap-1 mt-1 text-[11px] text-txt-tertiary">
@@ -338,6 +334,7 @@ export function SearchPopover({ open, onClose, anchorRef, channelId, isDm, onJum
               <SearchResultRow
                 key={msg.id}
                 msg={msg}
+                origin={getChannelOrigin(channelId)}
                 query={query}
                 onJumpToMessage={onJumpToMessage}
               />

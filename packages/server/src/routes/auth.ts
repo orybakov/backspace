@@ -7,6 +7,7 @@ import { generateSnowflake } from '../utils/snowflake.js';
 import { config } from '../config.js';
 import type { RegisterRequest, LoginRequest, AuthResponse } from '@backspace/shared';
 import { AVATAR_COLORS } from '@backspace/shared';
+import { PASSWORD_MIN_LENGTH } from '@backspace/shared/src/constants.js';
 import { sanitizeUser } from '../utils/sanitize.js';
 import { extractDomain } from './federation.js';
 import { fetchPeerEpoch } from '../utils/federationEpoch.js';
@@ -18,7 +19,6 @@ import type { ErrorCode, ErrorDetails } from '@backspace/shared/src/errors';
 const USERNAME_MIN = 3;
 const USERNAME_MAX = 32;
 const FEDERATED_USERNAME_MAX = 100;
-const PASSWORD_MIN = 8;
 
 /**
  * The availability check answers `{ available, reason }` rather than the
@@ -37,6 +37,20 @@ function unavailable(
     code,
     ...(details ? { details } : {}),
   });
+}
+
+/**
+ * Whether the account a home instance's login answer names (`user` from its
+ * `AuthResponse`) is the home identity `homeUserId`. A native account presents
+ * its identity as `homeUserId ?? id`; either field matching counts, as it does
+ * for `/users/by-home-id`. A row without a home identity matches nothing.
+ */
+function isSameHomeAccount(
+  account: { id?: unknown; homeUserId?: unknown } | undefined,
+  homeUserId: string | null,
+): boolean {
+  if (!homeUserId || !account) return false;
+  return account.id === homeUserId || account.homeUserId === homeUserId;
 }
 
 export async function authRoutes(app: FastifyInstance): Promise<void> {
@@ -99,8 +113,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       }
     }
 
-    if (password.length < PASSWORD_MIN) {
-      return sendError(reply, 400, 'password_too_short', { min: PASSWORD_MIN });
+    if (password.length < PASSWORD_MIN_LENGTH) {
+      return sendError(reply, 400, 'password_too_short', { min: PASSWORD_MIN_LENGTH });
     }
 
     const db = getDb();
@@ -391,6 +405,20 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
           clearTimeout(timeout);
 
           if (homeResponse.ok) {
+            // A 200 says only that SOME account on the home has that name and
+            // password. The name sent is the local part of this row's name,
+            // which older re-attaches suffixed (`kai_1`), so it can be another
+            // person's handle there. The rehash is for this row only when the
+            // account the home signed in is this row's home identity: the
+            // identity a native account presents (`homeUserId ?? id`, as
+            // registration and `/users/by-home-id` read it).
+            const homeAccount = await homeResponse.json().catch(() => null) as
+              { user?: { id?: unknown; homeUserId?: unknown } } | null;
+            if (!isSameHomeAccount(homeAccount?.user, user.homeUserId)) {
+              app.log.warn(`Refused self-heal for ${user.username}: the home signed in a different account`);
+              return sendError(reply, 401, 'invalid_credentials');
+            }
+
             // §6.3a epoch guard: self-heal (re-hashing the local password because
             // the home accepted it) must fire ONLY when the home instance is the
             // SAME incarnation we established trust with. A reset home (new

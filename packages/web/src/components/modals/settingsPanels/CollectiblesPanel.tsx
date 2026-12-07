@@ -11,6 +11,9 @@ function itemTitle(id: string) {
 }
 type Choices = { [K in CosmeticSlot]?: Cosmetics[K] | null };
 
+/** Type sample on name-colour posters; decorative and hidden from assistive tech. */
+const NAME_SAMPLE = 'Aa';
+
 export function CollectiblesPanel({ user }: { user: User }) {
   const { t } = useTranslation('settings');
   const save = useAuthStore(state => state.updateProfile);
@@ -59,7 +62,7 @@ export function CollectiblesPanel({ user }: { user: User }) {
           <button type="button" disabled={busy} onClick={() => choose(collection.items)}>{t('collectibles.trySet')}</button></header>
         <input type="search" className="w-full rounded-md bg-surface-input px-3 py-2" aria-label={t('collectibles.search')} placeholder={t('collectibles.search')} value={query} onChange={e => setQuery(e.target.value)} />
         <div className="collectibles-grid">{items.map(({ slot, id, theme, title }) => <button key={id} type="button" data-collection={theme} disabled={busy} aria-pressed={equipped[slot] === id} onClick={() => toggle(slot, id)}>
-          <span aria-hidden="true" className={`collectibles-poster poster-${slot}`}>{slot === 'name' ? 'Aa' : ''}</span>
+          <span aria-hidden="true" className={`collectibles-poster poster-${slot}`}>{slot === 'name' ? NAME_SAMPLE : ''}</span>
           <small>{term && `${title} · `}{t(`collectibles.${slot}`)} {equipped[slot] === id && '✓'}</small><strong>{itemTitle(id)}</strong>
         </button>)}</div>{!items.length && <p>{t('collectibles.empty')}</p>}
       </div>

@@ -7,24 +7,26 @@ import type {
   FederationRegistryEntry,
   FederationRegistryStatus,
 } from '@backspace/shared';
+import { detachedHomeOf } from '@backspace/shared';
 import { BackspaceApiClient, HttpError, createApiClient, api } from '../api/client';
 import { useAuthStore } from './authStore';
 import {
   setApiForOriginResolver,
-  setUserIdForOriginResolver,
   setOriginFromHostnameResolver,
   setTokenForOriginResolver,
 } from '../utils/crossStoreResolvers';
 import { useSpaceStore } from './spaceStore';
+import { useSocialStore } from './socialStore';
 import { connectInstance, disconnectInstance as disconnectWs, disconnectAllRemote } from '../hooks/useWebSocket';
 // dmOriginFailover lazily reads useInstanceStore/useSpaceStore/useChatStore at call time,
 // so a static import here does not create an import-time cycle.
-import { failoverDmOriginsFromDisconnected } from '../utils/dmOriginFailover';
 import { useUIStore } from './uiStore';
-import { parseFederatedUsername } from '../utils/identity';
+import { homeHostOf, homeIdentityOf, parseFederatedUsername } from '../utils/identity';
+import { isMyFederatedIdentity } from '../utils/selfStatus';
 // The registry's `errorMessage` carries one of these codes, never a sentence:
 // the Connections row is what turns it into words, in the user's language.
 import { registryReason } from '../i18n/registryErrors';
+import i18n from '../i18n';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -197,30 +199,49 @@ export function isSelfOrigin(origin: string): boolean {
 
 // ─── Home-session resolution ─────────────────────────────────────────────────
 
-/** Bare, lowercased hostname of an origin / homeInstance value (no scheme, no port). */
-function homeHostOf(value: string): string {
-  const stripped = value.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
-  return (stripped.split('/')[0] ?? '').split(':')[0]!.toLowerCase();
-}
-
 /**
  * The authenticated API client for a given home domain, or null when this
  * client holds no session there: the primary connection when we are browsing
  * that domain natively, else a connected secondary instance.
  *
- * Shared by `maybeAutoReattach` (proof minting) and `resolveCredentialHomeApi`
- * (per-remote credential issuance) so both agree on what "a session on the home
- * instance" means.
+ * `origin` is the session's origin string as the rest of the client keys it:
+ * `''` for the primary connection, the connected instance's origin otherwise.
+ *
+ * Shared by `maybeAutoReattach` (proof minting), `resolveCredentialHomeApi`
+ * (per-remote credential issuance) and `getFriendsHomeOrigin` (friend-only
+ * requests) so all agree on what "a session on the home instance" means.
  */
-function resolveSessionApiForHome(homeDomain: string): { api: BackspaceApiClient; username: string } | null {
+export function resolveSessionApiForHome(
+  homeDomain: string,
+): { api: BackspaceApiClient; username: string; origin: string } | null {
   const primaryUser = useAuthStore.getState().user;
   if (primaryUser && !primaryUser.homeInstance && window.location.hostname.toLowerCase() === homeDomain) {
-    return { api, username: primaryUser.username };
+    return { api, username: primaryUser.username, origin: '' };
   }
   const conn = useInstanceStore.getState().instances.find(
     (i) => i.status === 'connected' && new URL(i.origin).hostname.toLowerCase() === homeDomain,
   );
-  return conn ? { api: conn.api, username: conn.username } : null;
+  return conn ? { api: conn.api, username: conn.username, origin: conn.origin } : null;
+}
+
+/**
+ * The origin the user's friend-only requests go to: creating a group DM,
+ * adding someone to one, and sending a space invite. Each is checked against
+ * the friend list of the instance that receives it, and the list that holds
+ * all of the user's friends is their home's: friend requests are only
+ * accepted there (`not_authoritative_for_sender`), and a federated account
+ * on another instance holds only the friendships relayed into it, so a friend
+ * native to the home is "not a friend" there (#391).
+ *
+ * `''` when the page's own account owns its friendships (a native account, or
+ * a detached one, sovereign here), and also when the true home has no live
+ * session in this client: the page's instance then answers with the
+ * friendships it holds. Otherwise the true home's connected origin.
+ */
+export function getFriendsHomeOrigin(): string {
+  const user = useAuthStore.getState().user;
+  if (!user?.homeInstance || user.federationHomeOrphaned) return '';
+  return resolveSessionApiForHome(homeHostOf(user.homeInstance))?.origin ?? '';
 }
 
 /**
@@ -257,8 +278,8 @@ function resolveCredentialHomeApi(): BackspaceApiClient | null {
  * signal that the remote hash is something other than the issued secret.
  *
  * Never touches an account that is not this user's federated identity on that
- * instance: `homeInstance` and `homeUserId` must both match, so a native
- * account someone logged into on the remote is left alone.
+ * instance (`isMyFederatedIdentity`), so a native account someone logged into
+ * on the remote is left alone.
  */
 export async function ensureRemoteCredential(
   instance: ConnectedInstance,
@@ -267,13 +288,9 @@ export async function ensureRemoteCredential(
   const currentUser = useAuthStore.getState().user;
   if (!currentUser) return;
 
-  const trueHomeHost = homeHostOf(currentUser.homeInstance ?? window.location.host);
-  if (homeHostOf(instance.origin) === trueHomeHost) return; // home keeps the real password
-
-  const remote = instance.user;
-  if (!remote.homeInstance || !remote.homeUserId) return;
-  if (homeHostOf(remote.homeInstance) !== trueHomeHost) return;
-  if (remote.homeUserId !== (currentUser.homeUserId ?? currentUser.id)) return;
+  const trueHome = homeIdentityOf(currentUser, '');
+  if (trueHome && homeHostOf(instance.origin) === homeHostOf(trueHome.host)) return; // home keeps the real password
+  if (!isMyFederatedIdentity(currentUser, instance.user)) return;
 
   const homeApi = resolveCredentialHomeApi();
   if (!homeApi) return;
@@ -284,6 +301,41 @@ export async function ensureRemoteCredential(
   const rotated = await instance.api.users.changePassword({ newPassword: credential.secret });
   useInstanceStore.getState().updateInstanceToken(instance.origin, rotated.token);
   await homeApi.users.federationCredential({ origin: instance.origin, markProvisioned: true });
+}
+
+// ─── Home-instance peering for a remote session ──────────────────────────────
+
+/**
+ * Ask the home instance to peer with `origin`. DMs the user writes on a remote
+ * reach home through that S2S peering, and the home instance only starts one
+ * when asked, so every path that opens a session on a remote calls this once
+ * the session is live: a connect, an explicit per-instance login (which the
+ * directory's join also falls back to), a token resume, and each connection
+ * `autoConnectAll` resumes at app start. A session opened without it works,
+ * and its DMs silently stay on the remote.
+ *
+ * The server answers an existing peering from its peer row without charging
+ * the per-user rate limit, so asking on every session is cheap.
+ *
+ * `announceAs` is the instance label for a session the user just opened by
+ * hand, who is told when relay will not work yet. A background resume passes
+ * null and stays quiet. Never throws: the session is usable without peering.
+ */
+async function peerHomeWithRemote(origin: string, announceAs: string | null): Promise<void> {
+  try {
+    // `instance_connect` is what the home admin's approval queue shows when
+    // auto-accept is off there, so it must say this is a connection.
+    const { peeringStatus } = await api.federation.ensurePeered({ remoteOrigin: origin, reason: 'instance_connect' });
+    if (announceAs === null) return;
+    const { addToast } = useUIStore.getState();
+    if (peeringStatus === 'rejected') {
+      addToast(i18n.t('federation:connections.peering.unavailable', { name: announceAs }), 'warning', 10000);
+    } else if (peeringStatus === 'pending') {
+      addToast(i18n.t('federation:connections.peering.inProgress', { name: announceAs }), 'info');
+    }
+  } catch (err) {
+    console.warn(`[federation] Peering with ${origin} could not be requested (non-fatal):`, err);
+  }
 }
 
 // ─── Automatic re-attach (re-attach spec §3.4) ────────────────────────────────
@@ -298,8 +350,11 @@ export async function ensureRemoteCredential(
  */
 export async function maybeAutoReattach(instance: ConnectedInstance): Promise<void> {
   const remoteUser = instance.user;
-  if (!remoteUser.federationHomeOrphaned || !remoteUser.homeInstance) return;
-  const homeDomain = remoteUser.homeInstance.replace(/^https?:\/\//, '').replace(/\/+$/, '').toLowerCase();
+  // The home the account was detached from: a detached account is homed on
+  // the remote, which names its former home separately (`detachedHomeOf`).
+  const formerHome = detachedHomeOf(remoteUser);
+  if (!formerHome) return;
+  const homeDomain = formerHome.replace(/^https?:\/\//, '').replace(/\/+$/, '').toLowerCase();
 
   // An authenticated session on the account's home domain: the primary
   // connection when we're browsing it, else a connected secondary instance.
@@ -332,7 +387,9 @@ export async function maybeAutoReattach(instance: ConnectedInstance): Promise<vo
     // on the server); refetch the DM list so the split conversation collapses
     // without a reload. Belt-and-suspenders for the connection that triggered it
     // — the server's dm_channel_closed/created events cover the live sidebar too.
-    try { await useSpaceStore.getState().reloadDmsForOrigin(instance.origin); } catch { /* non-fatal */ }
+    try {
+      await useSpaceStore.getState().reloadDmsForOrigin(instance.origin);
+    } catch { /* non-fatal */ }
   } catch (err) {
     // Non-fatal: the connection works either way; the explicit re-attach
     // action in AccountPanel remains available.
@@ -792,26 +849,7 @@ export const useInstanceStore = create<InstanceState>((set, get) => ({
       // Automatic re-attach for detached accounts (re-attach spec §3.4).
       maybeAutoReattach(instance).catch(() => {});
 
-      // Ensure server-to-server peering for DM relay (non-fatal)
-      try {
-        const peerResult = await api.federation.ensurePeered({ remoteOrigin: origin });
-        if (peerResult.peeringStatus === 'rejected') {
-          const { addToast } = useUIStore.getState();
-          addToast(
-            `Cross-instance messaging unavailable — ${instance.label} requires manual peering approval`,
-            'warning',
-            10000,
-          );
-        } else if (peerResult.peeringStatus === 'pending') {
-          const { addToast } = useUIStore.getState();
-          addToast(
-            `Peering with ${instance.label} in progress — cross-instance messaging will be available shortly`,
-            'info',
-          );
-        }
-      } catch (err) {
-        console.warn('[federation] Peering attempt failed (non-fatal):', err);
-      }
+      await peerHomeWithRemote(origin, instance.label);
 
       // Sync instance list to all instances (fire-and-forget)
       get().syncInstanceList().catch(() => {});
@@ -869,6 +907,8 @@ export const useInstanceStore = create<InstanceState>((set, get) => ({
         console.warn('[federation] Could not reconcile remote credential:', err),
       );
 
+      await peerHomeWithRemote(origin, instance.label);
+
       // Sync instance list to all instances (fire-and-forget)
       get().syncInstanceList().catch(() => {});
       get().syncRegistry().catch(() => {});
@@ -884,7 +924,9 @@ export const useInstanceStore = create<InstanceState>((set, get) => ({
     // event: see the `live-*` phases.
     writeConnectionState(origin, `live-${status}`, { error });
     if (prev === 'connected' && (status === 'disconnected' || status === 'error')) {
-      failoverDmOriginsFromDisconnected(origin);
+      // DMs pinned to this origin fail over to a reachable copy (pin rule in
+      // stores/dmConversations.ts). Its next `ready` makes it reachable again.
+      useSpaceStore.getState().setDmOriginAvailable(origin, false);
     }
   },
 
@@ -898,11 +940,12 @@ export const useInstanceStore = create<InstanceState>((set, get) => ({
     const userId = useAuthStore.getState().user?.id;
     if (userId) saveCachedTokens(get().instances, userId);
 
-    // Failover DMs to a connected sibling BEFORE removeInstanceSpaces wipes
-    // this origin's pins. DMs with a connected alternative survive via rekey;
-    // DMs without one are removed alongside the rest of the instance's content.
-    failoverDmOriginsFromDisconnected(origin);
+    // Drops this origin's content. A DM with a copy on another instance moves
+    // to that copy (the pin rule); a DM without one is removed. A friend or
+    // request another instance also lists is then shown by that instance's
+    // row, so actions on it go to an instance the user still holds.
     useSpaceStore.getState().removeInstanceSpaces(origin);
+    useSocialStore.getState().removeInstanceRows(origin);
 
     // Sync updated lists to remaining instances (fire-and-forget)
     get().syncInstanceList().catch(() => {});
@@ -979,6 +1022,8 @@ export const useInstanceStore = create<InstanceState>((set, get) => ({
           console.warn(`[federation] Credential migration deferred for ${origin}:`, err2),
         );
       }
+
+      void peerHomeWithRemote(origin, null);
     } catch (err) {
       if (isNetworkError(err)) {
         writeConnectionState(origin, 'unreachable');
@@ -1144,9 +1189,10 @@ export const useInstanceStore = create<InstanceState>((set, get) => ({
       return { instances: updated, registry, registryUpdatedAt };
     });
 
-    // Same rationale as disconnectInstance — preserve DMs with connected alts.
-    failoverDmOriginsFromDisconnected(origin);
+    // Same as disconnectInstance: DMs with a copy elsewhere move to it, and
+    // friends and requests another instance lists are shown by its row.
     useSpaceStore.getState().removeInstanceSpaces(origin);
+    useSocialStore.getState().removeInstanceRows(origin);
 
     get().syncRegistry().catch(() => {});
   },
@@ -1408,8 +1454,7 @@ export const useInstanceStore = create<InstanceState>((set, get) => ({
               );
             }
 
-            // Initiate server-to-server peering for DM relay (non-fatal, idempotent)
-            api.federation.ensurePeered({ remoteOrigin: origin }).catch(() => {});
+            void peerHomeWithRemote(origin, null);
           } catch (err) {
             if (isNetworkError(err)) {
               // Instance unreachable (NAT hairpinning, DNS, server down) — token may still be valid
@@ -1591,15 +1636,6 @@ setApiForOriginResolver((origin: string): BackspaceApiClient => {
   const instance = useInstanceStore.getState().instances.find(i => i.origin === origin);
   if (!instance) return api;
   return instance.api;
-});
-
-// ─── User ID resolution (federation) ──────────────────────────────────────────
-// Maps an origin to the local user's ID on that remote instance.
-// Used by voice join/leave to optimistically add/remove the correct user ID.
-
-setUserIdForOriginResolver((origin: string): string | undefined => {
-  const instance = useInstanceStore.getState().instances.find(i => i.origin === origin);
-  return instance?.user.id;
 });
 
 // ─── Token resolution (federation) ────────────────────────────────────────────

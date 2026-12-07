@@ -7,6 +7,7 @@ Source files:
 - `packages/desktop/src/updateStatus.ts` — Update status union, store, and the shared prompt predicate
 - `packages/desktop/src/updateDismissal.ts` — Per-version dismissal persisted to userData
 - `packages/desktop/src/updaterCache.ts` — Reclaims the updater download cache on manual-mode builds
+- `packages/desktop/src/notificationRetention.ts` — Holds each shown native notification until it is clicked, closed or fails (see Notifications)
 - `packages/desktop/src/activityDetector.ts` — Process polling, game dictionary loading/sync, activity change detection
 - `packages/desktop/src/keybindManager.ts` — Global keybinds via uIOhook, native keycode mapping, press/release tracking
 - `packages/web/src/stores/keybindStore.ts` — Client-side keybind persistence (Zustand + localStorage)
@@ -522,24 +523,80 @@ on each architecture, then uses `flatpak/prepare-ci-manifest.mjs` to generate
 an ignored manifest that swaps both the pinned application source for `type:
 dir` and the committed offline source list for that generated one, so both
 x86_64 and aarch64 jobs compile the actual checkout against its own
-dependencies. The committed `flatpak/node-sources.json` stays paired with the
-pinned release commit and is regenerated only by `release.yml`, so ordinary
-pull requests must not regenerate it from their working-tree lockfile, and a
-contributor changing dependencies needs no Flatpak installation on any
-platform. On each `v*` tag, `release.yml` updates the source pin, AppStream
-release and screenshot tag, regenerates `node-sources.json`, validates the
-metadata, uploads those exact generated files, and builds their published
-manifest natively on x86_64 and aarch64. Only after both builds pass does it
-open or update the dedicated Flatpak metadata pull request. This validation is
-part of the release workflow because pushes and pull requests created with its
-`GITHUB_TOKEN` do not trigger the normal `pull_request` workflow.
+dependencies, and a contributor changing dependencies needs no Flatpak
+installation on any platform. How the committed `flatpak/node-sources.json`
+relates to the pinned release, and the pull-request check that enforces it, is
+in `flatpak/README.md` under "Release-paired offline sources".
+
+**Flatpak release metadata.** Publishing a GitHub release starts
+`.github/workflows/flatpak-release-metadata.yml` (`release: released`, which
+fires for a full release and for a prerelease promoted to one, never for a
+prerelease). A tag outside `vX.Y.Z`, a prerelease, or a release that has
+already landed makes the run a successful no-op that logs why. A release has
+landed when main's manifest pins the Backspace source to the tag's commit
+(read with `flatpak/manifest-pin.mjs`), which only its merged metadata pull
+request does. An AppStream entry for the version on main does not count as
+landed: see step 2. Otherwise, checked out at the tag, it:
+
+1. Reads the release notes and takes the paragraph under the
+   `# Backspace X.Y.Z` title as the AppStream release description, which is
+   the "What's New" text in GNOME Software, KDE Discover and Flathub
+   (`flatpak/release-summary.mjs`: wrapped lines are joined, links and images
+   become their text, emphasis and code markers are dropped, backslash escapes
+   become the literal character). Notes that do not open with that title
+   followed by a prose paragraph (a heading, table, list, quote, code block or
+   HTML in its place, or nothing) fail the job with the reason, so a
+   placeholder never ships. Fix the notes on the release page and dispatch a
+   new run.
+2. Runs `flatpak/update-release.mjs`, which updates the source pin, the
+   screenshot tag and the AppStream entry. The script reads the metainfo as it
+   is at the tag. To write the entry by hand instead of taking the notes'
+   paragraph, commit it to main before cutting the tag: the script then keeps
+   it and never replaces it, while the pin, the screenshot tag and
+   `node-sources.json` still move and the pull request still opens. The notes
+   still need their summary paragraph, because step 1 runs either way. An entry
+   written by hand on the metadata pull request's branch is not kept: a re-run
+   while that pull request is open force-pushes a fresh branch from the tag
+   over it.
+3. Regenerates `node-sources.json`, lints the manifest and AppStream file,
+   uploads those exact files, and builds their published manifest natively on
+   x86_64 and aarch64. The metadata pull request also runs `flatpak.yml`, but
+   that builds the working tree; this is the only build of the manifest as it
+   will be published.
+4. Only after both builds pass, pushes `automation/flatpak-<tag>` and opens (or
+   reuses) the metadata pull request as the release bot GitHub App. The app's
+   token, unlike `GITHUB_TOKEN`, starts CI on the pull request. The job updates
+   the branch when main has moved past the tag, because the ruleset requires
+   it to be up to date, and turns on squash auto-merge, so the pull request
+   merges itself once `Build & test` passes.
+
+To re-run a release, dispatch the workflow with its tag (`workflow_dispatch`,
+input `tag`); a malformed tag fails the dispatch. A re-run replaces the open
+pull request's branch, as described in step 2. A tag cut before this workflow
+existed cannot be re-run, and a release that has already landed opens nothing.
+Use a fresh dispatch rather than "Re-run failed jobs" on
+the pull request job after the first day: the builds hand their files to that
+job as an artifact kept for one day, so a re-run after that fails to find it.
+
+When the pull request job goes red at the update-branch step, click "Update
+branch" on the pull request. Auto-merge is already on and finishes once CI
+passes on the updated branch.
+
+The app and its two secrets are described in
+[security-scanning.md](security-scanning.md#done).
+
+`create-release` writes the `# Backspace X.Y.Z` heading at the top of the
+draft, above the Downloads table. The one human step for Flatpak is to write
+the summary paragraph directly under that heading before publishing. Flathub
+shows that paragraph, so write it as the store-facing summary of the release.
 
 CI publishes via `.github/workflows/release.yml` (tag `v*` on the public repo).
 A `create-release` job runs first and creates the draft for the tag, then four
 native build jobs fan out (mac arm64+x64, win x64+arm64, linux x64, linux
 arm64), each uploading its installers, `.blockmap`s, and platform `latest*.yml`
-manifest into that one draft. The draft must be published manually — drafts are
-invisible to electron-updater.
+manifest into that one draft. The draft must be published manually, because
+drafts are invisible to electron-updater. Publishing it also starts the Flatpak
+metadata workflow above.
 
 A release carries 16 assets, named
 `Backspace-<version>-<os>-<arch>.<ext>` (`artifactName` in
@@ -701,6 +758,7 @@ Executed before each release. See `docs/superpowers/specs/2026-05-03-electron-re
 - Checks `Notification.isSupported()` before showing
 - `silent: false` (plays system sound)
 - Click handler: defaults to show + focus the main window; an optional `onClick` parameter overrides this (used by the update-ready notification to call `autoUpdater.quitAndInstall()` directly)
+- **Kept referenced until done** (`notificationRetention.ts`, `NotificationRetainer`): each `Notification` is held in a module-level set from just before `show()` until its first `click`, `close` or `failed`. Without the reference the object can be garbage-collected while the toast is still on screen, and on Windows its click handler then never runs, so clicking a chat toast did nothing (#394). Windows does not promise a `close` (a toast that times out into the Action Center may never send one), so the set is capped at 100: past it the oldest is released. A `failed` event is logged (`[notifications]`).
 
 Chat notifications carry optional `{ channelId, spaceId, userId }` context through
 `showNotification(title, body, options?)`. Clicking restores a minimized window,
@@ -713,6 +771,8 @@ The space comes from `channelToSpaceMap`, including remote spaces; existing
 channel-origin routing selects the API instance. Browser notifications use the
 same navigation handler and close on click. Mobile navigation also brings the
 chat screen to the top when the URL already points at that chat.
+
+Do Not Disturb and the badge: see sounds.md ("Do Not Disturb").
 
 Badge count: `set-badge-count` IPC calls `app.setBadgeCount()` (macOS dock badge, Windows taskbar overlay).
 
@@ -745,6 +805,7 @@ The main process intercepts `getDisplayMedia()` via `session.defaultSession.setD
 2. User clicks a tile → renderer sends `screen-share-preselect` with `sourceId` + `shareAudio` → main stores `pendingScreenSelection` (30 s TTL)
 3. Renderer calls `getDisplayMedia()` → handler takes the pending selection (one-shot), resolves the id against the cache (re-enumerating if missing) and calls `callback({ video: source, audio: 'loopback' })` (audio only when `shareAudio`). No prompt round-trip.
 4. The stream is previewed in the setup screen and published on "Start stream".
+5. Turning System Audio on during a share that has no audio runs steps 2 and 3 again for the same `sourceId` with `shareAudio = true`; the renderer keeps only the new capture's loopback audio track and stops its video (`syncScreenShareAudio`, voice.md "Changing the toggle mid-stream"). The handler re-enumerates to resolve the id, since the caches were dropped after the first request. No main-process or preload change was needed for this.
 
 ### Who may enumerate
 
@@ -779,7 +840,13 @@ There is no persistent grant: the portal asks per share by design, and one scree
 3. Renderer sends `screen-share-selected` with `sourceId` (or `null` to cancel) and `shareAudio`
 4. Main calls `callback({ video: selectedSource, audio: 'loopback' })`
 
+### System audio and Backspace's own playback
+
+Whether a System Audio share also carries Backspace's own playback (the voice chat, so viewers hear themselves) is decided by the OS build, and only main can read it. `systemAudioCapability.ts` answers from `process.platform` and `process.getSystemVersion()`; the rule and its Chromium sources are stated once in `voice.md` ("System Audio Loopback"). The renderer asks through `getSystemAudioCapability()` (IPC `get-system-audio-capability`) and words the note under the System Audio switch from the answer. The method is optional: a renderer on an older desktop build gets no answer and keeps the generic per-platform note, so no existing `window.backspace` method changed.
+
 The prompted flow stays because the desktop app loads whatever web client its instance serves: an older instance still calls `getDisplayMedia()` first, and a newer instance on an older desktop build lacks `getScreenSources` and falls back to this path (`preselectScreenSource` / `getScreenSources` are optional in `electron.d.ts` for that reason).
+
+On Linux with PipeWire the main process builds the system-audio capture itself so that Backspace is not in it (`systemAudio.ts`, `startSystemAudio()` / `stopSystemAudio()`; mechanism in `voice.md`, "Linux system-audio source"). `get-system-audio-capability` returns `excluded` while that source is available, but only to a web client that passes `true` (`getSystemAudioCapability(true)`, sent by a client that has the `startSystemAudio` / `stopSystemAudio` bridge and opens the source itself). A web client from before the source passes nothing, keeps Chromium's loopback, and gets the OS answer (`included` on Linux); main does not load the module for it. A new web client on a desktop build without the argument gets the OS answer as well, which is right because that build has no source. `@vencord/venmic` is an `optionalDependency` of this package (Linux only; its prebuilt `.node` files are covered by `asarUnpack: **/*.node`; its build tool `cmake-js` is removed by a `pnpm.overrides` entry, see `security-scanning.md`).
 
 No sources (0 results) typically means Screen Recording permission not granted on macOS.
 
@@ -849,6 +916,7 @@ All handlers registered in `main.ts:registerIpcHandlers()`.
 | `get-recovery-state` | R->M | `RecoveryState` | Recovery page reads initial state on mount |
 | `get-update-status` | R->M | `UpdateSnapshot` | Renderer reads the current snapshot on mount |
 | `is-sandboxed` | R->M | `boolean` | Detect package sandbox restrictions independently of update capability |
+| `get-system-audio-capability` | R->M | `'excluded' \| 'included' \| 'unavailable' \| 'unknown'` | Whether a System Audio share on this OS build carries Backspace's own playback: `ownAudioInSystemAudio(process.platform, process.getSystemVersion())` (`systemAudioCapability.ts`), or `excluded` when the argument is exactly `true` and the Linux system-audio source is available (`withSystemAudioSource()` in `systemAudio.ts`). Same sender guard as the screen-share handlers; anything else gets `'unknown'` |
 
 ### Main -> Renderer Events
 
@@ -896,6 +964,9 @@ Detection: `typeof window.backspace !== 'undefined'` (see `platform.ts:isElectro
 | `onDeepLink(cb)` | listen | M->R | |
 | `onScreenShareSources(cb)` | listen | M->R | |
 | `selectScreenSource(id, audio?)` | fire | R->M | |
+| `getSystemAudioCapability(usesAppSource?)` | invoke | R->M | Optional (older builds lack it, and builds before the Linux source ignore the argument). `usesAppSource` is `true` from a web client that opens the Linux system-audio source itself. Returns `Promise<'excluded' \| 'included' \| 'unavailable' \| 'unknown'>`; see "System audio and Backspace's own playback" |
+| `startSystemAudio()` | invoke | R->M | Optional. Linux: routes every other app's playback into a virtual source. Returns `Promise<{ ok: true, label } \| { ok: false, reason }>`; the renderer opens the device named `label` as a microphone |
+| `stopSystemAudio()` | invoke | R->M | Optional. Unlinks the virtual source; idempotent |
 | `getInstanceUrl()` | invoke | R->M | Returns `Promise<string \| null>` |
 | `setInstanceUrl(url)` | invoke | R->M | Returns `Promise<void>` |
 | `clearInstanceUrl()` | invoke | R->M | Returns `Promise<void>` |

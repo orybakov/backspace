@@ -1,21 +1,31 @@
+import { receiveChannelPoke } from '../components/chat/channelPoke';
+import { useChannelPokeStore } from '../stores/channelPokeStore';
+import { applySpaceMemberUpdate } from '../stores/spaceMemberUpdates';
+import { useUnreadCountStore } from '../stores/unreadCountStore';
 import React, { useEffect, useRef } from 'react';
-import { useAuthStore } from '../stores/authStore';
-import { useSpaceStore, getChannelOrigin, getMyUserIdForOrigin, setMyUserIdForOrigin, resolveDmChannelId } from '../stores/spaceStore';
+import { isMyIdentity, useAuthStore } from '../stores/authStore';
+import { useSpaceStore, getChannelOrigin, getMyUserIdForOrigin } from '../stores/spaceStore';
 import { useChatStore } from '../stores/chatStore';
 import { useVoiceStore } from '../stores/voiceStore';
 import { useSocialStore } from '../stores/socialStore';
 import { useSettingsStore } from '../stores/settingsStore';
-import type { ServerEvent, ClientEvent, ActiveCallInfo, Activity, User } from '@backspace/shared';
+import type { ServerEvent, ClientEvent, ActiveCallInfo, Activity, FederatedIdentity, User } from '@backspace/shared';
 import { resolveAssetUrl, normalizeUserAssets, normalizeMessageAssets } from '../utils/assetUrls';
 import { broadcastVoiceStatus, broadcastDeafenViaLiveKit } from '../utils/voice';
+import { dmCallCredentialsFrom, dmCallIds, dmCallOrigin, dmCallRefFrom, dmCallRoomKey } from '../utils/dmCall';
+import { turnCameraOnInDmCall } from '../utils/voiceActions';
 import { applySpaceVoiceState } from '../utils/voiceStateSync';
-import { sortDmChannels } from '../utils/dmSorting';
-import { registerSelfId } from '../utils/identity';
+import { applyIncomingDmMessage, applyIncomingDmChannel } from '../utils/dmMessageRouting';
+import { ownStatusReport, statusToAssertOnRemote } from '../utils/selfStatus';
 import { getActiveRoom } from './useLiveKit';
 import { useUIStore } from '../stores/uiStore';
+import { describeErrorCode } from '../i18n/errors';
 import { useActivityStore } from '../stores/activityStore';
+import { presenceSubjectOf, readyActivityEntries, readyRowIndex } from '../utils/presenceSubject';
 import { useDiscoverStore } from '../stores/discoverStore';
 import { useFederationStore } from '../stores/federationStore';
+import { notePendingOriginReady } from '../stores/pendingMessageRehydrate';
+import { useNotificationSettingsStore } from '../stores/notificationSettingsStore';
 import { detectClientKind } from '../platform/clientKind';
 import { ConnectionState as LiveKitConnectionState } from 'livekit-client';
 
@@ -128,6 +138,7 @@ function buildWsUrl(origin: string): string {
 // ─── Call relay helpers ───────────────────────────────────────────────────────
 
 import { buildCallUndeliverableToast } from '../utils/callUndeliverableToast';
+import { peerRejectedToast } from '../utils/peerRejectedToast';
 
 export { buildCallUndeliverableToast };
 
@@ -159,22 +170,112 @@ export function teardownDmCall(): void {
   voice.setIncomingCall(null);
   voice.setOutgoingCall(null);
   voice.setActiveDmCall(null);
-  voice.clearFederatedCallData();
   // Never tear down a space voice connection in response to a DM-call signal.
   if (voice.disconnectFn && !voice.currentVoiceChannelId) voice.disconnectFn();
 }
 
-function handleEvent(origin: string, event: ServerEvent): void {
+/**
+ * Whether a `dm_call_ended` / `dm_call_rejected` is about the call this client
+ * holds (ringing in, ringing out or joined). Every member of a DM hears that
+ * its call ended, and a group decline is told to the decliner; neither may
+ * tear down a different call the client is in. The event names the call by
+ * the sending instance's DM id, by the conversation key, or both, and a slot
+ * may hold either, so the DM ids are also compared through their keys.
+ */
+export function dmCallEventIsOurs(event: DmCallEventIds): boolean {
+  const { incomingCall, outgoingCall, activeDmCall } = useVoiceStore.getState();
+  // Each slot carries the ids of its own call, so an id a past ring left
+  // behind can never make another call's event look like this one's.
+  const held: string[] = [];
+  if (incomingCall) held.push(...dmCallIds(incomingCall));
+  if (outgoingCall) held.push(outgoingCall.dmChannelId);
+  if (activeDmCall) held.push(...dmCallIds(activeDmCall));
+  return dmCallEventNames(event, held);
+}
+
+type DmCallEventIds = { dmChannelId: string | null; federatedCallId?: string | null };
+
+/**
+ * Whether `event` names the call one slot holds under `held` (its DM id, its
+ * key, or both). The event may name it by the sending instance's DM id, by
+ * the conversation key, or both, so DM ids are also compared through their
+ * keys.
+ */
+function dmCallEventNames(event: DmCallEventIds, held: readonly string[]): boolean {
+  if (held.length === 0) return false;
+  const { dmChannels } = useSpaceStore.getState();
+  const keyOf = (dmChannelId: string): string | null => dmChannels.find(d => d.id === dmChannelId)?.federatedId ?? null;
+  const named = new Set<string>();
+  if (event.dmChannelId) {
+    named.add(event.dmChannelId);
+    const key = keyOf(event.dmChannelId);
+    if (key) named.add(key);
+  }
+  if (event.federatedCallId) named.add(event.federatedCallId);
+
+  for (const id of held) {
+    if (named.has(id)) return true;
+    const key = keyOf(id);
+    if (key && named.has(key)) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether a `dm_call_accepted` stops this client's ring: it names the call
+ * that is ringing, and the member who answered is the signed-in user (another
+ * of their sessions), compared by federated identity. In a group call another
+ * member's answer leaves the ring on, so this member can still answer. An
+ * event from a server up to 1.9.0 does not say who answered and stops it, as
+ * it always did.
+ */
+export function acceptStopsRing(event: DmCallEventIds & { answeredBy?: FederatedIdentity }): boolean {
+  const { incomingCall } = useVoiceStore.getState();
+  if (!incomingCall || !dmCallEventNames(event, dmCallIds(incomingCall))) return false;
+  return !event.answeredBy || isMyIdentity(event.answeredBy);
+}
+
+/**
+ * Whether `spaceId`, as `origin` issued it, is the space whose roster
+ * `spaceStore.members` holds: the open space (`loadSpaceDetail` sets both).
+ * `members` is one space's roster, so a join or leave in any other space, or
+ * in a space of the same id on another instance, is not about it.
+ */
+function isLoadedRosterSpace(spaceId: string, origin: string): boolean {
+  const { currentSpaceId, spaces } = useSpaceStore.getState();
+  if (spaceId !== currentSpaceId) return false;
+  return (spaces.find(s => s.id === spaceId)?._instanceOrigin ?? '') === origin;
+}
+
+/**
+ * `readyAlreadyDelivered`: this socket has delivered a `ready` before. A later
+ * one on the same socket is a state refresh (instances up to 1.7.0 send one
+ * as a permission refresh), not a new session: no event was missed.
+ */
+function handleEvent(origin: string, event: ServerEvent, readyAlreadyDelivered = false): void {
   const isHome = origin === HOME_ORIGIN;
   const { setUser } = useAuthStore.getState();
-  const { populateFromReady, loadSpaceDetail, currentSpaceId, updateMemberPresence, addMember, removeMember, addDmChannel, removeDmChannel, upsertUserView } = useSpaceStore.getState();
+  const { populateFromReady, loadSpaceDetail, currentSpaceId, updateMemberPresence, addMember, removeMember, removeDmChannel, upsertUserView } = useSpaceStore.getState();
   const { addMessage, addRealtimeMessage, updateMessage, removeMessage, setTyping, clearTyping, onReactionAdded, onReactionRemoved } = useChatStore.getState();
   const { addVoiceUser, removeVoiceUser, clearVoiceUsersForOrigin, setVoiceUsers, setVoiceChannelElapsedSeconds, setVoiceUserStatus, clearVoiceUserStatus } = useVoiceStore.getState();
 
   switch (event.type) {
+    case 'channel_poke':
+      // The stored row joins the timeline as a passive system message (no
+      // unread dot, sound or notification; chatStore keeps channel system
+      // rows out of realtimeMessageEvents), then the cue plays for viewers.
+      if (event.message.user) upsertUserView(event.message.user, origin);
+      addRealtimeMessage(event.message.channelId, event.message);
+      receiveChannelPoke(origin, event.message);
+      break;
+    case 'channel_unread_count':
+      useUnreadCountStore.getState().updateCounts(origin, event.counts);
+      break;
     case 'ready':
-      // Register this user's ID for cross-instance self-identification
-      registerSelfId(event.user.id);
+      useChannelPokeStore.getState().setHost(origin, event.supportsPoke === true);
+      // This instance names the signed-in user's row there (the home's is the
+      // session row itself, set below). The one record of "my ids".
+      if (!isHome) useAuthStore.getState().recordMyRow(origin, event.user.id);
 
       if (isHome) {
         setUser(event.user);
@@ -205,11 +306,27 @@ function handleEvent(origin: string, event: ServerEvent): void {
         }
       }
 
+      // The DM part goes through the merge module, whose pin rule moves a
+      // conversation first listed from a sibling to its home copy.
       populateFromReady(origin, event.spaces, event.folders, event.dmChannels, event.spaceLayout, event.layoutUpdatedAt);
+      // Pending messages restored at boot wait for the ready that lists their channel.
+      notePendingOriginReady(origin);
+      // This instance's notification settings for the spaces it hosts, read
+      // by the alert filter (docs/systems/sounds.md).
+      void useNotificationSettingsStore.getState().load(origin);
 
-      // Cache authoritative identity for this origin (federation-safe)
-      if (!isHome) {
-        setMyUserIdForOrigin(origin, event.user.id);
+      // The user's own chosen status (utils/selfStatus.ts): take it from this
+      // socket when it is the owner's report (the true home, for a session on
+      // a replicated row), and re-send it to this remote when this session owns
+      // the choice and the remote account is the same federated identity.
+      {
+        const authUser = useAuthStore.getState().user;
+        const report = ownStatusReport(authUser, { origin, isHome }, { userId: event.user.id, status: event.user.status });
+        if (report) useAuthStore.getState().applyOwnStatus(report);
+        if (!isHome) {
+          const status = statusToAssertOnRemote(authUser, event.user);
+          if (status) wsSend({ type: 'presence_update', status }, origin);
+        }
       }
 
       // Mark remote instance as connected in instanceStore
@@ -224,22 +341,24 @@ function handleEvent(origin: string, event: ServerEvent): void {
       }
 
       // For remote instances: if user was viewing one of these servers, load its details
-      // (fixes race condition on page reload — route params effect fires before remote WS connects)
+      // (fixes race condition on page reload — route params effect fires before remote WS connects).
+      // Its open channel's messages are loaded by the session rule below.
       if (!isHome) {
         const { currentSpaceId: curSpaceId, loadSpaceDetail: loadDetail } = useSpaceStore.getState();
         if (curSpaceId && event.spaces.some((s: any) => s.id === curSpaceId)) {
           loadDetail(curSpaceId);
-          const { currentChannelId, loadMessages } = useChatStore.getState();
-          if (currentChannelId) {
-            loadMessages(currentChannelId, true);
-          }
         }
       }
 
-      // Clear stale message cache for all channels on this origin so the next
-      // visit does a fresh fetch (and scroll-to-bottom fires correctly).
-      // Force-reload the currently open channel immediately.
-      {
+      // A new session, home or remote, may have missed messages while
+      // disconnected: clear the message cache for all channels on this origin
+      // so the next visit does a fresh fetch, and force-reload the open
+      // channel now (its view keeps its anchor, docs/systems/message-list.md).
+      // On a page reload this is also the first load of a remote channel
+      // opened before its origin's socket was ready. A refresh ready on a
+      // live socket missed nothing, so the cache and the open view stay as
+      // they are.
+      if (!readyAlreadyDelivered) {
         const chatState = useChatStore.getState();
         const { channelOriginMap } = useSpaceStore.getState();
         const newMessages = new Map(chatState.messages);
@@ -264,6 +383,7 @@ function handleEvent(origin: string, event: ServerEvent): void {
         }
       }
 
+      useUnreadCountStore.getState().hydrate(origin, event.unreadCounts);
       // Initialize/update unread tracking for this origin (home or remote)
       if (event.readStates) {
         const { channelLastMessageIds, channelOriginMap } = useSpaceStore.getState();
@@ -301,9 +421,14 @@ function handleEvent(origin: string, event: ServerEvent): void {
           setVoiceChannelElapsedSeconds(channelId, elapsedSeconds);
         }
       }
-      // Initialize activity data from ready payload
-      if (event.userActivities) {
-        useActivityStore.getState().initActivities(event.userActivities);
+      // Activity data from the ready payload: this origin's full snapshot,
+      // replacing whatever it reported before the reconnect.
+      {
+        const olderServerRows = readyRowIndex(event);
+        useActivityStore.getState().setOriginRows(origin, olderServerRows);
+        if (event.userActivities) {
+          useActivityStore.getState().initActivities(readyActivityEntries(event), origin, olderServerRows);
+        }
       }
       if (event.user.showActivity !== undefined) {
         useActivityStore.setState({ showActivity: event.user.showActivity });
@@ -423,14 +548,14 @@ function handleEvent(origin: string, event: ServerEvent): void {
       // server bind the new socket while its DM participant is still in grace.
       {
         const state = useVoiceStore.getState();
-        if (state.activeDmCall && (state.callOrigin || getChannelOrigin(state.activeDmCall.dmChannelId)) === origin) {
+        if (state.activeDmCall && dmCallOrigin(state.activeDmCall) === origin) {
           broadcastVoiceStatus(origin);
         }
       }
 
       // Restore DM call state from server (all origins — federated DMs live on remote instances)
       {
-        const { activeDmCall, setActiveDmCall, setIncomingCall, incomingCall, connectFn, disconnectFn, setFederatedCallData, setFederatedCallId } = useVoiceStore.getState();
+        const { activeDmCall, setActiveDmCall, setIncomingCall, incomingCall, disconnectFn } = useVoiceStore.getState();
         const myId = event.user.id;
         if (event.activeCalls && event.activeCalls.length > 0) {
           for (const call of event.activeCalls) {
@@ -445,28 +570,28 @@ function handleEvent(origin: string, event: ServerEvent): void {
               // has no active LiveKit connection. The user can re-initiate if needed.
               break;
             } else if (call.state === 'ringing' && call.callerId !== myId) {
+              // The ring is this origin's: its answer goes back here, with
+              // the ids and credentials it came with.
+              const ref = dmCallRefFrom(call, origin);
+              if (!ref) continue;
               const dmCh = event.dmChannels?.find((d: any) => d.id === call.dmChannelId);
               const callerUser = dmCh?.members?.find((m: any) => m.id === call.callerId);
               setIncomingCall({
-                dmChannelId: call.dmChannelId,
+                ...ref,
                 callerId: call.callerId,
                 callerName: callerUser?.displayName || callerUser?.username || call.callerId,
+                livekit: dmCallCredentialsFrom(call.livekitUrl, call.livekitToken),
               });
-              // Store federated call data for ringing calls too
-              if (call.livekitUrl && call.livekitToken) {
-                setFederatedCallData(call.livekitToken, call.livekitUrl);
-              }
-              if (call.federatedCallId) {
-                setFederatedCallId(call.federatedCallId);
-              }
             }
           }
         } else {
-          if (activeDmCall) {
+          // This origin reports no call. Only a call that goes through it is
+          // gone; a call through another connection is that one's to report.
+          if (activeDmCall && dmCallOrigin(activeDmCall) === origin) {
             setActiveDmCall(null);
             if (disconnectFn) disconnectFn();
           }
-          if (incomingCall) {
+          if (incomingCall && dmCallOrigin(incomingCall) === origin) {
             setIncomingCall(null);
           }
         }
@@ -540,7 +665,7 @@ function handleEvent(origin: string, event: ServerEvent): void {
         const { voiceChannelIds } = useSpaceStore.getState();
         const myId = isHome ? useAuthStore.getState().user?.id : getMyUserIdForOrigin(origin);
         // Skip voice channels — they have no text reading/acking UI
-        if (event.message.channelId !== currentChannelId && event.message.userId !== myId && !voiceChannelIds.has(event.message.channelId)) {
+        if (event.message.type !== 'system' && event.message.channelId !== currentChannelId && event.message.userId !== myId && !voiceChannelIds.has(event.message.channelId)) {
           markChannelUnread(event.message.channelId);
         }
       }
@@ -575,20 +700,30 @@ function handleEvent(origin: string, event: ServerEvent): void {
       break;
     }
 
-    case 'presence_update':
-      updateMemberPresence(event.userId, event.status);
-      useSocialStore.getState().updateFriendPresence(event.userId, event.status);
+    case 'presence_update': {
+      // The owner's report of the user's own status, e.g. a change made on
+      // another device (utils/selfStatus.ts); feeds the alert gate.
+      const report = ownStatusReport(useAuthStore.getState().user, { origin, isHome }, event);
+      if (report) useAuthStore.getState().applyOwnStatus(report);
+      // Members, friends and activities are keyed by the subject's home
+      // identity, so a replicated row's delivery and the home's native
+      // delivery agree (#340), and a same-id row of another instance is not
+      // mistaken for them.
+      const subject = presenceSubjectOf(event, origin);
+      updateMemberPresence(subject, origin, event.status);
+      useSocialStore.getState().updateFriendPresence(subject, origin, event.status);
       if (event.activities) {
-        useActivityStore.getState().setUserActivities(event.userId, event.activities);
+        useActivityStore.getState().setUserActivities(subject, origin, event.activities);
       }
       break;
+    }
 
     case 'user_updated': {
       if (!isHome) normalizeUserAssets(event.user, origin);
       upsertUserView(event.user, origin);
-      useSpaceStore.getState().updateUserEverywhere(event.user);
-      useSocialStore.getState().updateFriendProfile(event.user);
-      useChatStore.getState().updateUserInMessages(event.user);
+      useSpaceStore.getState().updateUserEverywhere(event.user, origin);
+      useSocialStore.getState().updateFriendProfile(event.user, origin);
+      useChatStore.getState().updateUserInMessages(event.user, origin);
       // If this is the current user (other tab changed profile), update authStore
       const myId = isHome
         ? useAuthStore.getState().user?.id
@@ -601,14 +736,19 @@ function handleEvent(origin: string, event: ServerEvent): void {
         }
         setUser(event.user);
       }
+      {
+        // The true home's row of a replicated session carries the choice too.
+        const report = ownStatusReport(useAuthStore.getState().user, { origin, isHome }, { userId: event.user.id, status: event.user.status });
+        if (report) useAuthStore.getState().applyOwnStatus(report);
+      }
 
       // Deleted user cleanup: remove from caches the existing pipeline doesn't cover
       if (event.user.isDeleted) {
-        useSocialStore.getState().removeFriendLocally(event.user.id, origin);
-        useSocialStore.getState().removeRequestsForUser(event.user.id);
-        useActivityStore.getState().clearUserActivities(event.user.id);
-        useDiscoverStore.getState().removeUser(event.user.id);
-        useChatStore.getState().clearTypingForUser(event.user.id);
+        // Each removal goes through userUpdateReach, as the updates above do.
+        useSocialStore.getState().removeDeletedUser(event.user, origin);
+        useActivityStore.getState().clearUserActivities(event.user, origin);
+        useDiscoverStore.getState().removeDeletedUser(event.user, origin);
+        useChatStore.getState().clearTypingForDeletedUser(event.user, origin);
       }
       break;
     }
@@ -702,11 +842,14 @@ function handleEvent(origin: string, event: ServerEvent): void {
     case 'member_joined':
       if (!isHome) normalizeUserAssets(event.member.user, origin);
       upsertUserView(event.member.user, origin);
-      addMember(event.member);
+      if (isLoadedRosterSpace(event.spaceId, origin)) addMember(event.spaceId, event.member);
       break;
 
+    case 'member_updated':
+      if (event.spaceId === event.member.spaceId) applySpaceMemberUpdate(origin, event.member);
+      break;
     case 'member_left':
-      removeMember(event.userId);
+      if (isLoadedRosterSpace(event.spaceId, origin)) removeMember(event.spaceId, event.userId);
       break;
 
     case 'member_banned': {
@@ -738,81 +881,7 @@ function handleEvent(origin: string, event: ServerEvent): void {
       }
       if ((event.message as any).user) upsertUserView((event.message as any).user, origin);
       if ((event.message as any).replyTo?.user) upsertUserView((event.message as any).replyTo.user, origin);
-      const { dmChannels: currentDmChannels, setDmChannels: setDms, addDmChannel: addDmCh } = useSpaceStore.getState();
-      const knownDm = currentDmChannels.find(dm => dm.id === event.message.dmChannelId);
-
-      // Check if this is a relay-created channel that duplicates an existing DM
-      // (same conversation, different channel ID). If so, skip adding a new sidebar entry
-      // and route the message to the existing channel instead.
-      if (!knownDm) {
-        // dmAlternatives-based resolution: if this channelId is an alternate-origin
-        // local id for a DM whose primary is in dmChannels, reroute to the primary.
-        // Covers 1-on-1 AND group DMs uniformly; also the post-failover path where
-        // the reconnected original origin's WS still uses its old local id.
-        const primaryId = resolveDmChannelId(event.message.dmChannelId);
-        if (primaryId && primaryId !== event.message.dmChannelId) {
-          addRealtimeMessage(primaryId, { ...event.message, dmChannelId: primaryId } as any);
-          const updatedDms = currentDmChannels.map(dm =>
-            dm.id === primaryId ? { ...dm, lastMessage: event.message } : dm,
-          );
-          const { unreadChannels: u1, currentChannelId: c1 } = useChatStore.getState();
-          setDms(sortDmChannels(updatedDms, u1, c1));
-          {
-            const { currentChannelId: u1cc, markChannelUnread: u1mu } = useChatStore.getState();
-            const myId = isHome ? useAuthStore.getState().user?.id : getMyUserIdForOrigin(origin);
-            if (primaryId !== u1cc && event.message.userId !== myId) {
-              u1mu(primaryId);
-            }
-          }
-          break;
-        }
-
-        // Legacy 2-member-identity fallback: covers DMs without a federatedId
-        // (pre-federation or never-federated 1-on-1 DMs).
-        const msgUser = event.message.user;
-        const msgHomeUserId = msgUser?.homeUserId || msgUser?.id;
-        if (msgHomeUserId) {
-          const existingDm = currentDmChannels.find(dm =>
-            dm.members.length === 2 &&
-            dm.members.some(m => (m.homeUserId || m.id) === msgHomeUserId),
-          );
-          if (existingDm) {
-            // Route message to the existing channel instead of creating a duplicate
-            addRealtimeMessage(existingDm.id, { ...event.message, dmChannelId: existingDm.id } as any);
-            const updatedDms = currentDmChannels.map(dm =>
-              dm.id === existingDm.id ? { ...dm, lastMessage: event.message } : dm,
-            );
-            const { unreadChannels, currentChannelId } = useChatStore.getState();
-            setDms(sortDmChannels(updatedDms, unreadChannels, currentChannelId));
-            break;
-          }
-        }
-      }
-
-      addRealtimeMessage(event.message.dmChannelId, event.message as any);
-      if (!knownDm) {
-        addDmCh({
-          id: event.message.dmChannelId,
-          createdAt: event.message.createdAt,
-          members: event.message.user ? [event.message.user] : [],
-          lastMessage: event.message,
-        }, origin);
-      } else {
-        const updatedDms = currentDmChannels.map(dm =>
-          dm.id === event.message.dmChannelId
-            ? { ...dm, lastMessage: event.message }
-            : dm
-        );
-        const { unreadChannels: unread, currentChannelId: curCh } = useChatStore.getState();
-        setDms(sortDmChannels(updatedDms, unread, curCh));
-      }
-      {
-        const { currentChannelId, markChannelUnread } = useChatStore.getState();
-        const myId = isHome ? useAuthStore.getState().user?.id : getMyUserIdForOrigin(origin);
-        if (event.message.dmChannelId !== currentChannelId && event.message.userId !== myId) {
-          markChannelUnread(event.message.dmChannelId);
-        }
-      }
+      void applyIncomingDmMessage(origin, event.message);
       break;
     }
 
@@ -852,12 +921,7 @@ function handleEvent(origin: string, event: ServerEvent): void {
       rejectedPeerOrigins.add(event.peerOrigin);
       awaitingApprovalPeerOrigins.delete(event.peerOrigin);
       activePeerOrigins.delete(event.peerOrigin);
-      const label = event.peerLabel || event.peerOrigin;
-      addToast(
-        `Cannot relay messages to ${label} — ${event.reason}`,
-        'warning',
-        10000,
-      );
+      addToast(peerRejectedToast(event), 'warning', 10000);
       notifyFederationChangeListeners();
       break;
     }
@@ -1073,66 +1137,80 @@ function handleEvent(origin: string, event: ServerEvent): void {
 
     case 'dm_call_incoming': {
       if (!isHome && !activePeerOrigins.has(origin)) break;
-      // Batch ALL call state into a single set() to prevent:
-      // 1. Ringtone multiplication (multiple subscription triggers from separate set() calls)
-      // 2. Stale callOrigin/federatedCallId from previous calls (always overwritten)
-      // callOrigin = the WS origin that delivered this event, NOT event.callOrigin (the host).
-      // Routing accept/reject through this WS ensures the message reaches a connected server,
-      // which then relays to the host via S2S HTTP. Using event.callOrigin (the host URL)
-      // would route through the multi-instance WS, which may not be connected.
-      useVoiceStore.setState({
-        incomingCall: {
-          dmChannelId: event.dmChannelId ?? null,
-          callerId: event.callerId,
-          callerName: event.callerName,
-        },
-        federatedCallToken: event.livekitToken ?? null,
-        federatedCallUrl: event.livekitUrl ?? null,
-        federatedCallId: event.federatedCallId ?? null,
-        callOrigin: origin,
-      });
+      // The ring's ids, origin and credentials live on the incoming slot
+      // alone, set in one set() (one ringtone trigger). A call the client is
+      // in keeps its own. The origin is the WS that delivered this event, not
+      // event.callOrigin (the host): accept and decline go through this
+      // connected server, which relays them to the host; the host's URL
+      // would route through a multi-instance WS that may not be connected.
+      {
+        const ref = dmCallRefFrom({ dmChannelId: event.dmChannelId ?? null, federatedCallId: event.federatedCallId }, origin);
+        if (!ref) break;
+        useVoiceStore.setState({
+          incomingCall: {
+            ...ref,
+            callerId: event.callerId,
+            callerName: event.callerName,
+            livekit: dmCallCredentialsFrom(event.livekitUrl, event.livekitToken),
+          },
+        });
+      }
       break;
     }
 
     case 'dm_call_accepted': {
       if (!isHome && !activePeerOrigins.has(origin)) break;
-      const { setIncomingCall, setOutgoingCall, outgoingCall, setActiveDmCall, connectFn, isLiveKitConnected } = useVoiceStore.getState();
-      const wasOutgoingCall = !!outgoingCall;
-      setIncomingCall(null);
-      setOutgoingCall(null);
+      // Every member of a DM hears each accept, late joins of a group call
+      // included. Only the call this client holds changes state: a member
+      // calling another DM, or sitting in a voice channel, stays where it is.
+      if (!dmCallEventIsOurs(event)) break;
+      const { setIncomingCall, setOutgoingCall, outgoingCall, activeDmCall, setActiveDmCall, connectFn } = useVoiceStore.getState();
+      // The ring stops only when this user answered, on another session. The
+      // calling tone stops on any answer to the call this session placed.
+      if (acceptStopsRing(event)) setIncomingCall(null);
+      const answersOutgoing = !!outgoingCall && dmCallEventNames(event, [outgoingCall.dmChannelId]);
+      if (answersOutgoing) setOutgoingCall(null);
 
-      // Only enter active call state if:
-      // - We're the caller (wasOutgoingCall) → will connect via connectFn below
-      // - We already connected to LiveKit (clicked accept in handleAccept)
-      // Other instances of the same user must NOT enter call state — they'd show
-      // "Connecting..." forever with no actual LiveKit connection.
-      const callDmId = event.dmChannelId || event.federatedCallId || '';
-      if (wasOutgoingCall || isLiveKitConnected) {
-        setActiveDmCall({ dmChannelId: callDmId });
-      }
-      // The caller connects to the DM room. `wasOutgoingCall` alone identifies
-      // the caller session (other sessions/tabs never set outgoingCall), and
-      // `connect()` de-dupes an already-connected same room — so we must NOT
-      // also gate on `!isLiveKitConnected`: a caller who is currently sitting in
-      // a space voice channel is LiveKit-connected, and gating on it would skip
-      // the DM connect entirely, stranding them in the space channel.
-      if (connectFn && wasOutgoingCall && callDmId) {
-        connectFn(callDmId, true).catch((err: unknown) => {
-          console.error('[WS] DM call connect failed:', err);
-        });
+      // Only the caller enters the call here: its session is the only one
+      // with `outgoingCall`, and it connects below. A client that accepted or
+      // joined set `activeDmCall` in the click already. Any other session of
+      // the same user (the call was answered on another device) stays out:
+      // being LiveKit-connected says nothing about this call, since that
+      // session may be sitting in a voice channel.
+      // A call already held keeps the id it is held by. The event may name it
+      // by another instance's DM id (a client that hears both the host and its
+      // home), and the hang-up must go out under the held id.
+      if (!activeDmCall && outgoingCall && answersOutgoing) {
+        const call = { dmChannelId: outgoingCall.dmChannelId, federatedCallId: null, callOrigin: null, livekit: null };
+        setActiveDmCall(call);
+        // The caller connects to the DM room. `connect()` de-dupes an
+        // already-connected same room, so this is not gated on
+        // `!isLiveKitConnected`: a caller sitting in a space voice channel is
+        // LiveKit-connected, and gating on it would strand them there.
+        if (connectFn) {
+          const roomKey = dmCallRoomKey(call);
+          connectFn(roomKey, true)
+            .then(() => (outgoingCall.withCamera ? turnCameraOnInDmCall(roomKey) : undefined))
+            .catch((err: unknown) => {
+              console.error('[WS] DM call connect failed:', err);
+            });
+        }
       }
       break;
     }
 
     case 'dm_call_rejected': {
       if (!isHome && !activePeerOrigins.has(origin)) break;
-      teardownDmCall();
+      if (dmCallEventIsOurs(event)) teardownDmCall();
       break;
     }
 
     case 'dm_call_ended': {
       if (!isHome && !activePeerOrigins.has(origin)) break;
-      teardownDmCall();
+      // The call is over: nobody is in it any more, whatever leave events an
+      // older server did not send.
+      if (event.dmChannelId) setVoiceUsers(event.dmChannelId, []);
+      if (dmCallEventIsOurs(event)) teardownDmCall();
       break;
     }
 
@@ -1163,13 +1241,7 @@ function handleEvent(origin: string, event: ServerEvent): void {
       for (const m of event.dmChannel.members) {
         upsertUserView(m, origin);
       }
-      // Dedup: skip if a channel with the same federatedId already exists
-      const fid = event.dmChannel.federatedId;
-      if (fid) {
-        const existing = useSpaceStore.getState().dmChannels.find(dm => dm.federatedId === fid);
-        if (existing) break;
-      }
-      addDmChannel(event.dmChannel, origin);
+      applyIncomingDmChannel(origin, event.dmChannel);
       break;
     }
 
@@ -1227,49 +1299,17 @@ function handleEvent(origin: string, event: ServerEvent): void {
     }
 
     case 'channel_updated': {
-      const { currentSpaceId: curSpaceId2, channels: curChannels2, setChannels: setChannels2, channelPermissions: chPermsMap2 } = useSpaceStore.getState();
-      if (event.spaceId === curSpaceId2) {
-        const exists = curChannels2.some(c => c.id === event.channel.id);
-        if (exists) {
-          setChannels2(curChannels2.map(c => c.id === event.channel.id ? event.channel : c).sort((a, b) => a.position - b.position));
-        } else {
-          setChannels2([...curChannels2, event.channel].sort((a, b) => a.position - b.position));
-          const { channelToSpaceMap: ctsMmap, channelOriginMap: coMap } = useSpaceStore.getState();
-          ctsMmap.set(event.channel.id, event.spaceId);
-          coMap.set(event.channel.id, origin);
-        }
-      }
-      if (event.channel.myPermissions) {
-        chPermsMap2.set(event.channel.id, event.channel.myPermissions);
-      }
+      // Also how a channel comes back into view after an override change,
+      // in whichever space: the index entry is written wherever the space is.
+      useSpaceStore.getState().upsertChannel(event.channel, event.spaceId, origin);
       break;
     }
 
     case 'channel_deleted': {
-      const { currentSpaceId: curSpaceId3, channels: curChannels3, setChannels: setChannels3, channelPermissions: chPermsMap3, channelToSpaceMap: ctsMap3, channelOriginMap: coMap3 } = useSpaceStore.getState();
-      if (event.spaceId === curSpaceId3) {
-        setChannels3(curChannels3.filter(c => c.id !== event.channelId));
-      }
-      // If the user is currently viewing the deleted channel, clear it
-      const { currentChannelId: deletedViewChannelId } = useChatStore.getState();
-      if (deletedViewChannelId === event.channelId) {
+      // Deleted, or hidden from this user by an override change.
+      useSpaceStore.getState().removeChannel(event.channelId);
+      if (useChatStore.getState().currentChannelId === event.channelId) {
         useChatStore.getState().setCurrentChannel(null);
-      }
-      chPermsMap3.delete(event.channelId);
-      ctsMap3.delete(event.channelId);
-      coMap3.delete(event.channelId);
-      // Clean up unread and read state for the deleted channel
-      {
-        const { channelLastMessageIds: clmIds } = useSpaceStore.getState();
-        clmIds.delete(event.channelId);
-        const cs = useChatStore.getState();
-        if (cs.unreadChannels.has(event.channelId) || cs.readStates.has(event.channelId)) {
-          const newUnread = new Set(cs.unreadChannels);
-          newUnread.delete(event.channelId);
-          const newRS = new Map(cs.readStates);
-          newRS.delete(event.channelId);
-          useChatStore.setState({ unreadChannels: newUnread, readStates: newRS });
-        }
       }
       // Clean up voice users for the deleted channel
       {
@@ -1299,50 +1339,26 @@ function handleEvent(origin: string, event: ServerEvent): void {
 
     // ─── Category events (all origins) ────────────────────────────────────
 
-    case 'category_created': {
-      const { currentSpaceId: catSpaceId, categories: curCategories, setCategories: setCats, categoryOriginMap: catOriginMap } = useSpaceStore.getState();
-      catOriginMap.set(event.category.id, origin);
-      if (event.spaceId === catSpaceId) {
-        if (!curCategories.some(c => c.id === event.category.id)) {
-          setCats([...curCategories, event.category].sort((a, b) => a.position - b.position));
-        }
-      }
-      break;
-    }
-
+    case 'category_created':
     case 'category_updated': {
-      const { currentSpaceId: catSpaceId2, categories: curCategories2, setCategories: setCats2 } = useSpaceStore.getState();
-      if (event.spaceId === catSpaceId2) {
-        setCats2(curCategories2.map(c => c.id === event.category.id ? event.category : c).sort((a, b) => a.position - b.position));
-      }
+      useSpaceStore.getState().upsertCategory(event.category, origin);
       break;
     }
 
     case 'category_deleted': {
-      const { currentSpaceId: catSpaceId3, categories: curCategories3, setCategories: setCats3, channels: curChsForCat, setChannels: setChsForCat, categoryOriginMap: catOriginMap3 } = useSpaceStore.getState();
-      catOriginMap3.delete(event.categoryId);
-      if (event.spaceId === catSpaceId3) {
-        setCats3(curCategories3.filter(c => c.id !== event.categoryId));
-        // Null out categoryId on affected channels (server already did this, but sync local state)
-        setChsForCat(curChsForCat.map(ch => ch.categoryId === event.categoryId ? { ...ch, categoryId: null } : ch));
-      }
+      useSpaceStore.getState().removeCategory(event.categoryId, event.spaceId, origin);
       break;
     }
 
     case 'channel_layout_updated': {
-      const { currentSpaceId: layoutSpaceId, setChannels: setLayoutChannels, setCategories: setLayoutCategories, channelPermissions: layoutChPerms, channelToSpaceMap: layoutCtsMap, channelOriginMap: layoutCoMap } = useSpaceStore.getState();
-      if (event.spaceId === layoutSpaceId) {
-        setLayoutChannels(event.channels.sort((a, b) => a.position - b.position));
-        setLayoutCategories(event.categories.sort((a, b) => a.position - b.position));
-        // Update permission maps from the new layout
-        for (const ch of event.channels) {
-          layoutCtsMap.set(ch.id, event.spaceId);
-          layoutCoMap.set(ch.id, origin);
-          if (ch.myPermissions) {
-            layoutChPerms.set(ch.id, ch.myPermissions);
-          }
-        }
-      }
+      useSpaceStore.getState().applyChannelLayout(event.spaceId, origin, event.channels, event.categories);
+      break;
+    }
+
+    case 'notification_settings_updated': {
+      // Settings live on the instance that hosts the space, so the socket
+      // that delivered the change is the origin they belong to.
+      useNotificationSettingsStore.getState().apply(origin, event.setting);
       break;
     }
 
@@ -1383,9 +1399,65 @@ function handleEvent(origin: string, event: ServerEvent): void {
     case 'pong':
       break;
 
-    case 'error':
-      console.error(`WebSocket error (${origin || 'home'}):`, event.message);
+    case 'space_access_changed':
+      void refreshSpaceAccess(origin, event.spaceId);
       break;
+
+    case 'error': {
+      console.error(`WebSocket error (${origin || 'home'}):`, event.message);
+      // A refused dm_call_start names its DM: the call this client is placing
+      // there never started, so the calling state and its ring go. A refused
+      // dm_call_accept names the call the client joined on its side before
+      // the answer (the call had ended, or the user is not a member), so the
+      // client leaves it.
+      if (event.dmChannelId) {
+        const { outgoingCall, setOutgoingCall, activeDmCall } = useVoiceStore.getState();
+        if (outgoingCall?.dmChannelId === event.dmChannelId
+            && getChannelOrigin(event.dmChannelId) === origin) {
+          setOutgoingCall(null);
+        }
+        // The refusal names the call by the id the accept sent: the DM's
+        // id, or the call's key when there was none.
+        if ((event.code === 'dm_call_not_found' || event.code === 'not_dm_member')
+            && activeDmCall && dmCallRoomKey(activeDmCall) === event.dmChannelId
+            && dmCallOrigin(activeDmCall) === origin) {
+          teardownDmCall();
+        }
+      }
+      // A coded error is the refusal of something the user just did (a voice
+      // moderation action the role hierarchy refuses, for one); say so. Older
+      // servers send no code, and those errors stay in the log.
+      if (event.code) {
+        useUIStore.getState().addToast(describeErrorCode(event.code, event.message, event.details), 'warning');
+      }
+      break;
+    }
+  }
+}
+
+/**
+ * `space_access_changed` (websocket.md): the space's roles or a member's roles
+ * changed, so what the viewer may see or do there may have changed too. The
+ * space's detail is fetched again without the loading state, so nothing
+ * flashes and no message cache is touched. Every channel it lists goes
+ * through `upsertChannel`, so one the viewer can now see is known wherever
+ * channels are looked up; one it no longer lists is gone for this viewer and
+ * goes through the same path as a deleted channel.
+ */
+async function refreshSpaceAccess(origin: string, spaceId: string): Promise<void> {
+  const { spaces, loadSpaceDetail } = useSpaceStore.getState();
+  if (!spaces.some(s => s.id === spaceId && (s._instanceOrigin ?? '') === origin)) return;
+  const { channelToSpaceMap, channelOriginMap } = useSpaceStore.getState();
+  const known = [...channelToSpaceMap]
+    .filter(([channelId, sId]) => sId === spaceId && (channelOriginMap.get(channelId) ?? '') === origin)
+    .map(([channelId]) => channelId);
+  const visible = await loadSpaceDetail(spaceId, { quiet: true });
+  if (!visible) return;
+  const { upsertChannel } = useSpaceStore.getState();
+  for (const channel of visible) upsertChannel(channel, spaceId, origin);
+  const visibleIds = new Set(visible.map(c => c.id));
+  for (const channelId of known) {
+    if (!visibleIds.has(channelId)) handleEvent(origin, { type: 'channel_deleted', channelId, spaceId });
   }
 }
 
@@ -1425,6 +1497,8 @@ function connectToOrigin(origin: string, token: string): void {
     startHeartbeat(conn);
   };
 
+  // Whether this socket has delivered its session's `ready` yet.
+  let readyDelivered = false;
   ws.onmessage = (e) => {
     let event: ServerEvent;
     try {
@@ -1433,8 +1507,10 @@ function connectToOrigin(origin: string, token: string): void {
       console.error(`Failed to parse WebSocket message (${origin || 'home'})`);
       return;
     }
+    const readyAlreadyDelivered = readyDelivered;
+    if (event.type === 'ready') readyDelivered = true;
     try {
-      handleEvent(origin, event);
+      handleEvent(origin, event, readyAlreadyDelivered);
     } catch (err) {
       console.error('Error handling WS event "%s" (%s):', event.type, origin || 'home', err);
     }
@@ -1508,12 +1584,19 @@ export function getHomeWsConnected(): boolean {
   return !!conn?.ws && conn.ws.readyState === WebSocket.OPEN;
 }
 
-/** Send an event over the WebSocket. Can be used outside of React components. */
-export function wsSend(event: ClientEvent, origin: string = HOME_ORIGIN): void {
+/**
+ * Send an event over the origin's WebSocket. Can be used outside of React
+ * components. Returns whether the event was handed to an open socket; when
+ * the origin has none (not connected, or reconnecting) the event is dropped
+ * and the result is false.
+ */
+export function wsSend(event: ClientEvent, origin: string = HOME_ORIGIN): boolean {
   const conn = connections.get(origin);
   if (conn?.ws && conn.ws.readyState === WebSocket.OPEN) {
     conn.ws.send(JSON.stringify(event));
+    return true;
   }
+  return false;
 }
 
 /** Send an event to ALL connected WebSocket instances (home + remotes). */

@@ -3,12 +3,14 @@ import { getDb } from '../db/index.js';
 import * as schema from '../db/schema.js';
 import { eq, and, inArray } from 'drizzle-orm';
 import { generateSnowflake } from './snowflake.js';
-import crypto from 'node:crypto';
-import type { FederationRelayEvent, FederationRelayParticipant, FederationRelayAttachment, DmMessageWithUser, FederationRelayRequest, DmCallUndeliverableReason } from '@backspace/shared';
+import type { FederationRelayEvent, FederationRelayParticipant, FederationRelayAttachment, DmMessageWithUser, FederationRelayRequest, DmCallUndeliverableReason, FederationMessageRef, FederationMessageTarget } from '@backspace/shared';
 import { getOurOrigin, buildFederationHeaders } from './federationAuth.js';
-import { extractDomain } from '../routes/federation.js';
+import { extractDomain, relayActorOfUser } from '../routes/federation.js';
 import { racePeering, ensurePeered, createAutoPlaceholderPeer } from './federationPeering.js';
+import { relayMentionsOf } from './federationMentions.js';
+import { relayHandleOf } from '../routes/federation/stubName.js';
 import { federationFetch } from './federationFetch.js';
+import { writeOutboxEvent, type OutboxEventType } from './federationOutboxQueue.js';
 
 // ─── Settings Cache ──────────────────────────────────────────────────────────
 
@@ -92,6 +94,9 @@ export function getRelayTtlDays(): number {
   }
 }
 
+/** How long a mutation log row is kept (the janitor's `cleanupFederationMutationLog`): how far back a peer's pull can read. */
+export const MUTATION_LOG_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+
 /**
  * Append an entry to the federation mutation log.
  * No-op if federation relay is disabled.
@@ -127,14 +132,19 @@ export function appendMutationLog(
 }
 
 /**
- * Queue an outbox event for all active federation peers.
+ * Queue an outbox event for federation peers.
  *
- * Performs per-peer coalescing inside a transaction:
- * - If a 'create' already exists and a 'delete' arrives, the entry is removed
- *   (net effect: message was never relayed).
- * - If an entry already exists, it is updated with the latest payload/event type,
- *   preserving the original 'create' event type if applicable.
- * - Otherwise a new entry is inserted.
+ * Without `targetPeerOrigins` the event is a broadcast (profile, presence) and
+ * goes to every established peer: `active`, and `unreachable`, whose queue is
+ * delivered on recovery. A `pending` peer is not sent broadcasts: what they
+ * carry reaches it on activation anyway (it pulls our profile log, and we push
+ * it a presence snapshot). With targets, the event goes to those origins that
+ * are `active`, `pending` or `unreachable`, and an origin with no peer row
+ * gets an auto-created pending placeholder, whose handshake the queued event
+ * then drives.
+ *
+ * Each peer's copy goes into the queue of its entity by the rules in
+ * federationOutboxQueue.ts (`writeOutboxEvent`).
  *
  * No-op if federation relay is disabled.
  * Failures are logged but never propagate — federation must not break DM flow.
@@ -142,7 +152,7 @@ export function appendMutationLog(
 export function queueOutboxEvent(
   entityId: string,
   contextId: string,
-  eventType: string,
+  eventType: OutboxEventType,
   payload: string,
   targetPeerOrigins?: string[],
   contextType: string = 'dm',
@@ -171,7 +181,10 @@ export function queueOutboxEvent(
       .select()
       .from(schema.federationPeers)
       .where(
-        inArray(schema.federationPeers.status, ['active', 'pending', 'unreachable']),
+        inArray(
+          schema.federationPeers.status,
+          targetPeerOrigins ? ['active', 'pending', 'unreachable'] : ['active', 'unreachable'],
+        ),
       )
       .all();
 
@@ -281,78 +294,12 @@ export function queueOutboxEvent(
 
     for (const peer of matchedPeers) {
       db.transaction((tx) => {
-        const existing = tx
-          .select()
-          .from(schema.federationOutbox)
-          .where(
-            and(
-              eq(schema.federationOutbox.peerId, peer.id),
-              eq(schema.federationOutbox.entityId, entityId),
-            ),
-          )
-          .get();
-
-        if (eventType === 'delete' && existing?.eventType === 'create') {
-          // Entity created and deleted before relay — net effect is nothing
-          tx.delete(schema.federationOutbox)
-            .where(eq(schema.federationOutbox.id, existing.id))
-            .run();
-        } else if (existing) {
-          // Coalesce: update existing entry with latest state.
-          // If the original was a 'create', keep it as 'create' so the peer
-          // receives the full message on first relay rather than an update/delete
-          // for something it never saw.
-          tx.update(schema.federationOutbox)
-            .set({
-              eventType: existing.eventType === 'create' ? 'create' : eventType,
-              payload,
-              attempts: 0,
-              nextRetryAt: now,
-            })
-            .where(eq(schema.federationOutbox.id, existing.id))
-            .run();
-        } else {
-          // No existing entry — insert new
-          tx.insert(schema.federationOutbox)
-            .values({
-              id: generateSnowflake(),
-              peerId: peer.id,
-              contextId,
-              entityId,
-              contextType,
-              eventType,
-              payload,
-              encryptionVersion: 0,
-              attempts: 0,
-              nextRetryAt: now,
-              expiresAt,
-              createdAt: now,
-            })
-            .run();
-        }
+        writeOutboxEvent(tx, { peerId: peer.id, contextId, contextType, entityId, eventType, payload, expiresAt }, now);
       });
     }
   } catch (err) {
     console.error('[federation-outbox] Failed to queue outbox event:', err);
   }
-}
-
-/**
- * Compute a federated ID for a DM channel.
- *
- * For 1-on-1 DMs: deterministic SHA-256 hash of 2 sorted home user IDs (backward compatible).
- * For group DMs: call with no arguments to generate a new UUID.
- */
-export function computeFederatedId(homeUserIdA: string, homeUserIdB: string): string;
-export function computeFederatedId(): string;
-export function computeFederatedId(homeUserIdA?: string, homeUserIdB?: string): string {
-  if (homeUserIdA && homeUserIdB) {
-    // 1-on-1: deterministic pair hash (backward compatible with canonicalDmPairId)
-    const sorted = [homeUserIdA, homeUserIdB].sort();
-    return crypto.createHash('sha256').update(sorted.join(':')).digest('hex').slice(0, 32);
-  }
-  // Group: origin-assigned UUID
-  return crypto.randomUUID();
 }
 
 /**
@@ -398,7 +345,7 @@ export function getDmParticipants(dmChannelId: string): FederationRelayParticipa
       homeUserId: m.homeUserId || m.id,
       homeInstance: m.homeInstance || domainOrigin,
       profile: {
-        username: m.username ?? null,
+        username: relayHandleOf(m),
         displayName: m.displayName ?? null,
         avatar: m.avatar ?? null,
         avatarColor: m.avatarColor ?? null,
@@ -426,12 +373,23 @@ export function getDmParticipants(dmChannelId: string): FederationRelayParticipa
  * hand a local-only conversation to unrelated instances.
  */
 export function getGroupDmTargetOrigins(dmChannelId: string): string[] {
-  const participants = getDmParticipants(dmChannelId);
+  return relayTargetOrigins(getDmParticipants(dmChannelId));
+}
+
+/**
+ * The peer origins a conversation among `members` is relayed to: every
+ * instance that hosts one of them, minus our own origin. A member without a
+ * `homeInstance` is homed here. `getGroupDmTargetOrigins` is this applied to a
+ * stored conversation's members; the relay receiver also applies it to the two
+ * people a 1-on-1 is between before any local copy of it exists.
+ */
+export function relayTargetOrigins(members: ReadonlyArray<{ homeInstance: string | null }>): string[] {
   const ourOrigin = getOurOrigin();
 
   const origins = new Set<string>();
-  for (const p of participants) {
-    const normalized = p.homeInstance.startsWith('http') ? p.homeInstance : `https://${p.homeInstance}`;
+  for (const m of members) {
+    const home = m.homeInstance || ourOrigin;
+    const normalized = home.startsWith('http') ? home : `https://${home}`;
     if (normalized !== ourOrigin) {
       origins.add(normalized);
     }
@@ -441,7 +399,7 @@ export function getGroupDmTargetOrigins(dmChannelId: string): string[] {
 }
 
 /**
- * Queue a DM message for federation relay to all active peers.
+ * Queue a DM message for federation relay to the peers hosting its participants.
  * Builds the complete relay payload including attachments with sourceUrl
  * and participant identities. Single source of truth for relay payload
  * construction — all create/update relay hooks call this function.
@@ -483,11 +441,23 @@ export function queueDmRelay(
     .where(eq(schema.dmChannels.id, dmChannelId))
     .get();
 
+  // An edit names the message it changes; the editor is its author (the
+  // edit paths are author-only).
+  const target = eventType === 'update'
+    ? dmMessageMutationTarget({
+      id: message.id,
+      dmChannelId,
+      sourceInstance: message.sourceInstance ?? null,
+      sourceMessageId: message.sourceMessageId ?? null,
+    }, message.userId)
+    : null;
+
   appendMutationLog(message.id, dmChannelId, eventType);
   queueOutboxEvent(message.id, dmChannelId, eventType, JSON.stringify({
     ...(channel?.federatedId && channel.ownerId ? { federatedId: channel.federatedId } : {}),
+    ...(target ? { target } : {}),
     message: {
-      ...buildRelayPayload(message, message.user),
+      ...buildRelayPayload(message, message.user, dmReplyRefForRelay(dmChannelId, message.replyToId)),
       attachments: attachments.length > 0 ? attachments : undefined,
     },
     participants,
@@ -502,15 +472,51 @@ export function queueDmRelay(
  * targeting (a delete carries the channel and message coordinates, which are
  * only ever another participant instance's business).
  */
-export function queueDmMessageDeleteRelay(messageId: string, dmChannelId: string): void {
-  appendMutationLog(messageId, dmChannelId, 'delete');
+export function queueDmMessageDeleteRelay(
+  messageId: string,
+  dmChannelId: string,
+  target: FederationMessageTarget | null,
+): void {
+  // The mutation log keeps the target too: the row is gone by the time the
+  // sync endpoint replays this delete, so it cannot be rebuilt then.
+  appendMutationLog(messageId, dmChannelId, 'delete', target ? JSON.stringify({ target }) : undefined);
   queueOutboxEvent(
     messageId,
     dmChannelId,
     'delete',
-    JSON.stringify({ deleted: true }),
+    JSON.stringify({ deleted: true, ...(target ? { target } : {}) }),
     getGroupDmTargetOrigins(dmChannelId),
   );
+}
+
+/**
+ * The `target` an edit or delete relay carries (`FederationMessageTarget`):
+ * the message in shared coordinates, the conversation's `federatedId`, and the
+ * acting user's federated identity. Null when the conversation has no
+ * `federatedId` or the actor has no comparable identity; the event then goes
+ * out in the old shape, matched by the sender's local id.
+ *
+ * Callers that delete must build it before removing the row.
+ */
+export function dmMessageMutationTarget(
+  row: { id: string; dmChannelId: string; sourceInstance: string | null; sourceMessageId: string | null },
+  actorUserId: string,
+): FederationMessageTarget | null {
+  const db = getDb();
+  const channel = db
+    .select({ federatedId: schema.dmChannels.federatedId })
+    .from(schema.dmChannels)
+    .where(eq(schema.dmChannels.id, row.dmChannelId))
+    .get();
+  if (!channel?.federatedId) return null;
+  const actorRow = db
+    .select({ id: schema.users.id, homeUserId: schema.users.homeUserId, homeInstance: schema.users.homeInstance })
+    .from(schema.users)
+    .where(eq(schema.users.id, actorUserId))
+    .get();
+  const actor = actorRow ? relayActorOfUser(actorRow) : null;
+  if (!actor) return null;
+  return { message: dmMessageFederationRef(row), federatedId: channel.federatedId, actor };
 }
 
 /**
@@ -547,13 +553,62 @@ export function getFriendEventTargets(
 }
 
 /**
- * Build the relay payload object for a DM message.
- * Used internally by queueDmRelay and the sync endpoint.
+ * Name a DM message row in federation coordinates (`FederationMessageRef`).
+ *
+ * Each instance holds its own copy of a federated message under its own local
+ * id. A row this instance created is named by its id and our origin; a relayed
+ * copy is named by the id and origin it arrived with, which is the message's
+ * id on the instance that created it. Every relay event that points at an
+ * existing message (reply, reaction) names it this way, and the receiver turns
+ * it back into its own row with `resolveLocalDmMessage`.
+ */
+export function dmMessageFederationRef(row: {
+  id: string;
+  sourceInstance: string | null;
+  sourceMessageId: string | null;
+}): FederationMessageRef {
+  if (row.sourceInstance && row.sourceMessageId) {
+    return { messageId: row.sourceMessageId, messageHomeInstance: row.sourceInstance };
+  }
+  return { messageId: row.id, messageHomeInstance: getOurOrigin() };
+}
+
+/**
+ * The reply reference a relayed message carries: the replied-to message in
+ * federation coordinates, or null when the message is not a reply or its
+ * target is not in `dmChannelId` (the create paths refuse that, and a row
+ * predating the check is not relayed as one).
+ */
+export function dmReplyRefForRelay(
+  dmChannelId: string,
+  replyToId: string | null | undefined,
+): FederationMessageRef | null {
+  if (!replyToId) return null;
+  const target = getDb()
+    .select({
+      id: schema.dmMessages.id,
+      sourceInstance: schema.dmMessages.sourceInstance,
+      sourceMessageId: schema.dmMessages.sourceMessageId,
+    })
+    .from(schema.dmMessages)
+    .where(and(eq(schema.dmMessages.id, replyToId), eq(schema.dmMessages.dmChannelId, dmChannelId)))
+    .get();
+  return target ? dmMessageFederationRef(target) : null;
+}
+
+/**
+ * Build the message part of a relayed DM message event, without attachments.
+ * The live relay (`queueDmRelay`) and the sync endpoint's replay both use it,
+ * so a replayed message reaches a peer in the same shape as a live one.
+ * `replyTo` comes from `dmReplyRefForRelay`: `replyToId` is this instance's
+ * local id and only `replyTo` means anything to the receiver. `mentions`
+ * (`relayMentionsOf`) names the users the content's `<@id>` tokens stand for,
+ * for the same reason.
  */
 export function buildRelayPayload(
   message: {
     id: string;
-    type?: 'user' | 'system' | null;
+    type?: string | null;
     content: string | null;
     replyToId?: string | null;
     editedAt?: number | null;
@@ -564,7 +619,9 @@ export function buildRelayPayload(
     homeUserId: string | null;
     homeInstance: string | null;
   },
+  replyTo: FederationMessageRef | null = null,
 ): NonNullable<FederationRelayEvent['message']> {
+  const mentions = relayMentionsOf(message);
   return {
     userId: user.id,
     homeUserId: user.homeUserId || user.id,
@@ -572,6 +629,8 @@ export function buildRelayPayload(
     ...(message.type === 'system' ? { type: 'system' as const } : {}),
     content: message.content,
     replyToId: message.replyToId ?? null,
+    ...(replyTo ? { replyTo } : {}),
+    ...(mentions ? { mentions } : {}),
     editedAt: message.editedAt ?? null,
     createdAt: message.createdAt,
   };
@@ -585,7 +644,10 @@ export type CallRelayFailureReason =
   | 'peer_awaiting_approval'
   | 'peer_admin_required'
   | 'peer_transient_failure'
-  | 'post_failed';
+  | 'post_failed'
+  // Not sent: the peer accepts no name this instance could give the actor
+  // (utils/callFanout.ts, `callRelayActor`).
+  | 'identity_not_accepted';
 
 export type CallRelayResult =
   | {
@@ -614,6 +676,7 @@ export function mapCallReasonToEventReason(reason: CallRelayFailureReason): DmCa
     case 'peer_admin_required': return 'peer_transient_failure'; // gate-unreachable from system intent; defensive map
     case 'peer_transient_failure': return 'peer_transient_failure';
     case 'post_failed': return 'peer_transient_failure'; // 4xx looks transient to users
+    case 'identity_not_accepted': return 'identity_not_accepted';
   }
 }
 
@@ -972,7 +1035,7 @@ export function queueGroupMetadataRelay(
     homeUserId: actorRow.homeUserId || actorRow.id,
     homeInstance: actorRow.homeInstance || ourOrigin,
     profile: {
-      username: actorRow.username ?? null,
+      username: relayHandleOf(actorRow),
       displayName: actorRow.displayName ?? null,
       avatar: actorRow.avatar ?? null,
       avatarColor: actorRow.avatarColor ?? null,
@@ -1074,7 +1137,7 @@ export async function sendTypingRelay(
         }
       })
       .catch(err => {
-        console.warn(`[federation] Typing relay to ${peerOrigin} threw unexpectedly:`, err);
+        console.warn('[federation] Typing relay to %s threw unexpectedly:', peerOrigin, err);
       });
   }
 }

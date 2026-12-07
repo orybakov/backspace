@@ -7,7 +7,16 @@ export const users = sqliteTable('users', {
   displayName: text('display_name'),
   passwordHash: text('password_hash').notNull(),
   avatar: text('avatar'),
+  /** Live presence: the chosen status while connected, 'offline' with no connection. */
   status: text('status').default('offline'),
+  /**
+   * The status the user picked ('online' | 'idle' | 'dnd'). Survives disconnects
+   * and restarts; published as `status` when a connection authenticates.
+   * Meaningful only on rows that own their choice (native or detached,
+   * `ownsChosenStatus` in @backspace/shared): a replicated row's copy is never
+   * read or written.
+   */
+  chosenStatus: text('chosen_status').notNull().default('online'),
   customStatus: text('custom_status'),
   isAdmin: integer('is_admin').default(0),
   homeInstance: text('home_instance'),
@@ -27,12 +36,35 @@ export const users = sqliteTable('users', {
   federationRegistryUpdatedAt: integer('federation_registry_updated_at').default(0),
   federationHealPending: integer('federation_heal_pending').default(0),
   federationHomeOrphaned: integer('federation_home_orphaned').default(0),
+  /**
+   * The identity a detached account (`federation_home_orphaned = 1`) had before
+   * it was detached: its former home instance and its id there. Detaching
+   * moves `home_instance`/`home_user_id` here and clears them, so the row is
+   * homed on this instance and presents itself to peers as one of its users
+   * (federation.md, "Detached accounts are homed here"). Read only to resolve
+   * a reference to the former identity back to this row (`resolveRelayActor`),
+   * for re-attach, and for the reset-cleanup admin listing. Kept on a
+   * tombstone; cleared by re-attach.
+   */
+  detachedHomeInstance: text('detached_home_instance'),
+  detachedHomeUserId: text('detached_home_user_id'),
   /** UTC day (YYYY-MM-DD) of the last authenticated WebSocket activity; written at most once per day. */
   lastActiveDay: text('last_active_day'),
   /** 'web' | 'desktop' | 'mobile', from the client's auth message. */
   lastClient: text('last_client'),
   createdAt: integer('created_at').notNull(),
-});
+}, (table) => ({
+  /**
+   * Every federated identity lookup starts with `home_user_id = ?`
+   * (`resolveRelayActor`, `resolveLocalUser`, the relay mention lists).
+   * Single column on purpose: a home user id matches about one row, and most
+   * pair lookups compare `home_instance` normalized or in code, where a
+   * composite's second column cannot be used.
+   */
+  homeUserIdx: index('idx_users_home_user_id').on(table.homeUserId),
+  /** `resolveRelayActor` matches a former (detached) identity in the same query as `home_user_id`. */
+  detachedHomeUserIdx: index('idx_users_detached_home_user_id').on(table.detachedHomeUserId),
+}));
 
 export const spaces = sqliteTable('spaces', {
   id: text('id').primaryKey(),
@@ -41,6 +73,7 @@ export const spaces = sqliteTable('spaces', {
   banner: text('banner'),
   avatarColor: text('avatar_color'),
   ownerId: text('owner_id').notNull().references(() => users.id),
+  ownerTitle: text('owner_title'),
   inviteCode: text('invite_code').unique(),
   visibility: text('visibility').default('private'),
   directoryListed: integer('directory_listed').notNull().default(0),
@@ -87,6 +120,7 @@ export const messages = sqliteTable('messages', {
   userId: text('user_id').notNull().references(() => users.id),
   replyToId: text('reply_to_id'),
   content: text('content'),
+  type: text('type', { enum: ['user', 'system'] }).notNull().default('user'),
   editedAt: integer('edited_at'),
   createdAt: integer('created_at').notNull(),
 }, (table) => ({
@@ -96,6 +130,13 @@ export const messages = sqliteTable('messages', {
   }).onDelete('set null'),
   channelIdx: index('idx_messages_channel_id').on(table.channelId),
   userIdx: index('idx_messages_user_id').on(table.userId),
+  // Unread counts (ws/channelUnreadCounts.ts): the messages of a channel after
+  // a read cursor, compared as numbers, with the author to leave out the
+  // reader's own and the type to leave out system rows, so a count reads the
+  // index alone. The expression is unqualified because SQLite refuses a
+  // qualified column in an index expression, and the query must spell it
+  // `CAST(... AS INTEGER)` in this case for the planner to match it.
+  unreadIdx: index('idx_messages_channel_unread').on(table.channelId, sql`CAST(id AS INTEGER)`, table.userId, table.type),
 }));
 
 export const attachments = sqliteTable('attachments', {
@@ -165,6 +206,11 @@ export const dmMembers = sqliteTable('dm_members', {
   dmChannelId: text('dm_channel_id').notNull().references(() => dmChannels.id, { onDelete: 'cascade' }),
   userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   closed: integer('closed').default(0),
+  // When `closed` last took its current value, for last-writer-wins against a
+  // relayed dm_close / dm_reopen: the member's own action or the membership's
+  // start (local clock), or the relayed event's timestamp. Written only through
+  // utils/dmMemberClosed.ts.
+  closedChangedAt: integer('closed_changed_at').notNull().default(0),
 }, (table) => ({
   pk: primaryKey({ columns: [table.dmChannelId, table.userId] }),
   userIdx: index('idx_dm_members_user_id').on(table.userId),
@@ -189,6 +235,8 @@ export const dmMessages = sqliteTable('dm_messages', {
   }).onDelete('set null'),
   channelIdx: index('idx_dm_messages_dm_channel_id').on(table.dmChannelId),
   userIdx: index('idx_dm_messages_user_id').on(table.userId),
+  // Unread counts, as idx_messages_channel_unread above.
+  unreadIdx: index('idx_dm_messages_channel_unread').on(table.dmChannelId, sql`CAST(id AS INTEGER)`, table.userId),
   sourceUniqueIdx: uniqueIndex('idx_dm_messages_source_unique')
     .on(table.sourceInstance, table.sourceMessageId)
     .where(sql`source_instance IS NOT NULL`),
@@ -225,6 +273,8 @@ export const reactions = sqliteTable('reactions', {
   createdAt: integer('created_at').notNull(),
 }, (table) => ({
   messageIdx: index('idx_reactions_message_id').on(table.messageId),
+  // One reaction per user, emoji and message. A repeat insert is refused.
+  messageUserEmojiIdx: uniqueIndex('idx_reactions_message_user_emoji').on(table.messageId, table.userId, table.emoji),
 }));
 
 export const dmReactions = sqliteTable('dm_reactions', {
@@ -235,6 +285,8 @@ export const dmReactions = sqliteTable('dm_reactions', {
   createdAt: integer('created_at').notNull(),
 }, (table) => ({
   dmMessageIdx: index('idx_dm_reactions_dm_message_id').on(table.dmMessageId),
+  // One reaction per user, emoji and message. A repeat insert is refused.
+  dmMessageUserEmojiIdx: uniqueIndex('idx_dm_reactions_message_user_emoji').on(table.dmMessageId, table.userId, table.emoji),
 }));
 
 export const roles = sqliteTable('roles', {
@@ -288,6 +340,36 @@ export const readStates = sqliteTable('read_states', {
 }, (table) => ({
   pk: primaryKey({ columns: [table.userId, table.channelId] }),
   userIdx: index('idx_read_states_user_id').on(table.userId),
+}));
+
+/**
+ * A user's notification setting for a space (`channel_id` NULL) or for one
+ * channel of it. Lives on the instance that hosts the space and is keyed by
+ * the user's row here (for a federated member, their account on this
+ * instance). `level` NULL is "not chosen": the channel inherits the space,
+ * the space uses the default. `muted` with `muted_until` NULL lasts until
+ * lifted. A row with no choice left is deleted, not kept.
+ * See docs/systems/sounds.md ("Notification settings").
+ */
+export const notificationSettings = sqliteTable('notification_settings', {
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  spaceId: text('space_id').notNull().references(() => spaces.id, { onDelete: 'cascade' }),
+  channelId: text('channel_id').references(() => channels.id, { onDelete: 'cascade' }),
+  level: text('level'),
+  muted: integer('muted').notNull().default(0),
+  mutedUntil: integer('muted_until'),
+  suppressEveryone: integer('suppress_everyone').notNull().default(0),
+  suppressRoles: integer('suppress_roles').notNull().default(0),
+  updatedAt: integer('updated_at').notNull(),
+}, (table) => ({
+  // One space-wide row and one row per channel, per user. Two partial
+  // indexes because a NULL channel_id never collides in a plain unique index.
+  spaceRowIdx: uniqueIndex('idx_notification_settings_space_row')
+    .on(table.userId, table.spaceId)
+    .where(sql`${table.channelId} IS NULL`),
+  channelRowIdx: uniqueIndex('idx_notification_settings_channel_row')
+    .on(table.userId, table.channelId)
+    .where(sql`${table.channelId} IS NOT NULL`),
 }));
 
 export const spaceFolders = sqliteTable('space_folders', {
@@ -360,6 +442,14 @@ export const instanceSettings = sqliteTable('instance_settings', {
   supportCardEnabled: integer('support_card_enabled', { mode: 'boolean' }).notNull().default(true),
   /** First-boot timestamp (ms); backfilled by ensureDefaults, so non-null after boot. */
   installedAt: integer('installed_at'),
+  /**
+   * When this instance began recording applied relay events in
+   * `federation_applied_events` (ms): the upgrade that ran migration 0022.
+   * Null on an instance that recorded them from its first boot. A friend
+   * event applied before it cannot be recognized, so the pull never reads a
+   * peer's friend events from before it (utils/federationSync.ts).
+   */
+  ledgerStartedAt: integer('ledger_started_at'),
   updatedAt: integer('updated_at').notNull(),
 });
 
@@ -432,8 +522,85 @@ export const federationPeers = sqliteTable('federation_peers', {
   approvalToken: text('approval_token'),
   peerInstanceId: text('peer_instance_id'),
   observedPeerInstanceId: text('observed_peer_instance_id'),
-  needsAttentionReason: text('needs_attention_reason'),
+  // Why the row is in its status, for the statuses that carry a reason
+  // (needs_attention, rejected); NULL for every other status. Written only by
+  // utils/federationPeerState.ts. See docs/systems/federation.md, "Peer state".
+  statusReason: text('status_reason'),
 });
+
+// Pull-sync position per peer and context ('dm' | 'friend' | 'profile'): the
+// peer's mutation-log row last consumed, in the PEER's clock (`mutated_at`)
+// with its row id as the tiebreak. `peerEpoch` is the peer's instance id the
+// cursor was taken against; a different epoch restarts the cursor at 0.
+// See utils/federationSync.ts.
+export const federationSyncCursors = sqliteTable('federation_sync_cursors', {
+  peerId: text('peer_id').notNull().references(() => federationPeers.id, { onDelete: 'cascade' }),
+  contextType: text('context_type').notNull(),
+  cursorTs: integer('cursor_ts').notNull().default(0),
+  cursorId: text('cursor_id'),
+  peerEpoch: text('peer_epoch'),
+  lastPulledAt: integer('last_pulled_at'),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.peerId, table.contextType] }),
+}));
+
+// Pulled events a receiver refused for a reason that can pass later, kept
+// with the whole event and replayed locally in the peer's order within each
+// subject (`subjectKey`, the unit utils/federationSync.ts orders pulled events
+// in). A subject with a row here holds its later pulled events behind it.
+// One row per distinct event: `eventHash` is the sha256 of the event's
+// canonical JSON, so a re-read of a kept event adds nothing and two events
+// that share a type, message and millisecond (two reactions, two rejected
+// attachments) are both kept.
+export const federationSyncRetry = sqliteTable('federation_sync_retry', {
+  id: text('id').primaryKey(),
+  peerId: text('peer_id').notNull().references(() => federationPeers.id, { onDelete: 'cascade' }),
+  contextType: text('context_type').notNull(),
+  subjectKey: text('subject_key').notNull(),
+  eventType: text('event_type').notNull(),
+  messageId: text('message_id').notNull(),
+  eventTs: integer('event_ts').notNull(),
+  eventHash: text('event_hash').notNull(),
+  eventJson: text('event_json').notNull(),
+  lastReason: text('last_reason').notNull(),
+  attempts: integer('attempts').notNull().default(1),
+  firstFailedAt: integer('first_failed_at').notNull(),
+  nextRetryAt: integer('next_retry_at').notNull(),
+}, (table) => ({
+  eventIdx: uniqueIndex('idx_sync_retry_event').on(table.peerId, table.eventHash),
+  subjectIdx: index('idx_sync_retry_subject').on(table.peerId, table.subjectKey),
+  orderIdx: index('idx_sync_retry_order').on(table.peerId, table.eventTs),
+}));
+
+// Relay events this instance has applied (or a tombstone standing for one),
+// for events whose processors cannot tell a second delivery from state alone:
+// friend events, and the delete of a message not held here, which answers a
+// later create of it as a duplicate. Keyed by the normalized origin the event
+// is attributed to. Swept by the janitor after 100 days, longer than the
+// 90-day mutation log the pull reads.
+export const federationAppliedEvents = sqliteTable('federation_applied_events', {
+  sourceOrigin: text('source_origin').notNull(),
+  eventKey: text('event_key').notNull(),
+  appliedAt: integer('applied_at').notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.sourceOrigin, table.eventKey] }),
+  appliedAtIdx: index('idx_applied_events_applied_at').on(table.appliedAt),
+}));
+
+// The last applied change per federated subject: a group member (the group's
+// federatedId + the member's identity) or a friend pair (both identities).
+// Relayed member and friend events apply last-writer-wins against it, on the
+// live relay and the pull alike; local changes record it too. `changedAt` is
+// the change's own timestamp (the relayed event's, or local time for a change
+// made here); `recordedAt` is the local time of the write, for the sweep.
+// Written only through utils/federationSubjectClock.ts.
+export const federationSubjectClocks = sqliteTable('federation_subject_clocks', {
+  subjectKey: text('subject_key').primaryKey(),
+  changedAt: integer('changed_at').notNull(),
+  recordedAt: integer('recorded_at').notNull(),
+}, (table) => ({
+  recordedAtIdx: index('idx_subject_clocks_recorded_at').on(table.recordedAt),
+}));
 
 // Records a detected federated-peer reset (same origin, new instance epoch).
 // One row per origin; upserted when a live epoch change is observed, resolved
@@ -509,7 +676,15 @@ export const federationOutbox = sqliteTable('federation_outbox', {
   id: text('id').primaryKey(),
   peerId: text('peer_id').notNull().references(() => federationPeers.id, { onDelete: 'cascade' }),
   contextId: text('context_id').notNull(),
+  /** The id the peer knows the event by (the relay event's `messageId`). */
   entityId: text('entity_id').notNull(),
+  /**
+   * The queue the row belongs to: the events of one entity, sent one at a
+   * time in order and folded only by the rules in federationOutboxQueue.ts.
+   * Derived there from the event (`outboxQueueKey`). Null only on rows queued
+   * before the column existed, until the boot backfill fills it.
+   */
+  queueKey: text('queue_key'),
   contextType: text('context_type').notNull().default('dm'),
   eventType: text('event_type').notNull(),
   payload: text('payload').notNull(),
@@ -518,8 +693,14 @@ export const federationOutbox = sqliteTable('federation_outbox', {
   nextRetryAt: integer('next_retry_at').notNull(),
   expiresAt: integer('expires_at').notNull(),
   createdAt: integer('created_at').notNull(),
+  /**
+   * When some path first possibly handed this event to the peer: the worker
+   * putting it on the wire, or the peer pulling `/sync`. Null: the peer
+   * cannot have it. Never cleared.
+   */
+  offeredAt: integer('offered_at'),
 }, (table) => ({
-  uniquePerPeerMessage: unique().on(table.peerId, table.entityId),
+  queueIdx: index('idx_outbox_queue').on(table.peerId, table.queueKey, table.createdAt),
   retryIdx: index('idx_outbox_retry').on(table.nextRetryAt),
 }));
 
@@ -615,3 +796,16 @@ export const inviteRedemptions = sqliteTable('invite_redemptions', {
   inviteIdx: index('idx_invite_redemptions_invite_id').on(table.inviteId),
   userIdx: index('idx_invite_redemptions_user_id').on(table.userId),
 }));
+
+// Assets outlive personal collections so removing a favorite cannot break message history.
+export const stickerAssets = sqliteTable('sticker_assets', {
+  id: text('id').primaryKey(),
+  createdAt: integer('created_at').notNull(),
+});
+
+export const personalStickers = sqliteTable('personal_stickers', {
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  stickerId: text('sticker_id').notNull().references(() => stickerAssets.id),
+  name: text('name').notNull(),
+  createdAt: integer('created_at').notNull(),
+}, (table) => ({ pk: primaryKey({ columns: [table.userId, table.stickerId] }) }));

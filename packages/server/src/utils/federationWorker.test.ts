@@ -65,6 +65,21 @@ vi.mock('../utils/federationAuthFailure.js', () => ({
   AUTH_FAILURE_THRESHOLD: 5,
 }));
 
+// The real config, except that the retry divisor can be set per test.
+const federationConfig = vi.hoisted(() => ({ backoffDivisor: 1 }));
+vi.mock('../config.js', async (importActual) => {
+  const actual = await importActual<typeof import('../config.js')>();
+  return {
+    config: {
+      ...actual.config,
+      federation: {
+        ...actual.config.federation,
+        get backoffDivisor(): number { return federationConfig.backoffDivisor; },
+      },
+    },
+  };
+});
+
 const invokeRollbackMock = vi.fn();
 vi.mock('./federationRollback.js', () => ({
   invokePermanentFailureCallback: invokeRollbackMock,
@@ -215,6 +230,8 @@ function makeFedCall(partial: Partial<FedCallEntry>): FedCallEntry {
     livekitUrl: 'wss://lk.example',
     tokens: new Map(),
     ringedUserIds: [],
+    joinedUserIds: [],
+    group: false,
     state: 'active',
     startedAt: Date.now(),
     ...partial,
@@ -441,6 +458,153 @@ describe('outbox worker — terminal rejection reasons + rollback invocation', (
 
     expect(invokeRollbackMock).not.toHaveBeenCalled();
   });
+
+  it('attribution_unproven is retryable: row kept, no rollback, next attempt on the backoff schedule', async () => {
+    seedPeer('peer-r6');
+    seedOutboxEntry('entry-r6', 'peer-r6', 'msg-6', 'create');
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      new Response(JSON.stringify({
+        accepted: [],
+        rejected: [{ messageId: 'msg-6', reason: 'attribution_unproven' }],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+    );
+
+    const before = Date.now();
+    const { processOutboxTick } = await import('./federationWorker.js');
+    await processOutboxTick();
+
+    const remaining = testDb.select().from(schema.federationOutbox)
+      .where(eq(schema.federationOutbox.id, 'entry-r6')).get();
+    expect(remaining).toBeDefined();
+    expect(remaining!.attempts).toBe(1);
+    // First step of BACKOFF_SCHEDULE_MS is 30s.
+    expect(remaining!.nextRetryAt).toBeGreaterThanOrEqual(before + 30_000);
+    expect(invokeRollbackMock).not.toHaveBeenCalled();
+  });
+
+  it('a non-terminal rejection is not re-sent on the next tick, it waits out its backoff', async () => {
+    seedPeer('peer-r7');
+    seedOutboxEntry('entry-r7', 'peer-r7', 'msg-7', 'create');
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      new Response(JSON.stringify({
+        accepted: [],
+        rejected: [{ messageId: 'msg-7', reason: 'channel_not_found' }],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+    );
+
+    const { processOutboxTick } = await import('./federationWorker.js');
+    await processOutboxTick();
+    await processOutboxTick();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const remaining = testDb.select().from(schema.federationOutbox)
+      .where(eq(schema.federationOutbox.id, 'entry-r7')).get();
+    expect(remaining?.attempts).toBe(1);
+  });
+
+  it('an accepted entry beside a retryable one is removed, and only the retryable one is backed off', async () => {
+    seedPeer('peer-r8');
+    seedOutboxEntry('entry-r8a', 'peer-r8', 'msg-8a', 'create');
+    seedOutboxEntry('entry-r8b', 'peer-r8', 'msg-8b', 'create');
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      new Response(JSON.stringify({
+        accepted: ['msg-8a'],
+        rejected: [{ messageId: 'msg-8b', reason: 'attribution_unproven' }],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+    );
+
+    const { processOutboxTick } = await import('./federationWorker.js');
+    await processOutboxTick();
+
+    const rows = testDb.select().from(schema.federationOutbox).all();
+    expect(rows.map(r => r.id)).toEqual(['entry-r8b']);
+    expect(rows[0]!.attempts).toBe(1);
+  });
+
+  it('tells the receiver it retries attribution_unproven', async () => {
+    seedPeer('peer-r9');
+    seedOutboxEntry('entry-r9', 'peer-r9', 'msg-9', 'create');
+
+    let sentBody: unknown = null;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      sentBody = JSON.parse(String((init as RequestInit).body));
+      return new Response(JSON.stringify({ accepted: ['msg-9'], rejected: [] }), {
+        status: 200, headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    const { processOutboxTick } = await import('./federationWorker.js');
+    await processOutboxTick();
+
+    expect(sentBody).toMatchObject({ capabilities: ['attribution_unproven'] });
+  });
+
+  it('sends the target of an edit or delete, and treats not_message_author as terminal', async () => {
+    seedPeer('peer-r11');
+    const target = {
+      message: { messageId: 'orig-11', messageHomeInstance: 'https://peer.example' },
+      federatedId: 'fid-11',
+      actor: { homeUserId: 'u', homeInstance: 'https://test.example' },
+    };
+    testDb.insert(schema.federationOutbox).values({
+      id: 'entry-r11', peerId: 'peer-r11', contextId: 'ch-1', entityId: 'local-11',
+      contextType: 'dm', eventType: 'delete', payload: JSON.stringify({ deleted: true, target }),
+      encryptionVersion: 0, attempts: 0, nextRetryAt: Date.now() - 1000,
+      expiresAt: Date.now() + 30 * 86_400_000, createdAt: Date.now(),
+    }).run();
+
+    let sentBody = '';
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      sentBody = String(init?.body ?? '');
+      return new Response(JSON.stringify({
+        accepted: [],
+        rejected: [{ messageId: 'local-11', reason: 'not_message_author' }],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+
+    const { processOutboxTick } = await import('./federationWorker.js');
+    await processOutboxTick();
+
+    const sent = JSON.parse(sentBody) as { events: Array<{ messageId: string; target?: unknown }> };
+    expect(sent.events.find(e => e.messageId === 'local-11')?.target).toEqual(target);
+    const remaining = testDb.select().from(schema.federationOutbox)
+      .where(eq(schema.federationOutbox.id, 'entry-r11')).get();
+    expect(remaining).toBeUndefined();
+  });
+
+  it('an unknown_message rejection is backed off and leaves the peer healthy (#295)', async () => {
+    seedPeer('peer-r10');
+    seedOutboxEntry('entry-r10', 'peer-r10', 'reaction-10', 'reaction_add');
+    seedOutboxEntry('entry-r10b', 'peer-r10', 'msg-10b', 'create');
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      new Response(JSON.stringify({
+        accepted: ['msg-10b'],
+        rejected: [{ messageId: 'reaction-10', reason: 'unknown_message' }],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+    );
+
+    const { processOutboxTick } = await import('./federationWorker.js');
+    const before = Date.now();
+    await processOutboxTick();
+
+    const retained = testDb.select().from(schema.federationOutbox)
+      .where(eq(schema.federationOutbox.id, 'entry-r10')).get()!;
+    expect(retained.attempts).toBe(1);
+    expect(retained.nextRetryAt).toBeGreaterThanOrEqual(before + 30_000);
+
+    // The peer answered the request, so the peer itself is healthy.
+    const peer = testDb.select().from(schema.federationPeers)
+      .where(eq(schema.federationPeers.id, 'peer-r10')).get()!;
+    expect(peer.consecutiveFailures).toBe(0);
+
+    fetchSpy.mockClear();
+    await processOutboxTick();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });
 
 describe('unreachable transition resets probe pacing', () => {
@@ -519,6 +683,26 @@ describe('processRecoveryTick — demand-driven recovery', () => {
     expect(row.lastProbeAt).toBeGreaterThan(0);
   });
 
+  it('re-probes 30 s after the first failed probe, the first step of RECOVERY_BACKOFF_MS (#322)', async () => {
+    seedUnreachable('peer-first-step');
+    seedOutboxEntry('e-first-step', 'peer-first-step', 'm-first-step');
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 502 }));
+
+    const { processRecoveryTick } = await import('./federationWorker.js');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const t0 = Date.now();
+      await processRecoveryTick();
+      expect(spy).toHaveBeenCalledTimes(1);
+
+      vi.setSystemTime(t0 + 30_000);
+      await processRecoveryTick();
+      expect(spy).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('does NOT probe a silent peer before the 15-min backstop is due', async () => {
     seedUnreachable('peer-c', 1, Date.now() - 60_000); // no outbox entry, probed 1m ago
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }));
@@ -538,5 +722,112 @@ describe('processRecoveryTick — demand-driven recovery', () => {
     await processRecoveryTick();
 
     expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe('retry waits follow config.federation.backoffDivisor (#367)', () => {
+  beforeEach(() => {
+    sqlite = new Database(':memory:');
+    testDb = drizzle(sqlite, { schema });
+    applyMigrations(sqlite);
+    seedInstanceEpoch();
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    federationConfig.backoffDivisor = 1;
+    sqlite.close();
+  });
+
+  async function firstRetryWait(divisor: number): Promise<number> {
+    federationConfig.backoffDivisor = divisor;
+    seedPeer('peer-div');
+    seedOutboxEntry('e-div', 'peer-div', 'm-div');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 503 }));
+
+    const { processOutboxTick } = await import('./federationWorker.js');
+    const before = Date.now();
+    await processOutboxTick();
+    const row = testDb.select().from(schema.federationOutbox)
+      .where(eq(schema.federationOutbox.id, 'e-div')).get()!;
+    return row.nextRetryAt - before;
+  }
+
+  it('waits the production 30 s after a first failure by default', async () => {
+    const wait = await firstRetryWait(1);
+    expect(wait).toBeGreaterThanOrEqual(30_000);
+    expect(wait).toBeLessThan(31_000);
+  });
+
+  it('divides that wait, as the test harness sets it', async () => {
+    const wait = await firstRetryWait(30);
+    expect(wait).toBeGreaterThanOrEqual(1_000);
+    expect(wait).toBeLessThan(2_000);
+  });
+
+  it("divides the pacing of an unreachable peer's recovery probe too", async () => {
+    federationConfig.backoffDivisor = 30;
+    testDb.insert(schema.federationPeers).values({
+      id: 'peer-rec', origin: 'https://peer.example', hmacSecret: 'secret',
+      status: 'unreachable', consecutiveFailures: 10, probeAttempts: 0, lastProbeAt: Date.now() - 5_000,
+      lastSyncedAt: Date.now(), createdAt: Date.now(),
+    }).run();
+    seedOutboxEntry('e-rec', 'peer-rec', 'm-rec');
+    // Probed 5 s ago: not due on the production 30 s pacing, due on 30 s / 30.
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }));
+
+    const { processRecoveryTick } = await import('./federationWorker.js');
+    await processRecoveryTick();
+
+    expect(spy).toHaveBeenCalledWith('https://peer.example/api/instance/info', expect.anything());
+  });
+});
+
+describe('auth-failure threshold (#324)', () => {
+  beforeEach(() => {
+    sqlite = new Database(':memory:');
+    testDb = drizzle(sqlite, { schema });
+    applyMigrations(sqlite);
+    seedInstanceEpoch();
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    sqlite.close();
+  });
+
+  it('records auth_failures as the reason when the threshold moves a peer to needs_attention', async () => {
+    seedPeer('peer-auth');
+    seedOutboxEntry('e-auth', 'peer-auth', 'm-auth');
+    const { evaluateAuthFailure } = await import('./federationAuthFailure.js');
+    vi.mocked(evaluateAuthFailure).mockReturnValueOnce({ kind: 'transition_to_needs_attention', newAuthFailures: 5 });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 401 }));
+
+    const { processOutboxTick } = await import('./federationWorker.js');
+    await processOutboxTick();
+
+    const row = testDb.select().from(schema.federationPeers)
+      .where(eq(schema.federationPeers.id, 'peer-auth')).get()!;
+    expect(row.status).toBe('needs_attention');
+    expect(row.statusReason).toBe('auth_failures');
+  });
+
+  it('does not move a peer an admin revoked while the delivery was in flight', async () => {
+    seedPeer('peer-auth-revoked');
+    seedOutboxEntry('e-auth-r', 'peer-auth-revoked', 'm-auth-r');
+    const { evaluateAuthFailure } = await import('./federationAuthFailure.js');
+    vi.mocked(evaluateAuthFailure).mockReturnValueOnce({ kind: 'transition_to_needs_attention', newAuthFailures: 5 });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      testDb.update(schema.federationPeers).set({ status: 'revoked' })
+        .where(eq(schema.federationPeers.id, 'peer-auth-revoked')).run();
+      return new Response('', { status: 401 });
+    });
+
+    const { processOutboxTick } = await import('./federationWorker.js');
+    await processOutboxTick();
+
+    const row = testDb.select().from(schema.federationPeers)
+      .where(eq(schema.federationPeers.id, 'peer-auth-revoked')).get()!;
+    expect(row.status).toBe('revoked');
   });
 });

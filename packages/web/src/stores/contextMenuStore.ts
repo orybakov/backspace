@@ -1,6 +1,6 @@
 // packages/web/src/stores/contextMenuStore.ts
 import { create } from 'zustand';
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 
 // ── Item types ────────────────────────────────────────────────────────────
 
@@ -23,12 +23,18 @@ export interface ContextMenuCheckbox extends ContextMenuItemBase {
   label: string;
   subscribe: (onStoreChange: () => void) => () => void;
   getChecked: () => boolean;
+  /** Uses the same subscription as checked state so in-flight writes disable immediately. */
+  getDisabled?: () => boolean;
   onChange: (checked: boolean) => void;
 }
 
 export interface ContextMenuCustom extends ContextMenuItemBase {
   type: 'custom';
-  render: () => ReactNode;
+  /**
+   * Renders the item. `close` dismisses the menu; a control inside the item
+   * that completes an action calls it, as an action item's click does.
+   */
+  render: (close: () => void) => ReactNode;
 }
 
 export interface ContextMenuSeparator extends ContextMenuItemBase {
@@ -111,4 +117,20 @@ export function filterMenuItems<T extends ContextMenuItemBase & { type: string }
     result.pop();
   }
   return result;
+}
+
+// ── Utility: where a menu opens ───────────────────────────────────────────
+
+/**
+ * Where the menu `event` opens appears: at the pointer for a right click, and
+ * under the element for the keyboard (the menu key or Shift+F10, which some
+ * browsers report as a contextmenu event at 0,0). Visual pixels, like
+ * `clientX`; the renderer converts them.
+ */
+export function menuPositionFor(event: MouseEvent | KeyboardEvent): { x: number; y: number } {
+  if ('clientX' in event && (event.clientX !== 0 || event.clientY !== 0)) {
+    return { x: event.clientX, y: event.clientY };
+  }
+  const anchor = event.currentTarget.getBoundingClientRect();
+  return { x: anchor.left + 16, y: anchor.bottom };
 }

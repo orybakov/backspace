@@ -6,10 +6,11 @@ import { publishScreenShare } from './screenShare';
 vi.mock('../audio/AudioManager', () => ({
   AudioManager: { getInstance: () => ({ setInputVolume: vi.fn() }) },
 }));
-vi.mock('../stores/settingsStore', () => ({
-  getStreamingLimits: () => ({
+vi.mock('./streamHostLimits', () => ({
+  getStreamHostLimits: () => ({
     minBitrateKbps: 500, maxBitrateKbps: 20_000,
     allowCustomBitrate: true, bitrateMatrixOverrides: null,
+    allowedResolutions: [], allowedFramerates: [],
   }),
 }));
 
@@ -57,7 +58,7 @@ afterEach(() => vi.restoreAllMocks());
 describe('real screen-share publisher cancellation', () => {
   it('does not publish if voice intent is already stale', async () => {
     const f = fixture();
-    const result = await publishScreenShare(f.room, f.stream, () => false);
+    const result = await publishScreenShare(f.room, f.stream, { shouldContinue: () => false });
     expect(result).toBe(false);
     expect(f.publish).not.toHaveBeenCalled();
     expect(f.video.stop).toHaveBeenCalledOnce();
@@ -70,7 +71,7 @@ describe('real screen-share publisher cancellation', () => {
     const negotiation = deferred<object>();
     f.publish.mockReturnValueOnce(negotiation.promise);
     const operation = publishScreenShare(f.room, f.stream,
-      () => useVoiceStore.getState().currentVoiceChannelId === 'channel-a');
+      { shouldContinue: () => useVoiceStore.getState().currentVoiceChannelId === 'channel-a' });
     useVoiceStore.setState({ currentVoiceChannelId: 'channel-b' });
     negotiation.resolve({});
     expect(await operation).toBe(false);
@@ -100,7 +101,7 @@ describe('real screen-share publisher cancellation', () => {
     const negotiation = deferred<object>();
     f.publish.mockResolvedValueOnce({}).mockReturnValueOnce(negotiation.promise);
     const operation = publishScreenShare(f.room, f.stream,
-      () => useVoiceStore.getState().currentVoiceChannelId === 'channel-a');
+      { shouldContinue: () => useVoiceStore.getState().currentVoiceChannelId === 'channel-a' });
     await vi.waitFor(() => expect(f.publish).toHaveBeenCalledTimes(2));
     useVoiceStore.setState({ currentVoiceChannelId: null });
     negotiation.resolve({});

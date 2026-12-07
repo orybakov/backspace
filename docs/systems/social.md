@@ -12,7 +12,7 @@ Source files:
 - `packages/web/src/components/chat/FriendsPage.tsx` -- Friends page UI: tabs (Online/All/Pending/Add Friend/Activity), discover grid, search
 - `packages/web/src/components/modals/UserProfileModal.tsx` -- Profile modal with friendship actions and mutual display
 - `packages/web/src/utils/mutuals.ts` -- Cross-instance mutual friend/space loading with dedup
-- `packages/web/src/utils/identity.ts` -- Federated identity helpers (parseFederatedUsername, isSelf, canonicalUserMatch)
+- `packages/web/src/utils/identity.ts` -- Federated identity helpers (parseFederatedUsername, userKey, isMine; see `client-federation.md` section 5)
 - `packages/web/src/hooks/useWebSocket.ts` -- WS event handlers for social events (friend_request_received, etc.)
 - `packages/server/src/routes/federation.ts` -- Inbound friend relay event processors (5 functions)
 - `packages/server/src/utils/federationOutbox.ts` -- `buildFriendContextId()`, `getFriendEventTargets()`
@@ -63,14 +63,13 @@ See `docs/systems/api.md` for full endpoint signatures.
 
 ### Send Friend Request (`POST /api/social/requests`)
 
-**Input:** `{ username: string }`
+**Input:** `SendFriendRequest`: `{ username }` for a typed handle, or `{ homeUserId, homeInstance, username? }` for a user the client already holds. The identity wins when present (both fields required together, else 400 `validation_failed`); the username is sent alongside only so that a server predating the identity fields can still serve the request. See "Addressing the target" below.
 
-**Validation chain:**
-1. Username must be non-empty
-2. Lookup target user by exact username match: `users.username = body.username`
-3. **Self-friendship prevention:** `targetUser.id === request.userId` returns 400
-4. **Already friends check:** Checks `friends` table in both directions (userId/friendId and friendId/userId)
-5. **Duplicate request check:** Checks `friend_requests` for any pending request between the two users in either direction
+**Routing:** a target on another instance goes to the federated flow in Section 6. A local target is found by lowercased username (`bare` or `bare@<own host>`), or, for an identity whose `homeInstance` is this instance, as the native user whose `id` (or native `homeUserId`) is `homeUserId`. Then:
+1. Not found → 404 `user_not_found`
+2. **Self-friendship prevention:** `targetUser.id === request.userId` returns 400 `cannot_friend_self`
+3. **Already friends check:** Checks `friends` table in both directions (userId/friendId and friendId/userId)
+4. **Duplicate request check:** Checks `friend_requests` for any pending request between the two users in either direction
 
 **On success:**
 1. Generates snowflake ID, inserts into `friend_requests` with `status='pending'`
@@ -293,10 +292,23 @@ The sorted join ensures the same pair always produces the same prefix regardless
 
 **Outbound (sender's home instance -- `social.ts:POST /api/social/requests`):**
 
-As of 2026-04-25, the sender's home server owns the entire federated friend-add flow. The client sends `{ username }` verbatim; all parsing, peering, remote lookup, and queueing happen server-side in this strict order:
+As of 2026-04-25, the sender's home server owns the entire federated friend-add flow. The client names the target and never routes it; all parsing, peering, remote lookup, and queueing happen server-side in this strict order.
 
-1. **Parse target.** If `body.username` contains no `@`, or the domain after `@` normalizes to this server's own host, fall through to the local-only path (unchanged).
-2. **resolveOriginFromHostname(targetDomain)** — resolves the target peer's full origin URL. Prefers a stored `federation_peers` row matching the typed host; falls back to mirroring `getOurOrigin()`'s scheme. Returns null → 400 `invalid_target_domain`.
+#### Addressing the target
+
+A request names its target by **identity** (`homeUserId` + `homeInstance`) or by **username**:
+
+- **Identity** is what the web client sends for every user it already holds: the profile modal's Add Friend and the discover/search cards on the Friends page (`friendRequestTarget` in `packages/web/src/utils/friendRequestTarget.ts`). A replicated row carries its home identity; a user native to the remote instance it was loaded from is that instance's user by its id there. A user native to the home instance is sent by username, which is their handle.
+- **Username** is for a handle the user typed (Add Friend input, and the Connections panel's Retry prefill).
+
+A user object's `username` is not a reliable name for the person: for a replicated stub it is only this instance's label, and a stub minted without a name hint is called `<homeUserId>@<domain>`. Sending that label made the peer's by-name lookup answer 404 `user_not_found`, so a removed federated friend could not be re-added from their profile (issue #339). The identity resolves whatever the stub is called.
+
+The client sends `username` alongside the identity (`name@host` for a federated target). A server that predates the identity fields has no body schema on the route, ignores the unknown fields and serves the username as before.
+
+#### Steps
+
+1. **Parse target.** An identity whose `homeInstance` normalizes to this server's own host (port included) or to one of its bare domain names (`isOwnDomain`), or a `username` with no `@` or whose domain after `@` normalizes to this server's own host, goes to the local-only path. Otherwise the target domain is the identity's `homeInstance` or the typed domain.
+2. **resolveOriginFromHostname(targetDomain)** — resolves the target peer's full origin URL. Prefers a stored `federation_peers` row matching the typed host; for a host without a port, then the one `active` peer row on that hostname (an identity's `homeInstance` is a bare hostname while the peer's origin may carry a port; a dead row from a former ported setup does not count); falls back to mirroring `getOurOrigin()`'s scheme. Returns null → 400 `invalid_target_domain`.
 2a. **Limbo-window guard → 409 `peer_reset_pending`.** O(1) point lookup on the `federation_reset_events` origin PRIMARY KEY: if an **unresolved** row exists for `peerOrigin` (`origin = peerOrigin AND resolved_at IS NULL`), the peer was reset-detected (wipe-and-reinstall) but the admin has not yet re-peered — the local friendship/stub graph is still bound to the dead incarnation. Return 409 `peer_reset_pending` instead of the confusing `already_friends` (stale friendship) or `peer_rejected` (the `needs_attention` peer would otherwise trip `ensurePeered`). `peerOrigin` is the exact string `markPeerReset` journals (the peer's `federation_peers.origin`), so the match is a single indexed lookup; no reset in progress → one indexed miss → the normal path proceeds unchanged. See `docs/systems/federation.md` (instance-epoch self-healing) and the design spec §5.3. The equivalent guard runs on federated DM-create (`POST /api/dm`, `dm.ts`).
 3. **Authority defense.** If the calling user's `homeInstance` is set and does not normalize to this server's own host (checked via `normalizeOriginForCompare`), return 403 `not_authoritative_for_sender`. Prevents replicated/federated users from queueing relay events the home server isn't authoritative for. Runs before peering to fail fast.
 4. **ensurePeered(peerOrigin)** — blocks on the result. Status → HTTP mapping:
@@ -306,10 +318,12 @@ As of 2026-04-25, the sender's home server owns the entire federated friend-add 
    - `'rejected'` → 403 `peer_rejected`
    - `'failed'` → 503 `peer_unreachable`
    - `'admin_required'` (gate fired locally) → 409 `peer_pending_local_admin` — your own admin must approve before we reach out
-5. **lookupRemoteUser(peerOrigin, baseName)** — POSTs HMAC-signed `{ username }` to `peerOrigin/api/federation/users/lookup`. Result mapping:
+5. **Lookup.** For a username, **lookupRemoteUser(peerOrigin, baseName)** POSTs HMAC-signed `{ username }` to `peerOrigin/api/federation/users/lookup`. For an identity, **lookupRemoteUserByHomeId(peerOrigin, homeUserId)** POSTs `{ homeUserId }` to `peerOrigin/api/federation/users/by-home-id`. Both peer endpoints share the S2S auth preamble and the 60/min per-peer lookup rate limit, and answer only for a live native user. Result mapping:
    - `not_found` → 404 `user_not_found`
-   - `unreachable` → 503 `peer_unreachable`
+   - `unreachable` (any peer failure other than 429, for both lookups), or a thrown lookup (only a missing peer row) → 503 `peer_unreachable`
    - `rate_limited` → 429 `lookup_rate_limited` (with `Retry-After` header)
+
+   The peering trigger target recorded in step 4 is `name@domain`. For an identity it is the local part of the `username` sent alongside when that username is on the same domain, else the `homeUserId`.
 6. **Self-friend pre-check.** If the looked-up `(homeUserId, peerOrigin)` matches the sender's canonical identity (using `normalizeOriginForCompare` for host comparison) → 400 `cannot_friend_self`.
 7. **resolveOrCreateReplicatedUser + hydrateReplicatedUserProfile** — creates or refreshes the local stub for the remote user. Tombstoned identities (resolveOrCreateReplicatedUser returns null) → 404 `user_not_found`.
 8. **Direction-aware idempotency:**
@@ -335,7 +349,7 @@ The wire format of the queued event is identical to the pre-2026-04-25 flow; onl
 2. **Self-target guard (defense-in-depth):** if `from.homeUserId === to.homeUserId` and `normalizeOriginForCompare(from.homeInstance) === normalizeOriginForCompare(to.homeInstance)`, reject with `self_target_invalid`. Runs before any side effects (no stub creation). The sender's local `cannot_friend_self` check should catch this, but the receiver must not trust upstream validation.
 3. **Resolve sender:** `resolveOrCreateReplicatedUser(from.homeUserId, from.homeInstance)` -- creates stub if needed.
 4. **Hydrate sender profile:** `hydrateReplicatedUserProfile(fromUser, event.friendship.fromProfile)` -- updates stub fields.
-5. **Resolve recipient:** `resolveLocalUser(to.homeUserId)` -- must be a native user on this instance (returns `undefined` if not found -> reject `recipient_not_found`).
+5. **Resolve recipient:** `resolveRelayActor(to)` -- the local user that IS the `to` pair (`homeUserId` + `homeInstance`); anything else, including a row that only shares the `homeUserId`, rejects `recipient_not_found`.
 6. **Idempotency checks:**
    - **Already friends (either direction):** accept as no-op.
    - **Pending request in EITHER direction:** accept as no-op. Forward (from→to) covers redelivery; reverse (to→from) covers the cross-fire race where alice@A and bob@B click "add friend" near-simultaneously and each sender's local both-direction check passes before either event reaches the wire. Mirrors the sender-side `incoming_request_exists` both-direction check (step 8 above) to keep the receiver and sender contracts symmetric.
@@ -347,9 +361,9 @@ The wire format of the queued event is identical to the pre-2026-04-25 flow; onl
 
 ### Failure Handling: Async Rollback
 
-When the outbox worker receives a relay response from the remote instance, it classifies each rejected entry. A configurable set of **terminal rejection reasons** (`TERMINAL_REJECTION_REASONS` in `federationWorker.ts`) causes an outbox entry to be deleted with no retry: `duplicate`, `recipient_not_found`, `attribution_mismatch`, `unknown_event_type`, `self_target_invalid`.
+When the outbox worker receives a relay response from the remote instance, it classifies each rejected entry. `classifyRejection` (`utils/federationRejections.ts`) decides what each reason means; the list is in [federation.md "Rejection reasons"](federation.md#rejection-reasons). A `refused` reason (among them `recipient_not_found` and `invalid_target`, which a `friend_add` answering no pending request gets) deletes the outbox entry with no retry and runs the rollback below; a `retry` reason (for example `attribution_unproven`, see [federation.md §3](federation.md#3-identity-resolution)) keeps the request pending while the outbox retries it on backoff.
 
-For non-`duplicate` terminals, the worker invokes the registered permanent-failure callback via `invokePermanentFailureCallback(eventType, messageId, reason)` from `utils/federationRollback.ts`. For `friend_request_create`, this is **`rollbackFriendRequestCreate`**:
+For `refused` rejections, the worker invokes the registered permanent-failure callback via `invokePermanentFailureCallback(eventType, messageId, reason)` from `utils/federationRollback.ts`. For `friend_request_create`, this is **`rollbackFriendRequestCreate`**:
 
 1. Looks up the `friend_requests` row by `relayMessageId` (the stored `entityId`).
 2. Deletes the row.
@@ -370,11 +384,11 @@ The client handler in `useWebSocket.ts` removes the row from `socialStore` and s
 
 **Inbound (`federation.ts:processFriendRequestUpdateEvent`):**
 1. **Authority:** `to.homeInstance === sourceInstance` -- the recipient's instance sends the update
-2. **Resolve sender:** `resolveLocalUser(from.homeUserId)` -- must be local (they sent the original request from this instance)
-3. **Resolve recipient:** `resolveOrCreateReplicatedUser(to.homeUserId, to.homeInstance)` -- create stub if needed
+2. **Resolve sender:** `resolveRelayActor(from)`, by `homeUserId` + `homeInstance` -- the user that IS that identity here (they sent the original request from this instance), never a row that only shares the `homeUserId`. Not found (or a `mismatch`) -> reject `sender_not_found`
+3. **Resolve recipient:** `resolveRelayActor(to)`, by pair; nothing is created. Not found -> accept without effect (no pending request can exist for a user this instance does not hold)
 4. **Find pending request:** Matches `fromId = fromUser.id`, `toId = toUser.id`, `status = 'pending'`
-5. If no pending request found -> accept idempotently (friend_add may have arrived first)
-6. Update request status
+5. If no pending request found -> accept idempotently (friend_add may have arrived first, or the request was cancelled); nothing changes
+6. Update request status. If `accepted`, insert the `friends` row in the same transaction (unless one exists): the acceptance answers the local sender's pending request, so the friendship forms here whether `friend_request_update` or `friend_add` arrives first
 7. **WS broadcast:** `friend_request_accepted` (with Friend payload) or `friend_request_declined` sent to local sender
 
 ### End-to-End Relay Flow: Friend Request Cancel
@@ -385,7 +399,7 @@ The client handler in `useWebSocket.ts` removes the row from `socialStore` and s
 
 **Inbound (`federation.ts:processFriendRequestCancelEvent`):**
 1. **Authority:** `from.homeInstance === sourceInstance` -- the sender cancels their own request
-2. **Resolve both users:** `resolveLocalUser()` for both -- if either doesn't exist, accept idempotently
+2. **Resolve both users:** `resolveRelayActor()` for both, by `homeUserId` + `homeInstance` -- if either doesn't exist, accept idempotently
 3. Find and **delete** the pending request row
 4. **WS broadcast:** `friend_request_cancelled` to local recipient
 
@@ -394,13 +408,17 @@ The client handler in `useWebSocket.ts` removes the row from `socialStore` and s
 **Outbound:** Queued alongside `friend_request_update` (accepted) from `social.ts:PATCH`.
 
 **Inbound (`federation.ts:processFriendAddEvent`):**
+
+**Rule:** a `friend_add` is the acceptor's answer to a request, so it forms a friendship only for a pair this instance holds a pending request for, from `from` (the requester) to `to` (the acceptor). The requester's home writes that row when the request is made, in the same transaction that queues `friend_request_create` (Section 6, step 9), so it exists before any answer can arrive, including when the peer was unreachable and the create waited in the outbox. The recipient's `PATCH` queues `friend_request_update` before `friend_add`, and the outbox delivers in that order; the update then forms the friendship (see above) and the `friend_add` is the idempotent case. When the `friend_add` arrives first it finds the pending row and forms it. A request in the other direction (`to` -> `from`), an answered request after the friendship was removed, or no request at all never satisfies the rule.
+
 1. **Authority:** `to.homeInstance === sourceInstance` -- the accepting side creates the friendship
-2. **Resolve both users:** `resolveOrCreateReplicatedUser()` for both, hydrate profiles from snapshots
+2. **Resolve both users:** `resolveRelayActor()` for both, by `homeUserId` + `homeInstance`. Nothing is created: a pair with a pending request already exists here
 3. **Idempotency:** If friendship row already exists, accept as no-op
-4. Insert `friends` row
-5. **Auto-resolve pending requests:** Updates any pending request between these users to `'accepted'` (handles friend_add arriving before friend_request_update due to delivery ordering)
-6. **Determine local user:** Compare `from.homeInstance` against `getOurOrigin()` to find who is local
-7. **WS broadcast:** `friend_request_accepted` sent to local user with remote user's profile (uses empty string for `requestId` since the original request may not exist locally yet)
+4. **Pending request:** a `friend_requests` row `fromId = fromUser.id`, `toId = toUser.id`, `status = 'pending'` must exist, else reject `invalid_target` (terminal; nothing changes, no stub is created)
+5. Hydrate both profiles from the snapshots
+6. **One transaction:** insert the `friends` row and set any pending request between the pair (either direction) to `'accepted'`
+7. **Determine local user:** `from` is local when its home domain is one of ours (`isOwnDomain`, which a bare domain and a full origin both match), else `to`
+8. **WS broadcast:** `friend_request_accepted` sent to local user with remote user's profile and the answered request's id as `requestId`
 
 ### End-to-End Relay Flow: Friend Remove
 
@@ -410,26 +428,33 @@ The client handler in `useWebSocket.ts` removes the row from `socialStore` and s
 
 **Inbound (`federation.ts:processFriendRemoveEvent`):**
 1. **Authority:** Either `from.homeInstance === sourceInstance` OR `to.homeInstance === sourceInstance` (either side can unfriend)
-2. **Resolve both users:** `resolveLocalUser()` for both -- if either doesn't exist, accept idempotently
+2. **Resolve both users:** `resolveRelayActor()` for both, by `homeUserId` + `homeInstance` -- if either doesn't exist, accept idempotently
 3. Delete friendship row in both directions
-4. **Determine who was removed:** The removing user is on `sourceInstance`; broadcast `friend_removed` to the **other** (local) user
+4. **Determine who was removed:** the side whose home domain is ours (`isOwnDomain`) is the local user and gets `friend_removed`; the other side is the one who removed
 
 ---
 
-## 7. Initial Sync: Friend Backfill
+## 7. Pull Sync of Friend Events
 
-When a peer transitions to `active` (including at startup for peers with `lastSyncedAt = 0`), the federation worker calls `onPeerActivated(peerId, reason)`. One of its two unconditional invariants is `syncPeerMutationLog`, which pulls missed events from the peer's `/api/federation/sync` endpoint — including a dedicated friend sync pass.
+Friend events are pulled from each active peer's mutation log like DM and profile events: on every activation and periodically, with a cursor in the peer's clock and refusals kept for retry. The mechanism is in [federation.md "Pull sync"](federation.md#pull-sync); the `friend` context is its second pass, and its ordering unit is the friend pair.
 
-**Flow (`federationPeerActivation.ts:syncPeerMutationLog`):**
+### Applied-event ledger
 
-1. **First pass (DM events):** Paginates through `POST /federation/sync` with no `contextType` filter (defaults to DM events), processing each batch via `processRelayEvents()` directly
-2. **Second pass (friend events):** Paginates through `POST /federation/sync` with `contextType: 'friend'`, same direct processing
-3. **Third pass (profile events):** Paginates through `POST /federation/sync` with `contextType: 'profile'`, same direct processing
-4. After all three passes complete, updates `lastSyncedAt = Date.now()` so the window advances on the next activation
+A friend processor acts on whatever request or friendship the pair has now, so it cannot tell a second delivery of an event from a new one: a replayed `friend_request_create` would recreate a request the recipient declined, a replayed `friend_request_update` or `friend_request_cancel` would answer a newer request, and a replayed `friend_remove` would end a friendship formed again after it. `processRelayEvents` therefore applies the five friend event types through the ledger `federation_applied_events`, on the live relay and the pull alike:
 
-At startup, `startupBootstrapSync()` scans for `status = 'active' AND lastSyncedAt = 0` peers and calls `onPeerActivated(peerId, 'startup_bootstrap')` for each, preserving the original startup-sync semantics while using the unified path.
+- before dispatch, an event whose key `<eventType>:<messageId>` is recorded for its signing peer is answered `duplicate` and not applied;
+- an event the processor accepts is recorded;
+- a refused event is not recorded, so a retry can still apply it.
 
-The sync endpoint (`POST /api/federation/sync`) returns events from the `federation_mutation_log` table, which retains entries for 90 days. This means friend relationships established within the last 90 days are backfilled when a new peer connection is created.
+The key works because each friend event's `messageId` is its entity id (`friend_req:<pair>:<ms>`, `friend:<pair>:<ms>`, see "Entity ID Format"), unique per event and the same on the live relay and in the log. Ledger rows live 100 days, longer than the 90-day log a pull reads.
+
+**Order.** The ledger only stops a second delivery of one event. The order between different events of a pair (a request delivered after its cancel, a `friend_add` after the removal that followed it) is the pair's clock: an event older than the pair's last change here is accepted and changes nothing, on both paths, and the friend routes move the clock for changes made here. The rule is in [federation.md "Subject clocks"](federation.md#subject-clocks-member-and-friend-events-are-last-writer-wins).
+
+**Before the upgrade.** The ledger only knows events applied since migration 0022, whose time is `instance_settings.ledger_started_at`. The pull never reads a peer's friend events from before it, for any peer, including one peered again after the upgrade (federation.md "Pull sync", "Cursor"), so friend history from before it is never re-applied. The cost, accepted: a friend event lost before the upgrade is not healed by the pull.
+
+**Rolled-back requests.** When the outbox rolls back a `friend_request_create` (a `refused` answer, "Failure Handling" above), `invokePermanentFailureCallback` also deletes that event's mutation-log row, so `/sync` stops serving a request the sender no longer has.
+
+At startup, `startupBootstrapSync()` scans for `status = 'active' AND lastSyncedAt = 0` peers and calls `onPeerActivated(peerId, 'startup_bootstrap')` for each. The sync endpoint (`POST /api/federation/sync`) serves friend events one of whose sides is homed at the requester, from the `federation_mutation_log` table, which retains entries for 90 days, so friend relationships established within the last 90 days are backfilled when a new peer connection is created.
 
 ---
 
@@ -439,13 +464,36 @@ Source: `packages/web/src/stores/socialStore.ts`
 
 ### Origin Tagging
 
-All friends and requests are tagged with `_instanceOrigin: string` (empty string = home instance, full URL = remote instance). This enables the store to track which API client to use for mutations and to disambiguate users with the same local ID on different instances.
+Every friend and request row is tagged with `_instanceOrigin: string` (empty string = home instance, full URL = remote instance), the instance that issued it. A row is named by its id together with that origin, never by its id alone: row ids are local to an instance, and two instances can each have a different user with the same id.
 
 ```typescript
-type TaggedFriend = Friend & { _instanceOrigin: string };
-type TaggedFriendRequest = FriendRequest & { _instanceOrigin: string };
+type FriendRow = Friend & { _instanceOrigin: string };
+type FriendRequestRow = FriendRequest & { _instanceOrigin: string };
+type ListEntry<R> = R & { _rows?: readonly R[] };
+type TaggedFriend = ListEntry<FriendRow>;
+type TaggedFriendRequest = ListEntry<FriendRequestRow>;
 type TaggedUser = User & { _instanceOrigin: string };
 ```
+
+### One entry per person
+
+`friends` and `requests` hold one entry per person: the friend, or a request's other party (`request.user`). Two rows are the same person when their `userKey` (each with its own origin, `client-federation.md` section 5) is equal, so a person listed by two instances (their home's row and a replicated row of them) is one entry, and two users native to different instances are two entries whatever their ids (#353). A request without a `user` is only ever itself.
+
+An entry's own fields are the row it is shown by: the row from the person's home (`isIssuedByHome`) when an instance listed one, else the first row listed. Its ids and `_instanceOrigin` therefore line up with the discover and search cards and the profile modal, and mutations go to that row's instance. When more than one instance listed the person, `_rows` holds every instance's row (the shown one included), so an event from any of those instances finds the entry; a person only one instance listed has no `_rows`.
+
+All list changes go through the same helpers in `socialStore.ts`: `mergeRows` (group rows by person, pick the shown row), `withRow` (add a row, or replace the row the same instance issued with the same id), `withoutPeople` (drop the people any of whose rows match), `withoutRows` (drop only the matching rows; a person whose rows all go is dropped, otherwise the entry is shown by a row that is left) and `withEachRow` (apply an update to every row).
+
+Removals are of two kinds:
+
+- **A relationship ends** (`friend_removed`, a request cancelled, declined, accepted or its relay failed, and the user's own remove, accept, decline and cancel): the event or action names one row by id and origin, and the person's whole entry goes. The friendship or request is one relationship however many instances list it, for one identity; the relay clears the other instances' rows, and their own events then find nothing. A detached connection (`federationHomeOrphaned`, before re-attach) is a second identity, and a friendship it holds merges with the home's friendship with the same person (as it did before entries kept `_rows`): a `friend_removed` from the detached instance drops the entry until the next reload, although the home friendship remains.
+- **A user row is deleted** (`user_updated` with `isDeleted`): only the rows the deletion reaches go (`updateIsAbout`, `client-federation.md` section 5). A deleted copy drops that instance's row and the person stays, shown by another instance's row.
+- **A connection is disconnected or removed** (`instanceStore.disconnectInstance`, `forceRemoveEntry`): `removeInstanceRows(origin)` drops every row that instance issued, next to `removeInstanceSpaces(origin)`. A person another instance also lists stays, shown by that instance's row, so actions on them go to an instance the client still holds. A socket that drops (`setInstanceStatus`) keeps the rows: the instance is still held and its HTTP client still answers.
+
+Crossed requests are one entry. When the user sends Bob a request from home while Bob sends one from orbit, each instance keeps its own pending row, so home lists an outgoing row and orbit an incoming one. They are one entry, shown by the row from Bob's home (the incoming one), and an accept drops both. This is intended: it is one relationship either way.
+
+Removals that match nothing return the same arrays (and the same state), so subscribers do not re-render for, say, the second `friend_removed` that follows a relay.
+
+Other modules never read `_rows`. They look rows up through the store's exports: `friendRowAt(friends, id, origin)` (any instance's friend row, used by `presenceSubject.ts` for a server that sends only its row id), `friendEntryOf(friends, row, origin)` (the friend entry of a person), and `pendingRequestWith(requests, row, origin)` (the pending request row with a person, the one `origin` holds when it holds one, else the entry's shown row; used by the Add Friend search cards).
 
 ### Cross-Instance Friend Loading (`loadFriends`)
 
@@ -453,39 +501,43 @@ type TaggedUser = User & { _instanceOrigin: string };
 2. Fires `Promise.allSettled()` with:
    - Home instance: `api.social.friends()`
    - Each connected remote instance: `inst.api.social.friends()`
-3. **Deduplication by canonical identity:** Uses `Map<string, number>` keyed by `friend.homeUserId ?? friend.id`. First occurrence wins, but **native profiles replace replicated stubs**: a native profile (`homeInstance` is null) found for a canonical ID that was previously seen as a stub replaces the entry. Critically, the "native" check is `!homeInstance`, **not** `!homeUserId` -- the server backfills native users' `homeUserId` to their own id so federation tier-1 lookups succeed (see `federation.ts:backfillHomeUserId`), so `homeUserId` is set on natives too.
-4. **Asset normalization:** For remote-origin friends, calls `normalizeUserAssets(friend, origin)` to resolve relative avatar/banner URLs to absolute remote URLs
-5. Stores the merged, tagged array as `friends`
+3. **Asset normalization:** For remote-origin friends, calls `normalizeUserAssets(friend, origin)` to resolve relative avatar/banner URLs to absolute remote URLs, and upserts every row into the `userViews` cache
+4. **One entry per person** (`mergeRows`, see "One entry per person" above), stored as `friends`. The home-view check is `isIssuedByHome`, which for a row without `homeInstance` is always true; `homeUserId` alone is not a native indicator, since the server backfills native users' `homeUserId` to their own id (`federation.ts:backfillHomeUserId`).
 
 ### Cross-Instance Request Loading (`loadRequests`)
 
-Same `Promise.allSettled()` fan-out pattern as `loadFriends`. **Dedup by the other party's canonical identity** (`request.user.homeUserId ?? request.user.id`), preferring the record from the instance where the other party is native (`!request.user.homeInstance`). This is critical: a cross-instance request exists as two rows -- one on each instance -- and both sides return it, but only the record from the target's home instance has the canonical (non-stub) user ids and the correct `_instanceOrigin` tag. Matching those is what lets the Add Friend search card flip to "Request Pending" after sending. Normalizes assets for remote request user profiles.
+Same `Promise.allSettled()` fan-out pattern as `loadFriends`, and one entry per other party (`mergeRows`). A cross-instance request exists as two rows, one on each instance, and both sides return it; the entry is shown by the row from the other party's home, which has their own ids and the matching `_instanceOrigin`. Matching those is what lets the Add Friend search card flip to "Request Pending" after sending. Normalizes assets for remote request user profiles.
 
 ### Sending Friend Requests
 
-`sendFriendRequest(username: string)` sends the trimmed handle verbatim to the home instance API (`POST /api/social/requests`). As of 2026-04-25, all routing, peering, and remote lookup happen server-side — the client no longer resolves the domain to a connected instance or throws `InstanceNotConnectedError`/`InstanceDisconnectedError`. The server returns a structured error code on any failure; the catch block in `socialStore` maps it via `mapServerErrorToMessage` from `packages/web/src/utils/friendErrors.ts` and surfaces it as a toast.
+`sendFriendRequest(target: SendFriendRequest)` posts to the user's home (`getFriendsHomeOrigin()` in `instanceStore.ts`), the only instance that accepts a request from them: any other instance refuses a federated account with `not_authoritative_for_sender`. That is the page's instance (`''`) for a native or detached account, and the home's connected origin otherwise (the same rule as group DM creation and space invites, #391).
+
+`target` is written as the page's instance reads it: a typed handle is `{ username }` (trimmed), and a user the client holds is named by `friendRequestTarget(user, origin)` (`utils/friendRequestTarget.ts`). `addressedTo(target, home)` readdresses it for the home: a bare username names a user on the page's instance, so it gets the page's host (`bob` becomes `bob@<page host>`, which is what the Add Friend box shows for it); an identity, or a username that names its host, is sent as it is. All lookup and peering happen server-side. A failure is an `HttpError` with a server error code, which the caller shows through `describeError`.
 
 After success, reloads requests via `loadRequests()`.
 
 ### Cross-Instance Search (`searchUsers`)
 
-1. Fires parallel searches to home + all connected instances
-2. **Deduplication by canonical identity:** Uses `Map<string, number>` keyed by `user.homeUserId ?? user.id`
-   - First occurrence wins, but **native profiles replace replicated stubs**: if a native profile (`homeInstance` is null) is found for a canonical ID that was previously seen as a replicated stub, it replaces the entry
-   - The "native" check is `!homeInstance`, **not** `!homeUserId`. Native users have `homeUserId` backfilled to their own id by the server so federation tier-1 lookups succeed (`federation.ts:backfillHomeUserId`). `homeInstance` is the only field that reliably distinguishes native users (null) from replicated stubs (set to domain).
-   - This ensures the user sees the "real" profile (including the correct `_instanceOrigin` tag) rather than a replicated stub whose origin would be the caller's home instance
+1. Fires parallel searches to the page's instance and every connected instance, normalizes remote assets, and upserts every row into the `userViews` cache.
+2. **One result per person** (`userKey`), grouped by the same helpers as the friends and requests lists (`groupByPerson`, `shownRow`): a person two instances return (their home's row and a replicated row of them) is one result, shown by their home's row (`isIssuedByHome`) when one was returned, else by the first. Two users native to different instances are two results whatever their ids (#353). Results are plain `TaggedUser` rows without `_rows`: events do not change them.
 
-### Instance API Resolution (`getApiForOrigin`)
+The Add Friend tab matches each result to the lists by person, not by the shown row: `friendEntryOf` for "already a friend", and `pendingRequestWith` for a pending request. A card with a request is shown by that request's row of the person (its user and origin), because the request id is valid only on the instance that holds it.
+
+### Instance API Resolution (`apiAt`)
 
 ```typescript
-function getApiForOrigin(origin: string) {
-  if (!origin) return api;  // Home instance
+function apiAt(origin: string): BackspaceApiClient {
+  if (!origin) return api;  // The page's own instance
   const instance = useInstanceStore.getState().instances.find(i => i.origin === origin);
-  return instance?.api ?? api;  // Fallback to home if not found
+  if (!instance) throw new SocialInstanceNotConnectedError(origin);
+  return instance.api;
 }
 ```
 
-Used by `updateFriendRequest`, `cancelFriendRequest`, and `removeFriend` to route mutations to the correct instance.
+Used by `sendFriendRequest`, `updateFriendRequest`, `cancelFriendRequest` and `removeFriend`. It is strict: an origin the client holds no entry for (a connection removed from Connections) throws `SocialInstanceNotConnectedError`, whose message is `social:instanceNotConnected` with the host, and nothing is sent. It never falls back to the page's instance, which would receive another instance's row ids and fail, or act on whichever of its own rows has the same id. The shared `getApiForOrigin` in `crossStoreResolvers.ts` keeps its fallback because other surfaces rely on it (asset URLs, for one); `apiAt` is local to `socialStore`. The callers show the error like any other failed social action (`describeError` in a toast, or the card's error line).
+
+- `updateFriendRequest(id, origin, status, other?)` and `cancelFriendRequest(id, origin, other?)` take the request's id and the origin of the instance that holds it (a request entry's `_instanceOrigin`, or a discover card's for its `requestId`), call that instance, and drop the person's request entry. `other` is the other party as `origin` issued them; a discover card passes its user, so the person's entry is found by `userKey` when the list does not hold the card's request row yet (for example a card loaded from orbit before the list reloaded). Every request action on a card goes through the store; none calls the API directly.
+- `removeFriend(row, origin)` takes any row of the person and its origin (a friend entry, or a group DM member row with the DM copy's origin), finds the friend entry by `userKey`, calls the instance the entry is shown by with that row's id, and drops the entry. It does nothing when the person is not a friend.
 
 ### WS Event Handlers
 
@@ -493,11 +545,13 @@ From `useWebSocket.ts`, social events are dispatched to store methods:
 
 | WS Event | Store Method | Effect |
 |----------|-------------|--------|
-| `friend_request_received` | `addIncomingRequest(request, origin)` | Appends to requests (dedup check by `id:origin`) |
-| `friend_request_accepted` | `addFriendFromAccepted(friend, requestId, origin)` | Appends to friends, removes matching request |
-| `friend_removed` | `removeFriendLocally(userId, origin)` | Filters friend out by `id` + `origin` |
-| `friend_request_cancelled` | `removeRequestById(requestId, origin)` | Filters request out by `id` + `origin` |
-| `friend_request_declined` | `removeRequestById(requestId, origin)` | Filters request out by `id` + `origin` |
+| `friend_request_received` | `addIncomingRequest(request, origin)` | Adds the row (`withRow`): a new entry, or another instance's row of a listed person |
+| `friend_request_sent` | `addOutboundRequest(request, origin)` | Same as `friend_request_received` (multi-tab sync) |
+| `friend_request_accepted` | `addFriendFromAccepted(friend, requestId, origin)` | Adds the friend row (`withRow`); drops the request entry holding row `requestId` + `origin` and any request entry for the same person |
+| `friend_removed` | `removeFriendLocally(userId, origin)` | Drops the friend entry holding row `userId` + `origin` |
+| `friend_request_cancelled` | `removeRequestById(requestId, origin, userId)` | Drops the request entry holding a row from `origin` with id `requestId` or other party `userId` (that instance's row id) |
+| `friend_request_declined` | `removeRequestById(requestId, origin, userId)` | Same as `friend_request_cancelled` |
+| `friend_request_relay_failed` | `removeRequestById(requestId, origin)` | Drops the request entry holding row `requestId` + `origin` |
 
 All handlers also update `discoverStore` relationship state via lazy import.
 
@@ -505,8 +559,8 @@ All handlers also update `discoverStore` relationship state via lazy import.
 
 | WS Event | Store Method | Effect |
 |----------|-------------|--------|
-| `presence_update` | `updateFriendPresence(userId, status)` | Updates `status` on matching friend by ID (all origins). Server broadcasts to friends + DM co-members + space co-members (`collectProfileBroadcastTargetIds`). For federated friends, status is projected by the home instance via S2S `presence_update` relay (see `federation.md` §10 — Presence Sync) and broadcast to the same recipient set on the receiving instance. |
-| `user_updated` | `updateFriendProfile(user)` | Updates displayName, avatar, banner, accentColor, avatarColor, bio, customStatus, status on matching friend by ID |
+| `presence_update` | `updateFriendPresence(subject, origin, status)` | Updates `status` on every row of the friend whose `userKey` matches the subject's (with its delivering origin), so the delivery from any instance reaches the friend it is about and no other. Server broadcasts to friends + DM co-members + space co-members (`collectProfileBroadcastTargetIds`). For federated friends, status is projected by the home instance via S2S `presence_update` relay (see `federation.md` §10, Presence Sync) and broadcast to the same recipient set on the receiving instance. |
+| `user_updated` | `updateFriendProfile(user, origin)` | Updates displayName, avatar, banner, accentColor, avatarColor, bio, customStatus, status (`profileFieldsOf`) on the friend rows the event is about, every row of each entry (`userUpdateReach`, `identity.ts`): the issuing instance's row with that id, and other instances' rows of the same person when the event is their home's row. Never a friend on another instance who only has the same id. With `isDeleted`, `removeDeletedUser(user, origin)` drops the friend rows and pending requests it is about by the same rule (client-federation.md §5) |
 
 ---
 
@@ -564,7 +618,7 @@ Follows the same `Promise.allSettled()` fan-out pattern:
 
 1. Computes `canonicalHomeId = targetHomeUserId ?? targetUserId`
 2. Fires `api.users.getMutuals(targetUserId, canonicalHomeId)` to home + all connected instances
-3. **Friend dedup:** By canonical identity `friend.homeUserId ?? friend.id` (prevents the same friend appearing from multiple instances)
+3. **Friend dedup:** By person (`userKey(friend, origin)`), so the same friend listed by several instances appears once, and two users native to different instances with the same id stay two
 4. **Space dedup:** By `${space.id}:${origin}` (spaces on different instances are distinct entities)
 5. **Asset normalization:** Remote-origin friend avatars and space icons are resolved to absolute URLs
 
@@ -591,21 +645,9 @@ Source: `packages/web/src/utils/identity.ts`
 
 Splits `"erin@nova.ddns.net"` into `{ baseName: "erin", domain: "nova.ddns.net" }`. Uses `indexOf('@')` (first occurrence). Returns `{ baseName: username, domain: null }` for non-federated usernames.
 
-### `isSelf(user, homeUser)`
+### Matching people
 
-Determines if a user object represents the current user (including cross-instance replicas):
-1. Same `id` -> true
-2. `user.id` in `_knownSelfIds` set (populated from WS `ready` events) -> true
-3. `user.homeInstance === window.location.host` AND base username matches -> true
-
-### `canonicalUserMatch(a, b)`
-
-Federation-safe identity comparison with cascading strategies:
-1. Same `id` -> true
-2. `homeUserId` cross-matching: `a.homeUserId === b.homeUserId`, or `a.homeUserId === b.id`, or `b.homeUserId === a.id` -> true
-3. **Username + homeInstance fallback:** Parse base names, compare home instances (accounting for null = local)
-
-Used by `UserProfileModal:getFriendshipStatus()` to find the correct friend/request for a viewed user across instances.
+Whether two rows are the same person (`userKey`) and whether a row is the signed-in user (`isMine`) are described in `client-federation.md` section 5. `UserProfileModal:getFriendshipStatus()` matches friends and requests to the viewed user by `userKey` of each row with its own origin.
 
 ---
 
@@ -619,7 +661,7 @@ Source: `packages/web/src/components/chat/FriendsPage.tsx`
 |-----|---------|--------------|
 | Online | Online friends only | Filters by `status !== 'offline'` |
 | All | Complete friend list | No filter |
-| Pending | Incoming + outgoing requests | Split into sections; incoming shows badge count in tab |
+| Pending | Incoming + outgoing requests | Split into sections; incoming shows badge count in tab (and on the mobile nav). A request is incoming when its other party (`user`) is its sender (`isIncomingRequest`, `isOutgoingRequest` in `socialStore.ts`): its ids are the holding instance's, so `fromId` is never compared with the session row's id |
 | Add Friend | Search + discover grid | Unified search/discover with direct-add |
 | Activity | Friends grouped by activity | Active (rich presence) / Online (no activity) / Offline sections |
 
@@ -661,29 +703,31 @@ Source: `packages/web/src/components/modals/UserProfileModal.tsx`
 
 ### Friendship Status Resolution
 
-Uses `getFriendshipStatus()` with `canonicalUserMatch()` for federation-safe matching:
+Uses `getFriendshipStatus()`, matching by person (`userKey`, client-federation.md section 5), never by id or username:
 
 ```typescript
-function getFriendshipStatus(viewedUser, currentUser, friends, requests): FriendshipStatus
-  → { state: 'self' }              // isSelf() check
-  | { state: 'friends', friend }   // canonicalUserMatch against friends list
-  | { state: 'outbound_pending', request }  // request.user matches viewed user, user.id === toId
-  | { state: 'inbound_pending', request }   // request.user matches viewed user, user.id === fromId
+function getFriendshipStatus(viewedUser, origin, self, friends, requests): FriendshipStatus
+  → { state: 'self' }              // isMine(viewedUser, origin, self)
+  | { state: 'friends', friend }   // userKey(friend, friend._instanceOrigin) === userKey(viewedUser, origin)
+  | { state: 'outbound_pending', request }  // request.user is the viewed person, user.id === toId
+  | { state: 'inbound_pending', request }   // request.user is the viewed person, user.id === fromId
   | { state: 'none' }
 ```
+
+On the user's own profile the action bar (Send Message, friend actions) is not shown.
 
 ### Tabs
 
 | Tab | Content |
 |-----|---------|
-| About | Bio (rendered as Markdown: p, strong, em, a, br), Member Since date |
+| About | Bio (`ui/ProfileBio.tsx`, shared with the profile card: GFM Markdown limited to p, strong, em, del, a, br, so a bare URL is a link as in chat, and `:shortcode:` emoji as described in `utils/emojiShortcodes.ts`), Member Since date |
 | Mutual Friends | Grid of mutual friends (from `loadFederatedMutuals`), clickable to navigate to their profile |
 | Mutual Spaces | List of mutual spaces with icons, clickable to navigate to space |
 
 ### Action Buttons
 
 Displayed in footer based on friendship state:
-- Always: "Send Message" (opens/creates DM)
+- Every state except `self`: "Send Message" (opens/creates DM)
 - `none`: "Add Friend"
 - `outbound_pending`: "Cancel Request"
 - `inbound_pending`: "Accept" + "Ignore" (decline)

@@ -1,12 +1,11 @@
 import React, { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSocialStore } from '../../stores/socialStore';
+import { useSocialStore, type TaggedFriend } from '../../stores/socialStore';
 import { useUIStore } from '../../stores/uiStore';
-import { useActivityStore } from '../../stores/activityStore';
+import { useActivityStore, activitiesFor } from '../../stores/activityStore';
 import { Avatar } from '../ui/Avatar';
-import { Username } from '../ui/Username';
 import { ActivityCard, hasRichActivity, getActivityAccentClass } from '../ui/ActivityCard';
-import type { Friend, Activity, User } from '@backspace/shared';
+import type { Activity, User } from '@backspace/shared';
 import { getPrimaryActivity } from '@backspace/shared/src/activities.js';
 import { parseFederatedUsername, isFederationGlobeApplicable } from '../../utils/identity';
 import { useCanonicalUserView } from '../../utils/userViewLookup';
@@ -19,14 +18,14 @@ function ActivityFriendRow({
   accentClass,
   onClickFriend,
 }: {
-  friend: Friend;
+  friend: TaggedFriend;
   isOffline: boolean;
   activities: Activity[];
   isRichActivity: boolean;
   accentClass: string;
-  onClickFriend: (e: React.MouseEvent, friend: Friend) => void;
+  onClickFriend: (e: React.MouseEvent, friend: TaggedFriend) => void;
 }) {
-  const canonical = useCanonicalUserView(friend as unknown as User);
+  const canonical = useCanonicalUserView(friend as unknown as User, friend._instanceOrigin);
   const { baseName } = parseFederatedUsername(canonical.username);
   const friendDisplayName = canonical.displayName ?? baseName;
 
@@ -49,10 +48,7 @@ function ActivityFriendRow({
         avatarColor={canonical.avatarColor}
       />
       <div className="flex-1 min-w-0">
-        <Username
-          username={friendDisplayName}
-          className={`text-[13.5px] leading-[1.2] font-medium truncate ${isOffline ? 'text-txt-tertiary' : 'text-txt-primary'}`}
-        />
+        <span className={`text-[13.5px] leading-[1.2] font-medium truncate ${isOffline ? 'text-txt-tertiary' : 'text-txt-primary'}`}>{friendDisplayName}</span>
         {!isOffline && isFederationGlobeApplicable(canonical) && (
           <div className="text-[10px] leading-[1.3] text-txt-tertiary truncate opacity-60">@{parseFederatedUsername(canonical.username).domain}</div>
         )}
@@ -80,16 +76,16 @@ export function ActivityPanel() {
   }, [loadFriends]);
 
   const { activeFriends, onlineFriends, offlineFriends } = useMemo(() => {
-    const active: Friend[] = [];
-    const online: Friend[] = [];
-    const offline: Friend[] = [];
+    const active: TaggedFriend[] = [];
+    const online: TaggedFriend[] = [];
+    const offline: TaggedFriend[] = [];
 
     for (const f of friends) {
       if (f.status === 'offline') {
         offline.push(f);
         continue;
       }
-      const activities = userActivities.get(f.homeUserId ?? f.id) ?? [];
+      const activities = activitiesFor(userActivities, f, f._instanceOrigin);
       const primary = getPrimaryActivity(activities);
       // Active = has a non-custom activity (playing, listening, watching, streaming)
       if (primary && primary.type !== 'custom') {
@@ -104,7 +100,7 @@ export function ActivityPanel() {
 
   if (!memberListOpen) return null;
 
-  const handleFriendClick = (e: React.MouseEvent, friend: Friend) => {
+  const handleFriendClick = (e: React.MouseEvent, friend: TaggedFriend) => {
     e.stopPropagation();
     openUserProfile(
       {
@@ -124,13 +120,14 @@ export function ActivityPanel() {
         isAdmin: false,
         replicatedInstances: [],
       },
+      friend._instanceOrigin,
       e.currentTarget.getBoundingClientRect(),
       'left',
     );
   };
 
-  const renderFriend = (friend: Friend, isOffline = false) => {
-    const activities = userActivities.get(friend.homeUserId ?? friend.id) ?? [];
+  const renderFriend = (friend: TaggedFriend, isOffline = false) => {
+    const activities = activitiesFor(userActivities, friend, friend._instanceOrigin);
     const isRichActivity = !isOffline && hasRichActivity(activities);
     const primary = getPrimaryActivity(activities);
     const accentClass = primary ? getActivityAccentClass(primary.type) : '';

@@ -178,6 +178,13 @@
         "description": "关闭（默认）：仅对私信及提及您的消息播放。开启：对所有频道的消息播放。"
       }
     },
+    "pip": {
+      "sectionTitle": "悬浮窗",
+      "showOnSwitch": {
+        "label": "通话时显示悬浮窗",
+        "description": "当您在语音频道或通话中查看其他内容时，通话会显示在一个小窗口中，始终可见。"
+      }
+    },
     "processing": {
       "sectionTitle": "语音处理",
       "noiseSuppression": {
@@ -257,7 +264,8 @@
     "details": {
       "sectionTitle": "账号",
       "status": {
-        "label": "状态"
+        "label": "状态",
+        "homeUnavailable": "您的状态保存在 {{host}} 上。请连接到 {{host}} 后再更改。"
       },
       "customStatus": {
         "label": "自定义状态",

@@ -1,12 +1,49 @@
 import { getDb, schema } from '../../../db/index.js';
+import { applyRelayedDmMemberClosed } from '../../../utils/dmMemberClosed.js';
 import { getOurOrigin } from '../../../utils/federationAuth.js';
 import { collectProfileBroadcastTargetIds } from '../../../utils/userDeletion.js';
 import { connectionManager } from '../../../ws/handler.js';
 import { getDmMessageWithUser } from '../../dm.js';
 import { and, eq, isNull } from 'drizzle-orm';
-import type { FederationRelayEvent } from '@backspace/shared';
-import { buildDmChannelPayload } from '../dmChannels.js';
-import { extractDomain, resolveLocalUser, verifyAttribution } from '../identity.js';
+import type { Activity, FederationRelayEvent } from '@backspace/shared';
+import { loadDmChannelWire } from '../../../utils/dmChannelWire.js';
+import { presenceUpdateEvent, validateActivities } from '../../../ws/presenceEvent.js';
+import { projectReplicaStatus } from '../../../ws/replicaPresence.js';
+import { extractDomain, resolveRelayActor, attributionRefusal, type RelayActor } from '../identity.js';
+
+/**
+ * The local users a `file_rejected` names: the users homed on the rejecting
+ * instance who could not receive the file. The rejecting instance only speaks
+ * for its own users, so every name is taken as an identity homed there: with
+ * `affectedUsers`, an identity homed on any other instance is skipped; an
+ * older sender sends only bare home user ids, each of which names the user
+ * with that id homed on the sender. Each is the user that IS that identity
+ * (`resolveRelayActor`).
+ */
+function resolveFileRejectedUsers(
+  event: FederationRelayEvent,
+  sourceInstance: string,
+  db: ReturnType<typeof getDb>,
+): Array<typeof schema.users.$inferSelect> {
+  const sourceDomain = extractDomain(sourceInstance).toLowerCase();
+  const identities: RelayActor[] = Array.isArray(event.affectedUsers)
+    ? event.affectedUsers.filter((identity): identity is RelayActor =>
+      typeof identity?.homeUserId === 'string' && typeof identity.homeInstance === 'string'
+      && extractDomain(identity.homeInstance).toLowerCase() === sourceDomain)
+    : (event.affectedUserIds ?? [])
+      .filter((homeUserId): homeUserId is string => typeof homeUserId === 'string')
+      .map(homeUserId => ({ homeUserId, homeInstance: sourceInstance }));
+
+  const users: Array<typeof schema.users.$inferSelect> = [];
+  const seen = new Set<string>();
+  for (const identity of identities) {
+    const resolved = resolveRelayActor(identity, db);
+    if (resolved.kind !== 'found' || seen.has(resolved.user.id)) continue;
+    seen.add(resolved.user.id);
+    users.push(resolved.user);
+  }
+  return users;
+}
 
 export function processFileRejectedEvent(
   event: FederationRelayEvent,
@@ -15,7 +52,8 @@ export function processFileRejectedEvent(
   accepted: string[],
   rejected: Array<{ messageId: string; reason: string }>,
 ): void {
-  // FED-010: file_rejected is a system event from the rejecting peer — no user attribution to verify
+  // FED-010: file_rejected is a system event from the rejecting peer. The
+  // users it names are its own; `resolveFileRejectedUsers` holds it to that.
   if (!event.attachmentId || !event.rejectionReason) {
     rejected.push({ messageId: event.messageId, reason: 'missing_file_rejected_payload' });
     return;
@@ -54,22 +92,11 @@ export function processFileRejectedEvent(
     return;
   }
 
-  // Resolve affected user IDs to local usernames
-  const affectedUsers: Array<{ userId: string; username: string; limit: number }> = [];
-  for (const remoteUserId of (event.affectedUserIds ?? [])) {
-    // These are homeUserIds — find the replicated user stub
-    const user = db.select()
-      .from(schema.users)
-      .where(eq(schema.users.homeUserId, remoteUserId))
-      .get();
-    if (user) {
-      affectedUsers.push({
-        userId: user.id,
-        username: user.displayName || user.username,
-        limit: event.rejectionLimit ?? 0,
-      });
-    }
-  }
+  const affectedUsers = resolveFileRejectedUsers(event, sourceInstance, db).map(user => ({
+    userId: user.id,
+    username: user.displayName || user.username,
+    limit: event.rejectionLimit ?? 0,
+  }));
 
   if (affectedUsers.length === 0) {
     // Fallback: if we can't resolve usernames, still accept the event
@@ -87,13 +114,15 @@ export function processFileRejectedEvent(
     } catch { /* ignore parse errors */ }
   }
 
-  // Add new affected users, avoiding duplicates by userId
+  // Add new affected users, avoiding duplicates by userId. When none is new
+  // (the same rejection delivered again), nothing changes and nobody is told.
   const existingUserIds = new Set(existingMeta.map(u => u.userId));
-  for (const user of affectedUsers) {
-    if (!existingUserIds.has(user.userId)) {
-      existingMeta.push(user);
-    }
+  const newUsers = affectedUsers.filter(user => !existingUserIds.has(user.userId));
+  if (newUsers.length === 0) {
+    accepted.push(event.messageId);
+    return;
   }
+  existingMeta.push(...newUsers);
 
   // Update attachment
   db.update(schema.attachments)
@@ -135,7 +164,8 @@ export function processFileRejectedEvent(
  * the source peer's domain (attribution check, mirrors profile_update).
  *
  * Effect on success:
- *   1. Update the local stub's status column.
+ *   1. Update the local stub's status column and keep the relayed activities
+ *      for it in connectionManager (cleared by `[]` or offline).
  *   2. Broadcast a WS presence_update to local users via collectProfileBroadcastTargetIds
  *      (friends + DM members + space co-members), so the green dot updates without a
  *      page refresh on every connected client that knows this user.
@@ -146,6 +176,10 @@ export function processFileRejectedEvent(
  *   - homeInstance domain mismatch on the existing stub → ignore (collision against
  *     a stub of a different identity).
  *   - Invalid status string → reject; sender is buggy, surface for diagnosis.
+ *   - Activities that fail `validateActivities` → status applied, activities
+ *     treated as absent (unchanged).
+ *   - No `activities` field (a peer that predates always sending it) →
+ *     activities unchanged; `[]` or offline clears them.
  */
 export function processPresenceUpdateEvent(
   event: FederationRelayEvent,
@@ -173,24 +207,16 @@ export function processPresenceUpdateEvent(
     return;
   }
 
-  const localUser = db
-    .select()
-    .from(schema.users)
-    .where(and(
-      eq(schema.users.homeUserId, payload.homeUserId),
-      eq(schema.users.isDeleted, 0),
-    ))
-    .get();
 
-  if (!localUser) {
+  // The row updated is the one that IS the payload's identity, homed on the
+  // sending peer (`resolveRelayActor`). A native user of this instance is never
+  // one, so its presence is only ever set here. No such row: accept as a no-op.
+  const identity = resolveRelayActor(payload, db);
+  if (identity.kind !== 'found' || !identity.user.homeInstance) {
     accepted.push(event.messageId);
     return;
   }
-
-  if (localUser.homeInstance && extractDomain(localUser.homeInstance) !== payloadDomain) {
-    accepted.push(event.messageId);
-    return;
-  }
+  const localUser = identity.user;
 
   // Detached accounts are sovereign: the domain now belongs to a different
   // incarnation, which must never flip the established account's presence by
@@ -202,19 +228,39 @@ export function processPresenceUpdateEvent(
     return;
   }
 
-  db.update(schema.users)
-    .set({ status: payload.status })
-    .where(eq(schema.users.id, localUser.id))
-    .run();
+  // The row shows the projection, or 'online' for an 'offline' one while the
+  // user has a session here (ws/replicaPresence.ts, activity-presence.md).
+  const shownStatus = projectReplicaStatus(localUser.id, payload.status);
+  if (shownStatus === null) {
+    accepted.push(event.messageId);
+    return;
+  }
 
-  // Broadcast presence_update WS event to local users who care.
+  // Keep the relayed activities on the replicated row, so the ready payload
+  // and the friendship snapshot can report a remote user's activity that
+  // began before a local user started watching (#340).
+  //   - offline: none.
+  //   - a list (`[]` included): the full set. Held in memory and re-sent in
+  //     ready payloads, so held to the local activity_update limits; a list
+  //     that fails them is ignored like an absent one, and the status applies.
+  //   - absent: unchanged. A peer that predates always sending the list
+  //     relays status alone on every connect and in its activation snapshot,
+  //     also while its user is playing.
+  let activities: Activity[] | undefined;
+  if (payload.status === 'offline') {
+    activities = [];
+  } else if (payload.activities !== undefined) {
+    const valid = validateActivities(payload.activities);
+    if (valid) activities = valid;
+    else console.warn(`[federation] presence_update for ${localUser.id}: activities over the limits, status applied, activities ignored`);
+  }
+  if (activities !== undefined) connectionManager.setUserActivities(localUser.id, activities);
+
+  // Broadcast presence_update WS event to local users who care. When the
+  // activities changed they are included (possibly empty, which clears on
+  // clients); otherwise the client keeps what it has.
   const targetUserIds = collectProfileBroadcastTargetIds(localUser.id);
-  const wsPayload = {
-    type: 'presence_update' as const,
-    userId: localUser.id,
-    status: payload.status,
-    ...(payload.activities && payload.activities.length > 0 ? { activities: payload.activities } : {}),
-  };
+  const wsPayload = presenceUpdateEvent(localUser, shownStatus, activities);
   for (const uid of targetUserIds) {
     connectionManager.sendToUser(uid, wsPayload);
   }
@@ -238,9 +284,10 @@ export function processReadStateUpdateEvent(
   }
 
   // Attribution: the peer must be entitled to speak for the acking identity.
-  if (!verifyAttribution(event.readState.user, sourceInstance, db)) {
-    console.warn(`[federation] Attribution mismatch in read_state_update: user homeInstance=${extractDomain(event.readState.user.homeInstance)} source=${extractDomain(sourceInstance)}`);
-    rejected.push({ messageId: event.messageId, reason: 'attribution_mismatch' });
+  const refusal = attributionRefusal(event.readState.user, sourceInstance, db);
+  if (refusal) {
+    console.warn(`[federation] Attribution refused (${refusal}) in read_state_update: user homeInstance=${extractDomain(event.readState.user.homeInstance)} source=${extractDomain(sourceInstance)}`);
+    rejected.push({ messageId: event.messageId, reason: refusal });
     return;
   }
 
@@ -258,12 +305,18 @@ export function processReadStateUpdateEvent(
     return;
   }
 
-  // Resolve the user locally
-  const localUser = resolveLocalUser(event.readState.user.homeUserId, db);
-  if (!localUser) {
+  // Resolve the user locally, matched on homeUserId + homeInstance
+  const reader = resolveRelayActor(event.readState.user, db);
+  if (reader.kind === 'mismatch') {
+    console.warn('[federation] Refused read_state_update: the user homeUserId names a local user of another identity');
+    rejected.push({ messageId: event.messageId, reason: 'attribution_mismatch' });
+    return;
+  }
+  if (reader.kind === 'unknown') {
     rejected.push({ messageId: event.messageId, reason: 'user_not_found' });
     return;
   }
+  const localUser = reader.user;
 
   // Translate messageRef to a local message ID
   const { sourceInstance: refSource, sourceMessageId: refId } = event.readState.messageRef;
@@ -343,9 +396,10 @@ export function processDmCloseEvent(
   }
 
   // Attribution: the peer must be entitled to speak for the closing identity.
-  if (!verifyAttribution(event.dmCloseReopen, sourceInstance, db)) {
-    console.warn(`[federation] Attribution mismatch in dm_close: user homeInstance=${extractDomain(event.dmCloseReopen.homeInstance)} source=${extractDomain(sourceInstance)}`);
-    rejected.push({ messageId: event.messageId, reason: 'attribution_mismatch' });
+  const refusal = attributionRefusal(event.dmCloseReopen, sourceInstance, db);
+  if (refusal) {
+    console.warn(`[federation] Attribution refused (${refusal}) in dm_close: user homeInstance=${extractDomain(event.dmCloseReopen.homeInstance)} source=${extractDomain(sourceInstance)}`);
+    rejected.push({ messageId: event.messageId, reason: refusal });
     return;
   }
 
@@ -364,43 +418,31 @@ export function processDmCloseEvent(
     return;
   }
 
-  // Resolve the user locally
-  const localUser = resolveLocalUser(event.dmCloseReopen.homeUserId, db);
-  if (!localUser) {
+  // Resolve the user locally, matched on homeUserId + homeInstance
+  const actor = resolveRelayActor(event.dmCloseReopen, db);
+  if (actor.kind === 'mismatch') {
+    console.warn('[federation] Refused dm_close: the user homeUserId names a local user of another identity');
+    rejected.push({ messageId: event.messageId, reason: 'attribution_mismatch' });
+    return;
+  }
+  if (actor.kind === 'unknown') {
     // User not found locally — silently accept
     accepted.push(event.messageId);
     return;
   }
+  const localUser = actor.user;
 
-  // Verify user is a DM member
-  const membership = db.select()
-    .from(schema.dmMembers)
-    .where(and(
-      eq(schema.dmMembers.dmChannelId, channel.id),
-      eq(schema.dmMembers.userId, localUser.id),
-    ))
-    .get();
-
-  if (!membership) {
-    // Not a member — silently accept
-    accepted.push(event.messageId);
-    return;
+  // Last-writer-wins on the member row (utils/dmMemberClosed.ts): a close
+  // older than the row's state (a later message reopened it, the member
+  // reopened it here) changes nothing. A non-member has nothing to close.
+  // The member's clients hear of it only when the state actually changed.
+  const outcome = applyRelayedDmMemberClosed(db.$client, channel.id, localUser.id, true, event.timestamp);
+  if (outcome === 'changed') {
+    connectionManager.sendToUser(localUser.id, {
+      type: 'dm_channel_closed',
+      dmChannelId: channel.id,
+    });
   }
-
-  // Set closed = 1
-  db.update(schema.dmMembers)
-    .set({ closed: 1 })
-    .where(and(
-      eq(schema.dmMembers.dmChannelId, channel.id),
-      eq(schema.dmMembers.userId, localUser.id),
-    ))
-    .run();
-
-  // Broadcast dm_channel_closed to local connections of this user
-  connectionManager.sendToUser(localUser.id, {
-    type: 'dm_channel_closed',
-    dmChannelId: channel.id,
-  });
 
   accepted.push(event.messageId);
 }
@@ -419,9 +461,10 @@ export function processDmReopenEvent(
   }
 
   // Attribution: the peer must be entitled to speak for the reopening identity.
-  if (!verifyAttribution(event.dmCloseReopen, sourceInstance, db)) {
-    console.warn(`[federation] Attribution mismatch in dm_reopen: user homeInstance=${extractDomain(event.dmCloseReopen.homeInstance)} source=${extractDomain(sourceInstance)}`);
-    rejected.push({ messageId: event.messageId, reason: 'attribution_mismatch' });
+  const refusal = attributionRefusal(event.dmCloseReopen, sourceInstance, db);
+  if (refusal) {
+    console.warn(`[federation] Attribution refused (${refusal}) in dm_reopen: user homeInstance=${extractDomain(event.dmCloseReopen.homeInstance)} source=${extractDomain(sourceInstance)}`);
+    rejected.push({ messageId: event.messageId, reason: refusal });
     return;
   }
 
@@ -440,45 +483,31 @@ export function processDmReopenEvent(
     return;
   }
 
-  // Resolve the user locally
-  const localUser = resolveLocalUser(event.dmCloseReopen.homeUserId, db);
-  if (!localUser) {
+  // Resolve the user locally, matched on homeUserId + homeInstance
+  const actor = resolveRelayActor(event.dmCloseReopen, db);
+  if (actor.kind === 'mismatch') {
+    console.warn('[federation] Refused dm_reopen: the user homeUserId names a local user of another identity');
+    rejected.push({ messageId: event.messageId, reason: 'attribution_mismatch' });
+    return;
+  }
+  if (actor.kind === 'unknown') {
     // User not found locally — silently accept
     accepted.push(event.messageId);
     return;
   }
+  const localUser = actor.user;
 
-  // Verify user is a DM member
-  const membership = db.select()
-    .from(schema.dmMembers)
-    .where(and(
-      eq(schema.dmMembers.dmChannelId, channel.id),
-      eq(schema.dmMembers.userId, localUser.id),
-    ))
-    .get();
-
-  if (!membership) {
-    // Not a member — silently accept
-    accepted.push(event.messageId);
-    return;
-  }
-
-  // Set closed = 0
-  db.update(schema.dmMembers)
-    .set({ closed: 0 })
-    .where(and(
-      eq(schema.dmMembers.dmChannelId, channel.id),
-      eq(schema.dmMembers.userId, localUser.id),
-    ))
-    .run();
-
-  // Build full DM channel payload and broadcast dm_channel_created
-  const payload = buildDmChannelPayload(channel.id, db);
-  if (payload) {
-    connectionManager.sendToUser(localUser.id, {
-      type: 'dm_channel_created',
-      dmChannel: payload,
-    });
+  // Last-writer-wins, as for dm_close above: a reopen older than the row's
+  // state (the member closed it again here) changes nothing.
+  const outcome = applyRelayedDmMemberClosed(db.$client, channel.id, localUser.id, false, event.timestamp);
+  if (outcome === 'changed') {
+    const payload = loadDmChannelWire(db, channel.id);
+    if (payload) {
+      connectionManager.sendToUser(localUser.id, {
+        type: 'dm_channel_created',
+        dmChannel: payload,
+      });
+    }
   }
 
   accepted.push(event.messageId);

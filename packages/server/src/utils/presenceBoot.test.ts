@@ -122,6 +122,35 @@ describe('resetStalePresenceOnBoot', () => {
     expect(getStatus(remoteDndId)).toBe('dnd');
   });
 
+  it('resets a detached account, whose status is local connection state like a native one', async () => {
+    // Detached: the home was reset, so the account is homed here now (its
+    // former identity kept aside) and this instance owns its status.
+    const detachedId = insertUser({
+      username: 'dave@reset.example',
+      status: 'dnd',
+      chosenStatus: 'dnd',
+      homeInstance: null,
+      homeUserId: null,
+      detachedHomeInstance: 'reset.example',
+      detachedHomeUserId: 'dead-home-1',
+      federationHomeOrphaned: 1,
+    });
+    const replicatedId = insertUser({
+      username: 'erin@home.example',
+      status: 'dnd',
+      homeInstance: 'home.example',
+      homeUserId: 'home-1',
+      federationHomeOrphaned: 0,
+    });
+    const { resetStalePresenceOnBoot } = await import('./presenceBoot.js');
+
+    const changed = resetStalePresenceOnBoot();
+
+    expect(changed).toBe(1);
+    expect(getStatus(detachedId)).toBe('offline');
+    expect(getStatus(replicatedId)).toBe('dnd');
+  });
+
   it('does not modify soft-deleted (tombstoned) users', async () => {
     const tombstonedId = insertUser({
       username: 'gone',
@@ -155,6 +184,21 @@ describe('resetStalePresenceOnBoot', () => {
 
     expect(resetStalePresenceOnBoot()).toBe(2);
     expect(resetStalePresenceOnBoot()).toBe(0);
+  });
+
+  it('leaves the chosen status alone, so the next connection publishes it again', async () => {
+    const dndId = insertUser({ username: 'chose-dnd', status: 'dnd', chosenStatus: 'dnd' });
+    const { resetStalePresenceOnBoot } = await import('./presenceBoot.js');
+
+    resetStalePresenceOnBoot();
+
+    expect(getStatus(dndId)).toBe('offline');
+    const row = testDb
+      .select({ chosenStatus: schema.users.chosenStatus })
+      .from(schema.users)
+      .where(eq(schema.users.id, dndId))
+      .get();
+    expect(row?.chosenStatus).toBe('dnd');
   });
 
   it('handles a mixed population correctly', async () => {

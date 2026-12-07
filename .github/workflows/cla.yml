@@ -49,7 +49,7 @@ jobs:
     # maintainer's own PRs via the allowlist below.
     steps:
       - name: Harden the runner
-        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
 
@@ -68,7 +68,12 @@ jobs:
           path-to-document: 'https://github.com/TheZwiss/backspace/blob/main/CLA.md'
           branch: 'cla-signatures'
           # Accounts that never need to sign (maintainer + automation).
-          allowlist: 'TheZwiss,dependabot[bot],github-actions[bot]'
+          # backspace-release-bot[bot] is the GitHub App that opens the Flatpak
+          # metadata pull request (flatpak-release-metadata.yml).
+          # claude is the GitHub account that commits made by the maintainer's
+          # Claude Code sessions are attributed to (Claude <noreply@anthropic.com>);
+          # that work is commissioned by the maintainer, who owns it.
+          allowlist: 'TheZwiss,claude,dependabot[bot],github-actions[bot],backspace-release-bot[bot]'
           # The exact phrase a contributor comments to sign.
           custom-allsigned-prcomment: 'All contributors have signed the CLA. Thank you!'
           custom-pr-sign-comment: 'I have read the CLA Document and I hereby sign the CLA'

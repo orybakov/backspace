@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "e2e6d9d8-c3aa-4ef9-b075-7a366b58bfb8",
-  "prevId": "f026a25b-ed2b-4438-bcd8-d0e1d964d4ff",
+  "id": "2344f9e0-e161-41a9-baa4-c5c08361c1c4",
+  "prevId": "c1dede89-73a3-429f-a802-cb8966b724bf",
   "tables": {
     "attachments": {
       "name": "attachments",
@@ -3793,6 +3793,14 @@
           "autoincrement": false,
           "default": "'offline'"
         },
+        "chosen_status": {
+          "name": "chosen_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'online'"
+        },
         "custom_status": {
           "name": "custom_status",
           "type": "text",
@@ -3853,20 +3861,6 @@
         },
         "bio": {
           "name": "bio",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "profile_style": {
-          "name": "profile_style",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "cosmetics": {
-          "name": "cosmetics",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

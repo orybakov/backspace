@@ -12,12 +12,14 @@ import { userRoutes } from './routes/users.js';
 import { spaceRoutes } from './routes/spaces.js';
 import { channelRoutes } from './routes/channels.js';
 import { messageRoutes } from './routes/messages.js';
+import { stickerRoutes } from './routes/stickers.js';
 import { uploadRoutes } from './routes/uploads.js';
 import { filesRoutes } from './routes/files.js';
 import { dmRoutes } from './routes/dm.js';
 import { livekitRoutes } from './routes/livekit.js';
 import { socialRoutes } from './routes/social.js';
 import { settingsRoutes } from './routes/settings.js';
+import { notificationSettingsRoutes } from './routes/notificationSettings.js';
 import { utilRoutes } from './routes/utils.js';
 import { instanceRoutes } from './routes/instance.js';
 import { invitesRoutes } from './routes/invites.js';
@@ -43,15 +45,11 @@ import { resetStalePresenceOnBoot } from './utils/presenceBoot.js';
 import { registerWebSocket } from './ws/handler.js';
 import path from 'path';
 import fs from 'fs';
+import { MESSAGE_PAGING_HEADER } from '@backspace/shared';
 
 async function main(): Promise<void> {
   const app = Fastify({
-    // A count of trusted hops, not `true`. `request.ip` is the address the
-    // nearest proxy appended rather than the left-most thing in
-    // `X-Forwarded-For`, so a client cannot pick the address its rate limits
-    // are counted under. `TRUSTED_PROXY_HOPS` in config.ts carries what the
-    // number means and when an operator changes it.
-    trustProxy: config.trustedProxyHops,
+    trustProxy: config.trustProxy,
     logger: {
       level: 'info',
     },
@@ -93,8 +91,10 @@ async function main(): Promise<void> {
     ],
     // Expose tus response headers so tus-js-client can read them across origins
     // (Location is the per-upload URL returned on POST; the rest are standard
-    // tus protocol headers).
+    // tus protocol headers). MESSAGE_PAGING_HEADER tells a client talking to
+    // another instance that a history request honoured `after`.
     exposedHeaders: [
+      MESSAGE_PAGING_HEADER,
       'Location',
       'Tus-Resumable',
       'Tus-Version',
@@ -164,7 +164,7 @@ async function main(): Promise<void> {
     // fall back here anyway. Stated plainly instead, because the consequence is
     // an operator's to know: everyone behind one NAT, VPN exit or corporate
     // proxy shares one 200-per-minute budget. Which address that is comes from
-    // `config.trustedProxyHops`, which is what keeps a client from choosing
+    // `config.trustProxy`, which is what keeps a client from choosing
     // its own. See docs/systems/api.md, "Rate limiting".
     keyGenerator: (request: FastifyRequest) => request.ip,
     // Test harnesses set DISABLE_RATE_LIMITS=1 to bypass per-IP exhaustion when
@@ -199,18 +199,19 @@ async function main(): Promise<void> {
     prefix: '/desktop/',
     decorateReply: false,
     index: false,
-    setHeaders: (res, filePath) => {
-      res.setHeader('Cache-Control', filePath.endsWith('.yml') ? 'no-cache' : 'public, max-age=3600');
+    setHeaders: (reply, filePath) => {
+      reply.header('Cache-Control', filePath.endsWith('.yml') ? 'no-cache' : 'public, max-age=3600');
     },
   });
 
   // Initialize database
   getDb();
 
-  // Reset orphaned `users.status` rows for locally-homed users. The previous
-  // process's in-memory disconnect timers are gone, so any non-offline row
-  // is stale by construction. Replicated (federated) rows are skipped — their
-  // status is a projection of remote presence, not local WS state. Must run
+  // Reset orphaned `users.status` rows this instance owns (native and detached
+  // accounts). The previous process's in-memory disconnect timers are gone, so
+  // any non-offline owned row is stale by construction. Replicated rows are
+  // skipped — their status is a projection of remote presence, not local WS
+  // state. Must run
   // before WS auth is accepted so the first connection broadcasts the correct
   // online transition. See utils/presenceBoot.ts.
   resetStalePresenceOnBoot();
@@ -221,11 +222,13 @@ async function main(): Promise<void> {
   await app.register(channelRoutes);
   await app.register(messageRoutes);
   await app.register(uploadRoutes);
+  await app.register(stickerRoutes);
   await app.register(filesRoutes);
   await app.register(dmRoutes);
   await app.register(livekitRoutes);
   await app.register(socialRoutes);
   await app.register(settingsRoutes);
+  await app.register(notificationSettingsRoutes);
   await app.register(utilRoutes);
   await app.register(instanceRoutes);
   await app.register(invitesRoutes);

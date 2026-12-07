@@ -2,15 +2,19 @@
 
 Source files:
 - `packages/server/src/routes/dm.ts` -- REST endpoints for DM CRUD, group lifecycle, message send/edit/delete, federation event queueing, `broadcastDmMessage()` with soft-close reopen logic
-- `packages/server/src/routes/federation.ts` -- Inbound relay event processors: `processMemberAddEvent`, `processMemberRemoveEvent`, `processOwnershipTransferEvent`, `processCreateEvent`, `processUpdateEvent`, `processDeleteEvent`, reaction processors, identity resolution (`resolveLocalUser`, `resolveOrCreateReplicatedUser`, `findOrCreateDmChannel`)
-- `packages/server/src/utils/federationOutbox.ts` -- `queueOutboxEvent`, `appendMutationLog`, `queueDmRelay`, `getDmParticipants`, `getGroupDmTargetOrigins`, `computeFederatedId`, `buildRelayPayload`
+- `packages/server/src/routes/federation.ts` -- Inbound relay event processors: `processMemberAddEvent`, `processMemberRemoveEvent`, `processOwnershipTransferEvent`, `processCreateEvent`, `processUpdateEvent`, `processDeleteEvent`, reaction processors, identity resolution (`resolveLocalUser`, `resolveOrCreateReplicatedUser`)
+- `packages/server/src/utils/federationOutbox.ts` -- `queueOutboxEvent`, `appendMutationLog`, `queueDmRelay`, `getDmParticipants`, `getGroupDmTargetOrigins`, `buildRelayPayload`
+- `packages/server/src/utils/dmConversation.ts` -- conversation identity (ADR 0002): `homeIdentityOf`, `oneOnOneKey`, `mintGroupKey` (the only code that computes or mints a key), `findOrCreateOneOnOne` (the only code that looks up or inserts a 1-on-1 row), `reconcileDmChannelFederatedId`, `backfillOneOnOneKeys` (startup, from `initDatabase`)
+- `packages/server/src/utils/dmChannelWire.ts` -- `toDmChannelWire()` (the one `DmChannel` serializer), `toDmLastMessagePreview()`, `loadOpenDmChannels()` (the DM list shared by the ready payload and `GET /api/dm`), `loadDmChannelWire()` (one conversation, for every other emitter)
 - `packages/server/src/utils/storageJanitor.ts` -- `cleanupSoftDeletedDmChannels()` (24h grace period hard-delete)
 - `packages/server/src/utils/userDeletion.ts` -- `tombstoneUser()`: DM membership partition (1-on-1 kept / group dropped) + dead-DM purge on "zero live members" (see "DM Tombstone Semantics")
 - `packages/server/src/utils/permissions.ts` -- `isDeadOneOnOne()` read-only guard for Deleted-User 1-on-1 threads
+- `packages/server/src/utils/dmMessageRules.ts` -- `checkDmMessageCreate` / `checkDmMessageEdit` / `checkDmMessageDelete`: the message write checks shared by the REST routes and the WebSocket events
 - `packages/server/src/db/migrate.ts` -- Self-healing migration for corrupted group DM ownership; `backfillOneOnOneDmMembership()` restores pre-fix Deleted-User 1-on-1 threads
 - `packages/web/src/components/chat/DmDeletedNotice.tsx` -- read-only composer notice; `packages/web/src/utils/dmFormatters.ts:isDeletedPartnerDm()` gates it
 - `packages/server/src/ws/handler.ts` -- `sendToDmMembers()` broadcasts (ConnectionManager method)
-- `packages/web/src/stores/spaceStore.ts` -- Zustand DM state: `addDmChannel`, `removeDmChannel`, `addDmMember`, `removeDmMember`, `updateDmOwner`, `closeDm`, `leaveDm`, `findExistingDmForUser`
+- `packages/web/src/stores/dmConversations.ts` -- the client DM merge module (ADR 0002 section 4): the only place a copy of a conversation enters the client (`upsertCopy`, `mergeOriginListing`); `dmChannels` is derived from it
+- `packages/web/src/stores/spaceStore.ts` -- Zustand DM state: `removeDmChannel`, `addDmMember`, `removeDmMember`, `updateDmOwner`, `closeDm`, `leaveDm`, `findExistingDmForUser`
 - `packages/web/src/hooks/useWebSocket.ts` -- Frontend WS event handlers for `dm_channel_created`, `dm_channel_closed`, `dm_member_added`, `dm_member_removed`, `dm_owner_updated`
 - `packages/web/src/components/modals/NewDmModal.tsx` -- 1-on-1 DM creation UI with user search and deduplication
 - `packages/web/src/components/modals/AddDmMemberModal.tsx` -- Group DM member add / 1-on-1 upgrade UI
@@ -41,24 +45,30 @@ Related specs: `docs/systems/federation.md` (wire protocol, outbox worker, peer 
 
 ## Federated ID Algorithm
 
+The conversation key (`dm_channels.federated_id`) is computed or minted only in `utils/dmConversation.ts` (ADR 0002, `docs/decisions/0002-dm-conversation-identity.md`):
+
 ```typescript
-// federationOutbox.ts:computeFederatedId()
+// 1-on-1: oneOnOneKey(a, b), over homeIdentityOf(u) = u.homeUserId || u.id.
+// Same result on any instance for the same pair; these bytes never change.
+const sorted = [homeIdentityOf(a), homeIdentityOf(b)].sort();
+const key = crypto.createHash('sha256').update(sorted.join(':')).digest('hex').slice(0, 32);
 
-// 1-on-1: deterministic SHA-256 hash of sorted home user IDs
-// Same result on any instance for the same user pair
-const sorted = [homeUserIdA, homeUserIdB].sort();
-const federatedId = crypto.createHash('sha256')
-  .update(sorted.join(':'))
-  .digest('hex')
-  .slice(0, 32);  // 32-char hex string
-
-// Group: random UUID assigned by the creating instance
-const federatedId = crypto.randomUUID();  // 36-char UUID with dashes
+// Group: mintGroupKey(), a random UUID minted once
+const key = crypto.randomUUID();  // 36-char UUID with dashes
 ```
+
+- **1-on-1:** every row stores its key from insertion, relay on or off, whether or not a member is homed elsewhere. The key is a label: what is relayed is decided by the member set (`relayTargetOrigins`), so a pair of this instance's users has a key and no relay targets.
+- **Group:** the key is minted, together with the owner home identity, on the instance where the group first gets a member homed elsewhere (group create or add member), and never recomputed. A group no other instance holds keeps `NULL`; on a current server `federatedId: null` means exactly that. Call start reads the key and never computes or mints one; a row without one is not announced to peers.
+- **What counts as a 1-on-1 row:** `owner_id IS NULL` and a key that is `NULL` or 1-on-1 shaped (32 hex, `mayBeOneOnOneRow`). An ownerless row with a UUID key is a group copy (up to 1.6.0 the `member_add` bootstrap could create one without an owner) and is never re-keyed, merged or returned as a 1-on-1.
+- **Startup backfill:** `initDatabase` runs `backfillOneOnOneKeys` right after `backfillOneOnOneDmMembership`, on every boot. Every 1-on-1 row (as above, exactly two members, not soft-deleted) whose key is `NULL` or differs from the key of its members goes through `reconcileDmChannelFederatedId`: re-keyed in place, or merged into the row that already holds the key. This keys rows made while relay was off or before every 1-on-1 was keyed at insert, and merges such a row with the copy the relay later created for the same pair. A merge keeps one member row per home identity (a merged 1-on-1 never gains a third member), a member who had the merged-away row open has the survivor open, and the merged-away row's `federation_mutation_log` and `federation_outbox` rows are re-pointed to the survivor, so a peer's catch-up sync still gets its messages. Before its first change the database is snapshotted (deployment.md, "Pre-migration snapshot"). Groups are not backfilled. Idempotent; logs `[db] 1-on-1 DM key backfill: keyed N, merged M` only when it changed something.
 
 The format difference (32-char hex vs 36-char UUID with dashes) allows detecting channel type independently of `ownerId`. The self-healing migration uses this: `length(federated_id) = 36 AND federated_id LIKE '________-____-____-____-____________'` identifies group DMs.
 
-**Re-attach re-keys the 1-on-1 `federatedId` (reattach-dm-reconcile spec).** Because the 1-on-1 id derives from the two participants' `home_user_id`s, a participant's `home_user_id` change — the detached-account re-attach flow (`POST /api/users/@me/reattach`, see `federation.md`) — changes the `federatedId` of every 1-on-1 DM that participant is in. Left alone, pre-reattach history would stay under the old-identity channel while new messages compute the new id and split into a parallel channel (one conversation shown twice). Instead, existing channels are **reconciled** by `reconcileDmChannelFederatedId`: **re-keyed in place** when no channel yet holds the new id, or **merged + deleted** into the existing new-identity channel when one does (`idx_dm_federated` is UNIQUE, so a re-key onto an occupied id is impossible). This runs inline in the re-attach transaction for the re-attaching account and as an idempotent startup sweep (`reconcileDriftedDmFederatedIds`) that heals accounts re-attached before the fix shipped. Group DMs (random-UUID `federatedId`, member-independent) are never affected.
+**Re-attach re-keys the 1-on-1 `federatedId` (reattach-dm-reconcile spec).** Because the 1-on-1 id derives from the two participants' `home_user_id`s, a participant's `home_user_id` change — the detached-account re-attach flow (`POST /api/users/@me/reattach`, see `federation.md`) — changes the `federatedId` of every 1-on-1 DM that participant is in. Left alone, pre-reattach history would stay under the old-identity channel while new messages compute the new id and split into a parallel channel (one conversation shown twice). Instead, existing channels are **reconciled** by `reconcileDmChannelFederatedId`: **re-keyed in place** when no channel yet holds the new id, or **merged + deleted** into the existing new-identity channel when one does (`idx_dm_federated` is UNIQUE, so a re-key onto an occupied id is impossible). This runs inline in the re-attach transaction for the re-attaching account and in the startup backfill (`backfillOneOnOneKeys`, above), which heals accounts re-attached before the fix shipped. Group DMs (random-UUID `federatedId`, member-independent) are never affected.
+
+**Read pointers follow the person.** Wherever a person's membership moves between rows or local ids (a merge, one row per person in `findOrCreateOneOnOne`, re-pointing a membership to the pair's local id, the re-attach stub merge), their `read_states` row moves with it through `keepNewerReadPointer`: to the local id they keep, and where two pointers meet the newer one stays (message ids compared as numbers).
+
+**Announcing a reconcile.** A re-key or merge outside the boot sweep is announced by `announceDmReconcile` (`utils/dmConversationEvents.ts`), after the transaction commits: `dm_channel_closed` for a merged-away row to its affected members, and `dm_channel_created` with the surviving row to the members who have it open, so a conversation someone closed stays closed. The re-attach route announces its results; `findOrCreateOneOnOne` returns the rows it reconciled on the way (`reconciled`), and both of its callers (`openOneOnOne`, the relayed 1-on-1 create) announce them.
 
 ---
 
@@ -66,26 +76,24 @@ The format difference (32-char hex vs 36-char UUID with dashes) allows detecting
 
 **Endpoint:** `POST /api/dm` -- `dm.ts:dmRoutes`
 
-**Request:** `{ userId: string }`
+**Request:** `{ userId: string }` or `{ homeUserId, homeInstance }`
 
-**Deduplication algorithm:**
-1. Query all `dm_members` rows where `userId = caller`
-2. For each membership, check if `targetUserId` is also a member of that channel
-3. If found, verify exactly 2 members in that channel (skip group DMs that happen to include the target)
-4. If the channel exists and is not soft-deleted: reopen if caller had `closed=1`, return existing channel
-5. If no match: create new channel atomically in a transaction
+**Find or create:** `findOrCreateOneOnOne(db, caller, target, { open: 'first' })` (`utils/dmConversation.ts`), the only code that looks up or inserts a 1-on-1 row. In one transaction:
+1. The row holding `oneOnOneKey(caller, target)` is the conversation. Its members are made the pair: a member row holding a pair member's home identity under another local id is re-pointed to that member, a missing pair member is added; a 1-on-1 never gets a third member. A row holding the key under someone else's membership has drifted and is first moved to its own key (`reconcileDmChannelFederatedId`).
+2. Else a 1-on-1 row (`owner_id IS NULL`, not soft-deleted) whose members are exactly the pair, which is keyed on the way out.
+3. Else a new row: `ownerId = NULL`, the key, the caller's membership open and the target's closed.
 
-**Creation transaction:**
-1. Insert `dm_channels` with `ownerId = NULL`, no `federatedId` (assigned lazily when federation relay first fires)
-2. Insert two `dm_members` rows (caller + target)
+Looking up by key first returns a relay-created row whose member rows differ instead of inserting the key a second time (which the unique index answered with a 500 before).
 
-**Post-creation:**
-- Send `dm_channel_created` to the target user via WebSocket
-- Return 201 with the `DmChannel` response to the caller
+**Caller side:** an existing conversation the caller had closed is reopened for them and a `dm_reopen` is relayed. `POST /api/dm` and `ensureOneOnOneDmChannel` (space invites) share this as `openOneOnOne`.
 
-**No federation event queued at creation time.** The `federatedId` for 1-on-1 DMs is computed on demand when the first message is relayed via `queueDmRelay()`. The receiving instance uses `findOrCreateDmChannel()` which computes the deterministic hash and creates the channel if needed.
+**Target side (#360):** nothing is sent to the target. A new conversation holds their membership closed, and an existing one they closed stays closed. It reaches their list with the next message sent in it, or the first call started in it: `reopenForClosedMembers` reopens closed members and sends them `dm_channel_created`, with the message as `lastMessage` (see "Automatic Reopen"), before the message or the ring. A local target and a target on another instance (who learns of the conversation from its first relayed message) therefore see it at the same moment. The opener keeps an empty conversation in their own list.
 
-**Client routing:** DM creation always goes to the home instance. For federated users, the client passes `{ homeUserId, homeInstance }` and the server resolves the target via `resolveOrCreateReplicatedUser()`. The `federatedId` is computed at creation time when either participant has `homeInstance` set. Post-creation, every DM operation (message send/edit/delete, close/leave, typing, reactions, read-state acks) routes through `getChannelOrigin(channelId)` → `getApiForOrigin(origin)`. If the pinned origin drops mid-session, client-side failover re-keys the DM to a connected sibling that mirrors the same `federatedId` — see `docs/systems/client-federation.md` "DM Origin Failover".
+**Response:** the `DmChannel` from `loadDmChannelWire`: 201 when the row was created, 200 when it existed.
+
+**No federation event queued at creation time.** The first message's `create` relay carries the participants, and the receiving instance computes the same key (`oneOnOneKey`) and finds or creates its copy with `findOrCreateOneOnOne(..., { open: 'both' })`: its copy is created with the message, open for both members.
+
+**Client routing:** DM creation always goes to the home instance. For federated users, the client passes `{ homeUserId, homeInstance }` and the server resolves the target via `resolveRemoteIdentityForClient()`. The key is stored at creation, as for every 1-on-1. Post-creation, every DM operation (message send/edit/delete, close/leave, typing, reactions, read-state acks) routes through `getChannelOrigin(channelId)` → `getApiForOrigin(origin)`. If the pinned origin drops mid-session, client-side failover re-keys the DM to a connected sibling that mirrors the same `federatedId` — see `docs/systems/client-federation.md` "DM Origin Failover".
 
 ---
 
@@ -116,7 +124,7 @@ interface GroupDmUserIdentity {
    - Else: direct ID lookup, falling back to `resolveLocalUser()` for remote snowflake IDs
 4. No duplicate resolved IDs
 5. Caller cannot include themselves
-6. All target users must be friends with the caller (exception: existing DM members when `fromDmChannelId` references a 1-on-1 DM the caller belongs to)
+6. All target users must be friends with the caller (exception: existing DM members when `fromDmChannelId` references a 1-on-1 DM the caller belongs to). The check reads this instance's `friends` table, so the client sends the request to the user's home when it holds a session there ("Add DM Member Modal" below)
 
 **Creation transaction:**
 1. Insert `dm_channels` with `ownerId = caller`
@@ -124,7 +132,7 @@ interface GroupDmUserIdentity {
 
 **Post-creation federation setup:**
 - If federation relay is enabled and any member has a remote `homeInstance`:
-  - Generate random UUID `federatedId` via `computeFederatedId()`
+  - Mint the group key via `mintGroupKey()`
   - Update channel with `federatedId`, `ownerHomeUserId`, `ownerHomeInstance`
 
 **Broadcasting (local-only principle):**
@@ -156,23 +164,36 @@ interface GroupDmUserIdentity {
 
 ### Automatic Reopen
 
-**Trigger:** `dm.ts:broadcastDmMessage()`
+**Trigger:** `dm.ts:reopenForClosedMembers()`, run by `broadcastDmMessage()` for every new message and by call start (`handleDmCallStart`) before it rings.
 
-When a new message arrives in a DM channel, for each member with `closed = 1`:
+For each member with `closed = 1`:
 1. Flip `closed` back to `0`
-2. Send `dm_channel_created` with full channel payload (including the new message as `lastMessage`) so their sidebar picks it up
-3. Then send the `dm_message_created` event
+2. Send `dm_channel_created` with the full channel payload (`loadDmChannelWire`; for a message, the new message as `lastMessage`) so their sidebar picks it up
+3. Then send the `dm_message_created` event (message) or `dm_call_incoming` (call). A reopened member is also in the `ready` payload's `activeCalls` on reconnect, which is built from open memberships
 
 This ensures closed DMs resurface automatically when new activity occurs.
+
+### Closed state is last-writer-wins
+
+This is the one place the rule is written; other specs point here.
+
+`dm_members.closed_changed_at` is when the row's `closed` value was set, and `utils/dmMemberClosed.ts` is the only writer of both columns (`insertDmMember`, `setDmMemberClosed`, `reopenClosedDmMembers`, `applyRelayedDmMemberClosed`):
+
+- A new member row takes its insertion time: a close or reopen from before the membership began never applies to it.
+- A local change (the member closes it, reopens it, a new message or call reopens it) takes the local time of the change.
+- A relayed `dm_close` / `dm_reopen` applies only when its timestamp is newer than the row's, and then takes that timestamp. When it applies but the row already had that state, nothing is sent to the member.
+- A relayed message delivered live reopens every member who closed the conversation, as a local message does: its `createdAt` is the sender's clock and the close time this instance's, so comparing them would let a sender clock that runs behind keep a fresh reply from reopening it. A message delivered by a pull reopens a member only when the member's state is older than the message (`closedBefore: message.createdAt`): a pull can deliver an old message long after it was sent, and a close made after it was written stands.
+
+A peer's pull replays its mutation log, so a relayed close or reopen can arrive again long after the member's state here moved on; this rule keeps it from undoing a newer state. Local times and a peer's timestamps come from different clocks, which the rule tolerates: it only orders a replayed event against a change made after it was first applied, minutes to days apart. The migration that added the column stamped every existing row with the migration time, so no close or reopen from before the upgrade applies.
 
 ### Federation
 
 Close and reopen are relayed to all peer instances that hold a copy of the DM:
 
-- **Close relay:** After setting `closed = 1` locally, `queueDmCloseRelay(channelId, userId, 'dm_close')` queues a `dm_close` outbox event. The receiving instance finds the channel by `federatedId`, resolves the acting user via `resolveLocalUser`, sets `closed = 1` on the local `dm_members` row, and broadcasts `dm_channel_closed`.
-- **Reopen relay:** Explicit reopens (`POST /api/dm` when reopening a closed 1-on-1 DM) queue a `dm_reopen` event. The receiving instance sets `closed = 0` and broadcasts `dm_channel_created` with a full channel payload.
-- **Relayed-message reopen:** `processCreateEvent` (inbound message relay) also checks each recipient's `closed` flag and performs the same resurface sequence (`dm_channel_created` → `dm_message_created`) — mirroring `broadcastDmMessage`. This ensures messages relayed from a remote instance properly reopen closed DMs on the receiving instance.
-- Only fires for DMs with a `federatedId`. Legacy local-only DMs (no `federatedId`) are unaffected.
+- **Close relay:** After setting `closed = 1` locally, `queueDmCloseRelay(channelId, userId, 'dm_close')` queues a `dm_close` outbox event. The receiving instance finds the channel by `federatedId`, resolves the acting user by `homeUserId` + `homeInstance` via `resolveRelayActor`, applies `closed = 1` to the local `dm_members` row last-writer-wins (above), and broadcasts `dm_channel_closed` when the state changed.
+- **Reopen relay:** Explicit reopens (`POST /api/dm` when reopening a closed 1-on-1 DM) queue a `dm_reopen` event. The receiving instance applies `closed = 0` the same way and broadcasts `dm_channel_created` with a full channel payload when the state changed.
+- **Relayed-message reopen:** `processCreateEvent` (inbound message relay) reopens members who closed the conversation before the message was written and sends them `dm_channel_created`, mirroring `broadcastDmMessage`. A live create then broadcasts `dm_message_created`; a pulled one (federation.md "Pull sync") does not.
+- Only fires for DMs with a `federatedId`, to the origins of members homed elsewhere (`getGroupDmTargetOrigins`). A 1-on-1 between two users of this instance is keyed but has no targets; an unshared group has no key.
 
 ### Frontend
 
@@ -427,7 +448,8 @@ The scan is **scoped** to `userDmChannelIds` (not a global `dm_channels` sweep) 
 A Deleted-User 1-on-1 is a **read-only archive** — you can never message a tombstoned (and possibly dead-incarnation) partner, and an edit/delete relay would still be addressed to the tombstoned partner's home instance, risking mis-direction to a new incarnation. The server is the enforcement boundary:
 
 - **Helper:** `permissions.ts:isDeadOneOnOne(dmChannelId, requesterId)` → `true` when the channel is 1-on-1 (`ownerId IS NULL`) **and** every member other than the requester has `isDeleted = 1` (returns `false` for groups and when there are no other members).
-- **Applied to all three message-mutation endpoints** in `dm.ts`: `POST /api/dm/:id/messages` (after the `isDmMember` gate), `PATCH /api/dm/messages/:id`, and `DELETE /api/dm/messages/:id`. Each rejects with **`403 { error: "This user's account was deleted", code: 'recipient_deleted', statusCode: 403 }`**.
+- **Applied to all three message mutations on both paths** through `utils/dmMessageRules.ts`: `POST /api/dm/:id/messages` and WS `dm_message_create` (after the `isDmMember` gate), `PATCH /api/dm/messages/:id` and WS `dm_message_edit`, `DELETE /api/dm/messages/:id` and WS `dm_message_delete`. REST rejects with **`403 { error: "This user's account was deleted", code: 'recipient_deleted', statusCode: 403 }`**; the WS events answer an `error` event with `code: 'recipient_deleted'`. Nothing is stored, broadcast or relayed.
+- **Identity:** the check compares row ids on this instance (the session's user row and the conversation's `dm_members` rows), so it holds on a copy of a federated conversation too: a federated account acting here is judged by its own row, and a replicated partner whose home deleted them is tombstoned here by the identity delete and counts as deleted.
 - **Applied to DM reactions on the WebSocket path** in `ws/events.ts`: `handleReactionAdd` and `handleReactionRemove` call `isDeadOneOnOne(dmMsg.dmChannelId, userId)` after the `isDmMember` gate and **silently drop** the frame (WS has no response channel). Without this, a survivor could add/remove reactions on historical messages and the reaction would relay to the tombstoned partner's home instance — the exact mis-directed relay the read-only invariant exists to prevent.
 - **Client mirror (consistency, not the boundary):** `components/chat/Message.tsx` withdraws the add-reaction affordances (hover button, emoji picker, context-menu "Add Reaction") and no-ops existing-pill toggles when the message's DM is a dead 1-on-1 (`isDeletedPartnerDm(dm, currentUser)`). Existing reactions still **display** read-only; only add/remove is disabled.
 
@@ -449,21 +471,22 @@ Users tombstoned **before** this fix already had their 1-on-1 `dm_members` row d
 
 **Endpoint:** `POST /api/dm/:id/messages` -- `dm.ts:dmRoutes`
 
-**Rate limit:** 5 per 5 seconds per user
+**Rate limit:** 5 per 5 seconds per client address (`DM_MESSAGE_CREATE_RATE_LIMIT` in `utils/dmMessageRateLimit.ts`), `429 rate_limited` over it. The WS `dm_message_create` event applies the same numbers to the socket's address (recorded when it connects, `ws/socketAddress.ts`) before any other check and refuses with an `error` carrying `rate_limited`. The two paths count separately: the REST counter lives inside `@fastify/rate-limit`, which nothing outside the plugin can reach.
 
 **Request:** `{ content?: string, attachments?: string[], replyToId?: string }`
 
 **Cross-instance access:** Federated users (those with `homeInstance` set) can send messages on any DM channel where they are a member, regardless of which instance serves the request. The `requireLocalUser` gate that previously blocked federated users from DM write endpoints has been removed. DM calls work across federated instances. The caller's instance hosts the LiveKit room; remote clients connect directly. Call signaling is relayed to all active federation peers via synchronous HTTP POST (not the outbox worker). Relay failures at any call state transition emit `dm_call_undeliverable { phase, terminal, failures }` to the originator — see `docs/systems/voice.md` for the full call state machine and failure surface. Federated call-start to a remote instance with no reachable recipient surfaces as `dm_call_undeliverable` with reason `no_recipient` — see `voice.md` for the full failure-surface table.
 
-**Validation:**
+**Validation** (`checkDmMessageCreate` in `utils/dmMessageRules.ts`, in this order; the WS `dm_message_create` event runs the same check and answers each refusal with an `error` event carrying the code):
 - Caller must be a member (`isDmMember`)
 - Rejected with `403 recipient_deleted` if `isDeadOneOnOne(id, caller)` — read-only Deleted-User thread (see "DM Tombstone Semantics")
-- Must have content or attachments (not both empty)
-- Content max length: 4000 chars (`MAX_MESSAGE_LENGTH`)
-- Attachment ownership verified (must be unlinked and owned by caller)
-- `replyToId`, when present, must name a message in this same DM channel (`isDmReplyTargetInChannel`) -- otherwise `400 Invalid reply target` and nothing is inserted. The WebSocket `dm_message_create` path applies the same rule and answers with an `error` event instead.
+- `content` a string, `attachments` a list of ids, `replyToId` a string, where present (`400 validation_failed`)
+- Must have content or attachments (not both empty; `400 content_required`)
+- Content max length: 4000 chars (`MAX_MESSAGE_LENGTH`; `400 content_too_long` with `details: { max }`)
+- `replyToId`, when present, must name a message in this same DM channel (`isDmReplyTargetInChannel`) -- otherwise `400 reply_target_invalid` and nothing is inserted
+- Attachment ownership verified (must be unlinked, `attachment_invalid`, and uploaded by the caller, `attachment_not_owned`)
 
-**Reply hydration:** every DM read path resolves `replyTo` through `fetchDmReplyToMessages(dmChannelId, rows)` (`dm.ts`), which scopes the reply lookup to the channel being read -- `getDmMessageWithUser`, `GET /api/dm/:id/messages`, `GET /api/dm/:id/search` and `GET /api/dm/:id/messages/around`. A `replyToId` pointing outside the channel hydrates as `replyTo: null` rather than surfacing the other conversation's message, so rows predating the create-time check stay contained. Inbound federated DM messages are stored with `replyToId: null` (`federation/events/dmMessages.ts`), so relay never introduces a cross-channel target.
+**Reply hydration:** every DM read path resolves `replyTo` through `fetchDmReplyToMessages(dmChannelId, rows)` (`dm.ts`), which scopes the reply lookup to the channel being read -- `getDmMessageWithUser`, `GET /api/dm/:id/messages`, `GET /api/dm/:id/search` and `GET /api/dm/:id/messages/around`. A `replyToId` pointing outside the channel hydrates as `replyTo: null` rather than surfacing the other conversation's message, so rows predating the create-time check stay contained. Relay never introduces a cross-channel target either: an inbound federated DM message never adopts the wire's `replyToId` (the sender's local id). Its reply target comes from `message.replyTo`, a `FederationMessageRef` resolved by `resolveRelayedReplyTarget` (`federation/dmChannels.ts`) and kept only when it names a message in the channel the reply is stored in; otherwise the reply is stored with `replyToId: null`. See "Outbound: Relay Payload Structure" below.
 
 **Flow:**
 1. Insert message + link attachments in a single transaction
@@ -476,26 +499,28 @@ Users tombstoned **before** this fix already had their 1-on-1 `dm_members` row d
 
 **Endpoint:** `PATCH /api/dm/messages/:id` -- `dm.ts:dmRoutes`
 
-0. Rejected with `403 recipient_deleted` if `isDeadOneOnOne(msg.dmChannelId, caller)` (see "DM Tombstone Semantics")
-1. Author-only (`msg.userId !== request.userId` returns 403)
-2. Update content and set `editedAt`
-3. Delete old embeds, re-resolve new embeds asynchronously
-4. Broadcast `dm_message_updated` to all members
-5. Queue federation relay via `queueDmRelay(updated, channelId, 'update')`
+Checks (`checkDmMessageEdit`, shared with WS `dm_message_edit`), in order: content present (`content_required`) and within `MAX_MESSAGE_LENGTH` (`content_too_long`), the message exists (`404 message_not_found`), the caller is a member of the message's conversation (`isDmMember`, `403 not_dm_member`), `dmMessageEditRefusal` (`system_message_immutable`, then author-only `not_message_author`), then `403 recipient_deleted` if `isDeadOneOnOne(msg.dmChannelId, caller)` (see "DM Tombstone Semantics"). Then:
+
+1. Update content and set `editedAt`
+2. Delete old embeds, re-resolve new embeds asynchronously
+3. Broadcast `dm_message_updated` to all members
+4. Queue federation relay via `queueDmRelay(updated, channelId, 'update')`
+
+A member who left or was removed from a group no longer has a `dm_members` row in it, so they cannot edit or delete the messages they wrote there before; the check reads this instance's copy of the conversation, so it holds on every instance that hosts one. A member who closed a conversation keeps the row.
 
 ### Delete Message
 
 **Endpoint:** `DELETE /api/dm/messages/:id` -- `dm.ts:dmRoutes`
 
-0. Rejected with `403 recipient_deleted` if `isDeadOneOnOne(msg.dmChannelId, caller)` (see "DM Tombstone Semantics")
-1. Author-only
-2. Collect attachment filenames before deletion
-3. Delete attachments, reactions, and message atomically in a transaction
-4. Clean up files from disk
-5. Broadcast `dm_message_deleted` to all members
-6. Federation: `queueDmMessageDeleteRelay(id, dmChannelId)`
+Checks (`checkDmMessageDelete`, shared with WS `dm_message_delete`), in order: the message exists (`404 message_not_found`), the caller is a member of the message's conversation (`isDmMember`, `403 not_dm_member`), author-only (`403 not_message_author`), then `403 recipient_deleted` if `isDeadOneOnOne(msg.dmChannelId, caller)` (see "DM Tombstone Semantics"). Then:
 
-**Note:** `queueDmMessageDeleteRelay()` (`federationOutbox.ts`) is the single source of truth for the delete relay and is shared with the WebSocket delete path (`ws/events.ts`). It appends the mutation log entry and enqueues the outbox event with `getGroupDmTargetOrigins(dmChannelId)`, so a delete reaches exactly the peers that host a participant -- the same targeting create/update use.
+1. Collect attachment filenames before deletion
+2. Delete attachments, reactions, and message atomically in a transaction
+3. Clean up files from disk
+4. Broadcast `dm_message_deleted` to all members
+5. Federation: `queueDmMessageDeleteRelay(id, dmChannelId)`
+
+**Note:** `queueDmMessageDeleteRelay(messageId, dmChannelId, target)` (`federationOutbox.ts`) is the single source of truth for the delete relay and is shared with the WebSocket delete path (`ws/events.ts`). Both callers build `target` with `dmMessageMutationTarget` before deleting the row (see "Relayed edits and deletes"). It appends the mutation log entry and enqueues the outbox event with `getGroupDmTargetOrigins(dmChannelId)`, so a delete reaches exactly the peers that host a participant -- the same targeting create/update use.
 
 ---
 
@@ -539,14 +564,32 @@ Single source of truth for message relay payload construction:
   userId: localUser.id,
   homeUserId: user.homeUserId || user.id,
   homeInstance: user.homeInstance || getOurOrigin(),
+  type?: 'system',                               // only on system messages
   content: message.content,
-  replyToId: message.replyToId ?? null,
+  replyToId: message.replyToId ?? null,          // sender-local; receivers ignore it
+  replyTo?: { messageId, messageHomeInstance },  // only on replies; see below
+  mentions?: [{ id, homeUserId, homeInstance }], // only when the content mentions someone; see "Mentions in relayed messages"
   editedAt: message.editedAt ?? null,
   createdAt: message.createdAt,
 }
 ```
 
+**Naming a message across instances.** Each instance holds its own copy of a federated message under its own local id, so a relay event that points at another message names it with `FederationMessageRef { messageId, messageHomeInstance }`: the message's id on the instance that created it, and that instance's origin. `dmMessageFederationRef(row)` (`federationOutbox.ts`) builds it from a row: a row this instance created is `(row.id, getOurOrigin())`, a relayed copy is `(row.sourceMessageId, row.sourceInstance)`. The receiver turns it back into its own row with `resolveLocalDmMessage`. Replies (`message.replyTo`, filled by `dmReplyRefForRelay` in `queueDmRelay` and in the sync endpoint) and reactions (`reaction.messageId` + `reaction.messageHomeInstance`, filled by the WS reaction handlers and in the sync endpoint) both use it. `replyTo` is an optional field: an older sender omits it and its replies arrive without a quote, an older receiver ignores it.
+
 The full event includes `participants` (all channel members with their federated identities and profile snapshots) and optionally `federatedId` (for group DMs).
+
+### Mentions in relayed messages
+
+This is the one place the rule is written; other specs point here. Code: `utils/federationMentions.ts`.
+
+A mention is a `<@id>` token in the content, and the id is one the instance the content was written on issued: a DM's tokens are its pinned origin's ids, which name nobody on another instance. So a relayed `create` or `update` carries `message.mentions: FederationMentionRef[]`, and the receiver stores the content with its own ids in the tokens.
+
+- **Tokens.** `<@[A-Za-z0-9_-]+>` outside fenced and inline code, the same scan as the web `MarkdownRenderer`. A token inside code is text and is never listed or rewritten. DMs have no channel or role mentions.
+- **Sender** (`relayMentionsOf`, called by `buildRelayPayload`, which builds the message part of both the live relay and the sync endpoint's replay on the current content). Each distinct token id that names a live local user becomes `{ id, homeUserId, homeInstance }` with that row's `relayActorOfUser` identity: a native user is its own id and `getOurOrigin()`, a replicated or federated row its home pair. An id with no live row, or a row without a comparable identity, is left out. At most `MAX_RELAYED_MENTIONS` (100) entries. System messages and content without mentions carry no list: `relayMentionsOf` returns none for them, and the builder then omits the field.
+- **Receiver** (`rewriteRelayedMentions`, in `processCreateEvent` before the insert and in `processUpdateEvent` before the write, for events with and without `target`). The list is read defensively: a non-array is ignored, at most 100 entries are read, an entry needs a token-shaped `id` and non-empty string fields of at most 255 characters, and only the first entry for an id counts. Each listed id that appears as a token is resolved with `resolveRelayActor(homeUserId, homeInstance)`, matched on the pair and never on the bare id. A `found` row replaces the token's id. An identity with no live row here (`unknown`, `mismatch`, or a deleted user) leaves the token as written, and no row is created for a mention: every participant was already resolved or created for the event, the web resolves a DM token only among the DM's members, and creating stubs from a list would let any peer create rows by naming identities. System messages are stored as sent.
+- **Edits.** An edit carries its full new content and a list in its own sender's id space, which can be a different instance from the one that sent the create (a user writing through their account on another instance). The receiver rewrites from scratch and keeps no mention state.
+- **What follows.** Stored content names local rows, so the REST and WebSocket payloads, reply previews (built from the local row), search (`LIKE` over stored content) and the web notification filter (`content.includes('<@myId>')`) all see this instance's ids.
+- **Mixed versions.** An older sender sends no list and its content is stored as sent (foreign ids, rendered as an unknown user, as before). An older receiver ignores the list.
 
 ### Inbound: Message Create
 
@@ -557,17 +600,36 @@ The full event includes `participants` (all channel members with their federated
 **Participant resolution:**
 - ALL participants resolved via `resolveOrCreateReplicatedUser()` (auto-creates stubs for unknown remote users)
 - Profile data from relay event hydrated onto replicated user stubs via `hydrateReplicatedUserProfile()`
+- The author is the resolved participant that IS `event.message`'s `homeUserId` + `homeInstance` (`resolveRelayActor`), not the first participant sharing its `homeUserId`: a participant bound by username can resolve to a row of another identity. No such participant: reject `author_not_found`
 
 **Channel resolution (group vs 1-on-1):**
 
 | Has `federatedId`? | Path |
 |---------------------|------|
-| Yes (group DM) | Lookup by `federatedId`. If not found, reject (`channel_not_found`) -- channel must exist from prior `member_add` bootstrap |
-| No (1-on-1 DM) | Compute deterministic `federatedId` from the two participants' home user IDs, then `findOrCreateDmChannel()` |
+| Yes (group DM) | Lookup by `federatedId`. If not found, reject (`channel_not_found`) -- channel must exist from prior `member_add` bootstrap. Then the "Relayed message creates" check against the channel's members |
+| No (1-on-1 DM) | The "Relayed message creates" check against the first two participants, then `findOrCreateOneOnOne()` for the pair (key `oneOnOneKey`) |
 
-**`findOrCreateDmChannel()`:**
-- Lookup by `federatedId`: if found, ensure both users are members (re-add if removed)
-- If not found: create new channel with `ownerId = NULL` and the computed `federatedId`, add both users as members
+### Relayed message creates
+
+This is the one place the rule is written; other specs point here.
+
+A relayed `create` is written into a conversation only when the sending peer and the author both belong to it (`mayRelayInto`, `federation/dmChannels.ts`):
+
+1. The author (resolved from `event.message` among the participants, after `attributionRefusal`) must be one of the conversation's members: for a group, its `dm_members` rows on this instance; for a 1-on-1, one of the two participants whose home user ids its `federatedId` is computed from. The pair is the whole membership of a 1-on-1, so it is checked before `findOrCreateOneOnOne` creates or re-adds anything.
+2. The signing peer must be one of `relayTargetOrigins(<those members>)` (`federationOutbox.ts`), the origins this instance relays the conversation to, compared by domain as `attributionRefusal` compares instances (stored `homeInstance` values are bare domains). `getGroupDmTargetOrigins(channelId)` is the same function applied to a stored channel. Only those instances hold a copy of the conversation a message could have been written in. A 1-on-1 between two users of this instance has no relay targets here, so a create for it from another instance (where the two talk through their accounts there, and which does queue it) is refused.
+
+Nothing is written when either fails. The reason depends on the conversation (`nonMemberRefusal`, `federation/dmChannels.ts`):
+
+- **Group:** `unauthorized_source`, which the sender retries. This instance knows a group's membership only as its copy currently holds it, and that copy changes through relayed `member_add` events. A member added through a third instance can post before their add reaches this instance; the create is refused until the add lands, and the retry then writes it.
+- **1-on-1:** `invalid_target` (terminal). The pair never changes, so a retry cannot succeed. This includes a `federatedId` that names a 1-on-1 here, which senders never send for one.
+
+The check reads no new wire field, so events from older senders are judged the same way; every sender version retries `unauthorized_source`.
+
+**`findOrCreateOneOnOne(db, a, b, { open: 'both' })`** (see "1-on-1 DM Creation" for the lookup order):
+- The row holding the key, with its members made the pair (missing ones added open, a same-identity row under another local id re-pointed)
+- Else an unkeyed row whose members are exactly the pair, keyed
+- Else a new row with `ownerId = NULL`, the key, and both members open (the message is delivered with it)
+- The caller then late-binds a federated call that rang before this copy existed (`lateBindFederatedCall`)
 
 **Attachment handling:**
 - Attachment rows created immediately with `filename = sourceUrl` (remote URL)
@@ -575,25 +637,52 @@ The full event includes `participants` (all channel members with their federated
 - Background file worker downloads the file and updates the filename to the local path
 - SSRF protection: `isUrlFromPeer()` validates attachment URL hostname matches peer origin
 
-**Broadcast filtering:**
-- Skip members whose `homeInstance === sourceInstance` (they already have the message from their home instance)
+**Broadcast:** every local member of the conversation gets `dm_message_created`, members homed on the source instance included; a member who closed it is reopened first and gets `dm_channel_created` with the message (the same resurface sequence as `broadcastDmMessage`; which closes a relayed message reopens is in "Closed state is last-writer-wins"). A message that arrived through a pull is stored without `dm_message_created` (federation.md "Pull sync"); when it created this instance's copy of a 1-on-1, each member gets that copy in a `dm_channel_created`, which makes no sound, so the conversation is listed without a reconnect.
+
+**A delete that came first.** A create whose message a `delete` from the same peer already named is answered `duplicate` and stored nowhere (federation.md "Receiver guarantees").
+
+### Relayed edits and deletes
+
+This is the one place the rule is written; other specs point here.
+
+DM edits and deletes are author-only on every path (REST `PATCH`/`DELETE /api/dm/messages/:id`, WS `dm_message_edit`/`dm_message_delete`). There is no moderation delete in DMs, group owners included, so a relayed edit or delete is authorized by authorship alone.
+
+**Outbound.** `update` and `delete` events carry `target: FederationMessageTarget` (`@backspace/shared`), built by `dmMessageMutationTarget(row, actorUserId)` (`federationOutbox.ts`):
+
+- `message`: the message as a `FederationMessageRef` (`dmMessageFederationRef`, see "Naming a message across instances"). A row that is itself a relayed copy is named by the id and origin it arrived with, never by this instance's id.
+- `federatedId`: the conversation's `federatedId` (1-on-1 and group alike).
+- `actor`: the editing or deleting user's federated identity (`relayActorOfUser`).
+
+The event's `messageId` stays the sender's local id: it is the outbox coalescing key and what older receivers match on. Deletes build the target before removing the row and store it in the mutation log payload, so the sync endpoint can replay it. A conversation without a `federatedId`, or an actor without a comparable identity, gets no target and the event goes out in the old shape.
+
+**Inbound** (`resolveRelayedMutationTarget`, `federation/events/dmMessages.ts`), for an event with a `target`:
+
+1. Malformed target: rejected `invalid_target` (terminal).
+2. `attributionRefusal(target.actor, sourceInstance)`, the same check every relay event runs (direct, or homeward via `localUserActsOnPeer`): a refusal is returned as its reason, `attribution_mismatch` (terminal) or `attribution_unproven` (retried: the homeward proof has not reached this instance yet). See `federation.md` §3.
+3. Resolve `target.message` with `resolveLocalDmMessage`, and require it to be in this instance's copy of `target.federatedId`: else `unknown_message`. For an edit it is not terminal: the create may not have arrived yet, and the sender retries on the outbox backoff schedule. A delete of a message not held here at all is accepted instead (see "Inbound: Message Delete").
+4. The signing peer must be one of `getGroupDmTargetOrigins(<the message's conversation>)`, the origins this instance relays that conversation to, or the instance the message itself arrived from (`dm_messages.sourceInstance`, compared with `normalizeOriginForCompare`; the relay targets are compared by domain, as in "Relayed message creates"): else `invalid_target` (terminal). A peer the conversation never reached cannot address its messages, whatever actor it names.
+5. The actor must be the message's author, compared as federated identities (`sameRelayActor(relayActorOfUser(author), target.actor)`: equal home user id, same home domain), never as local ids: else `not_message_author` (terminal). Nothing is modified.
+
+An event **without** a `target` (an older sender) is matched as `(sourceInstance, messageId)`. That only finds a message the sending instance created and relayed here, so the lookup is its own authorization, as before. An older receiver ignores `target` and keeps doing exactly that, so for it an edit or delete of a message the sender did not create still fails as `unknown_message`.
 
 ### Inbound: Message Update
 
-**Function:** `federation.ts:processUpdateEvent()`
+**Function:** `federation/events/dmMessages.ts:processUpdateEvent()`
 
-1. Find local message by `sourceInstance` + `sourceMessageId`
-2. Update content and `editedAt`
-3. Broadcast `dm_message_updated` to all local members
+1. Find and authorize the local message ("Relayed edits and deletes")
+2. Last-writer-wins on the author's `editedAt`: an edit whose `editedAt` is not newer than the copy's changes nothing and sends nothing (accepted). An older sender without `editedAt` is applied only when the content differs
+3. Update content (mention tokens rewritten, "Mentions in relayed messages") and `editedAt`
+4. Broadcast `dm_message_updated` to all local members
 
 ### Inbound: Message Delete
 
-**Function:** `federation.ts:processDeleteEvent()`
+**Function:** `federation/events/dmMessages.ts:processDeleteEvent()`
 
-1. Find local message by `sourceInstance` + `sourceMessageId`
-2. Delete attachments, reactions, and message atomically
-3. Clean up attachment files from disk
-4. Broadcast `dm_message_deleted` to all local members
+1. Find and authorize the local message ("Relayed edits and deletes"). A message this instance does not hold at all is accepted as a no-op; when it is homed on the signing peer, a tombstone is recorded (federation.md "Receiver guarantees") so a create of it arriving later is a duplicate
+2. Record the same tombstone for a held relayed copy homed on the signing peer, so a create delivered again later does not bring it back
+3. Delete attachments, reactions, and message atomically
+4. Clean up attachment files from disk
+5. Broadcast `dm_message_deleted` to all local members
 
 ### Inbound: Read State Update
 
@@ -602,7 +691,7 @@ The full event includes `participants` (all channel members with their federated
 Triggered by a `read_state_update` relay event sent when a user on another instance acknowledges a DM channel.
 
 1. Resolve channel by `federatedId` — reject if not found
-2. Resolve user via `resolveLocalUser` — skip silently if not found
+2. Resolve user by `homeUserId` + `homeInstance` via `resolveRelayActor`: `user_not_found` if unknown
 3. Resolve message by `messageRef` (local ID or `source_instance + source_message_id`)
 4. Upsert `read_states` row for the resolved user and message
 5. Broadcast `channel_ack` to the user's local WebSocket connections for multi-tab sync
@@ -614,6 +703,9 @@ Not stored in the outbox or mutation log — fire-and-forget, missed deliveries 
 **Functions:** `federation.ts:processReactionAddEvent()`, `processReactionRemoveEvent()`
 
 - Uses `resolveLocalDmMessage()` for cross-instance message resolution (handles messages originating on this instance vs relayed messages)
+- **Scope** (`reactionScopeRefusal`), checked on the resolved message before anything changes:
+  1. The signing peer must pass the peer check of "Relayed edits and deletes" (step 4, `isPeerOfMessage`): one of the origins this instance relays the message's conversation to, or the instance the message came from. Else `invalid_target` (terminal). This holds for every message the event can name, including one that originated on this instance.
+  2. The reactor must be a member of the message's conversation here, matched by federated identity (`memberWithIdentity` over `dmChannelMembers`), as the local reaction handlers require (`isDmMember`). Else `nonMemberRefusal`, as for "Relayed message creates": `unauthorized_source` (retried) in a group, whose roster here may not yet hold a member added through a third instance; `invalid_target` in a 1-on-1.
 - Reaction add is idempotent (existing reaction accepted silently)
 - Broadcasts `reaction_added` / `reaction_removed` to local members
 
@@ -638,13 +730,31 @@ Not stored in the outbox or mutation log — fire-and-forget, missed deliveries 
 **Trigger:** `processMemberAddEvent()` finds the channel by `federatedId`.
 
 **Sequence:**
-1. Validate authority: `sourceInstance` must match `channel.ownerHomeInstance`
+1. Validate authority ("Relayed member adds" below)
 2. Cancel soft-delete if channel was pending GC (`deletedAt` set)
 3. Resolve added user via `resolveOrCreateReplicatedUser()`
 4. Enforce 10-member cap
 5. Insert `dm_members` row (idempotent)
 6. Insert system message for member addition
 7. Broadcast `dm_message_created` (system) and `dm_member_added` to local members
+
+### Relayed member adds
+
+This is the one place the rule is written; other specs point here.
+
+What decides the path is whether this instance holds a channel with the event's `federatedId` (soft-deleted or not):
+
+- **Bootstrap** (no such channel): the event must carry `group`, which must name an owner, and `attributionRefusal(group.owner, sourceInstance)` must pass: the sender speaks for the group's owner. The owner and roster are then resolved (`resolveOrCreateReplicatedUser`; tombstoned identities are dropped) and `mayRelayInto(<roster>, <owner>, sourceInstance)` must pass: the owner is in the roster and the signing peer is one of the instances the roster lives on. A missing owner or a failed roster check is `invalid_target` (terminal; the event carries everything it is judged on, so a retry cannot change the answer) and no channel is created. The roster it sends becomes this instance's copy. This is how a brand-new group, or a group this instance has never held, arrives.
+- **Incremental** (the channel exists): the add is judged against this instance's copy, mirroring `POST /api/dm/:id/members`:
+  1. `attributionRefusal(membership.addedBy, sourceInstance)`, as for every relay event.
+  2. The channel must be a group (`ownerId` set). A 1-on-1 has a fixed pair: else `invalid_target` (terminal).
+  3. The adder (`membership.addedBy`, required) must be a current member of this copy, matched by federated identity (`memberWithIdentity`: same home user id on the same home domain), and the signing peer one of `relayTargetOrigins(<the members before the add>)`, compared by domain (`mayRelayInto`, `federation/dmChannels.ts`, the same check "Relayed message creates" uses): else `unauthorized_source`. Nothing is added.
+
+**Order.** Adds and removes of one member are last-writer-wins on the member's clock, whichever instance sent them and whether they came live or by a pull: an add older than the member's last change here (a kick, a leave, or a change made through this instance's routes) is accepted and changes nothing, before either path, so it also creates no copy of a group not held here. The rule is in [federation.md "Subject clocks"](federation.md#subject-clocks-member-and-friend-events-are-last-writer-wins).
+
+`unauthorized_source` is retried by the sender. An add can legitimately arrive before the event that made its adder a member, when that member was added through a third instance; the retry applies it once that event has landed. The local route's friendship check is the adder's own instance's to make; the receiver cannot see that friendship.
+
+Known limit: a copy kept after all of this instance's members left keeps its roster from that time. An add by someone who joined later is refused until their own add reaches this instance, which it does not, since the group is no longer relayed here. Re-adding through the owner or any member still in that roster works.
 
 ### Bootstrap vs Incremental Batching
 
@@ -654,21 +764,22 @@ When a group DM is created with multiple remote members, the origin instance que
 
 **Function:** `federation.ts:processMemberRemoveEvent()`
 
-1. Find channel by `federatedId`. If not found, accept silently (idempotent).
+1. Find channel by `federatedId`. If not found, accept silently (idempotent). A kick (`reason` other than `leave`) on a channel without an owner, a 1-on-1, is refused `invalid_target` (terminal): a 1-on-1 has a fixed pair and no one who may kick.
 2. Authority check: for kicks, `sourceInstance` must match `ownerHomeInstance`. For self-leave (`reason === 'leave'`), any instance is accepted.
-3. Resolve user via `resolveLocalUser()` (they should already exist). If not found, accept silently.
-4. Insert `member_removed` system message (before deletion so broadcast includes leaving user)
-5. Delete `dm_members` row
-6. Delete `read_states`
-7. Broadcast `dm_member_removed` to remaining local members
-8. If zero members remain: soft-delete channel
+3. Member's clock: a remove older than the member's last change here is accepted and changes nothing; otherwise the clock moves to it, also when there is no one to remove ("Relayed member adds", **Order**).
+4. Resolve user by `homeUserId` + `homeInstance` via `resolveRelayActor()` (they should already exist). If not found, accept silently.
+5. Insert `member_removed` system message (before deletion so broadcast includes leaving user)
+6. Delete `dm_members` row
+7. Delete `read_states`
+8. Broadcast `dm_member_removed` to remaining local members
+9. If zero members remain: soft-delete channel
 
 ### Ownership Transfer (Inbound)
 
 **Function:** `federation.ts:processOwnershipTransferEvent()`
 
 1. Find channel by `federatedId`. If not found, accept silently.
-2. Authority check: `sourceInstance` must match `channel.ownerHomeInstance`
+2. The channel must be a group (`ownerId` set): a 1-on-1 has no owner to transfer, so the event is refused `invalid_target` (terminal). Then the authority check: `sourceInstance` must match `channel.ownerHomeInstance`
 3. Resolve new owner via `resolveOrCreateReplicatedUser()` -- **MUST guarantee non-null** (see invariant above)
 4. Update `dm_channels`: `ownerId`, `ownerHomeUserId`, `ownerHomeInstance`
 5. Broadcast `dm_owner_updated` to local members
@@ -678,7 +789,15 @@ When a group DM is created with multiple remote members, the origin instance que
 
 ## System Messages
 
-System messages (`type = 'system'` in `dm_messages`) record group lifecycle events in the chat timeline.
+System messages (`type = 'system'` in `dm_messages`) record group lifecycle events in the chat timeline. This section is the one statement of their rules; code comments point here.
+
+### The content contract
+
+- **One definition.** `DmSystemEvent` and `parseDmSystemEvent` (`packages/shared/src/dmSystemEvents.ts`) define every event below and its fields. `parseDmSystemEvent` returns the event with only the fields it defines, or null for anything else (not JSON, an unknown event, a missing or mistyped field). The server writes content only through `dmSystemContent` and names users in it through `dmSystemName` (`packages/server/src/utils/dmSystemMessages.ts`); the web reads it only through that parser (below).
+- **User ids in content are the storing instance's own.** Membership and metadata system messages are never relayed as messages: every instance writes its own from the relay event it applies, whose users are named by home identity (see "Instance-Local Creation"). So `targetUserId` and `newOwnerId` always name rows of the instance that stored them. No renderer reads them; the names shown are the `*DisplayName` fields recorded at the time of the event.
+- **Only `space_invite` is relayed as a message** (`RELAYABLE_DM_SYSTEM_EVENTS`). The space invite route builds its content through `parseDmSystemEvent` and refuses an invite that would not parse (`invite_invalid`), so it never sends one a receiver refuses.
+- **Relayed system content is validated.** `processCreateEvent` parses a relayed `type: 'system'` message before it writes anything and stores it only when it is a well-formed relayable event, in its canonical form; anything else is refused with `invalid_system_message`.
+- **System messages cannot be edited**, by anyone, their author included. `PATCH /api/dm/messages/:id` and the WS `dm_message_edit` share `dmMessageEditRefusal` (through `checkDmMessageEdit`) and answer `system_message_immutable`; a relayed `update` of a system message is refused with the same reason. How a sender's outbox treats both relay reasons, by sender version: `federation.md`, "Rejection reasons". Deleting a system message follows the ordinary delete rules.
 
 ### Event Types
 
@@ -692,7 +811,7 @@ System messages (`type = 'system'` in `dm_messages`) record group lifecycle even
 
 ### `space_invite` (user-initiated, federated via processCreateEvent)
 
-Sent by `POST /api/dm/space-invite` (see `docs/systems/spaces.md`). Unlike membership-event system messages, this one is user-initiated content — the inviter authored it deliberately. It travels through the standard DM message create relay (`processCreateEvent`), not a dedicated event kind.
+Sent by `POST /api/dm/space-invite` (see `docs/systems/spaces.md`). Unlike membership-event system messages, this one is user-initiated content — the inviter authored it deliberately. It travels through the standard DM message create relay (`processCreateEvent`), not a dedicated event kind. The route hands every invite to `queueDmRelay`, as the message routes do, so it reaches each instance that hosts a participant, the sender's own home included when the sender is a federated account acting on this instance (a homeward relay, `attributionRefusal` case 2).
 
 JSON content shape:
 
@@ -713,15 +832,17 @@ JSON content shape:
 }
 ```
 
-The `spaceInstanceOrigin` is the space's home instance, **not** the sender's. The recipient's client uses it to fetch the live preview (`getApiForOrigin(spaceInstanceOrigin).spaces.invitePreview`) and to call `joinByCode(code, spaceInstanceOrigin)` on click.
+The `spaceInstanceOrigin` is the space's home instance, **not** the sender's. The recipient's client uses it to fetch the live preview (`getApiForOrigin(spaceInstanceOrigin).spaces.invitePreview`) and to call `joinByCode(code, spaceInstanceOrigin)` on click. For a space joined by request (the live preview's `visibility`, or a join answered with `join_request_required`) the card's action is "Ask to join", which sends a join request to the same origin; the route sends invites to such spaces since it stopped refusing them with `space_requires_approval` after 1.9.0 (spaces.md, "Invite links to a space joined by request").
 
-### Sidebar Preview Rendering
+### Rendering
 
-System messages MUST NOT surface their raw JSON `content` in the DM sidebar preview. The sidebar uses the `type` field on the `lastMessage` payload (`'user' | 'system'`) to dispatch:
+System messages never surface their `content` as text. The timeline row (`components/chat/SystemMessage.tsx`) and the sidebar preview (`formatDmSidebarPreview`) both read it with `parseDmSystemEvent` and phrase it with `dmSystemText(event, actorName, form)` in `utils/dmFormatters.ts`, translated (`dm:system.*`). The timeline uses the fuller form (`'timeline'`: "added X to the group", "renamed the group to \"N\"", with a glyph from `dmSystemIcon`) and renders a `space_invite` as its card; the sidebar uses the short form (`'preview'`). Content the parser does not accept renders as the generic label in both. The actor is `dmSystemActor`: the roster entry for the message's author, else the author the message carries. `dev-system-messages.html` renders every case.
+
+The sidebar uses the `type` field on the `lastMessage` payload (`'user' | 'system'`) to dispatch:
 
 | Event | Sidebar preview |
 |-------|-----------------|
-| `space_invite` | `📨 Sent invite to {snapshot.spaceName}` (or `📨 Sent a space invite` if name missing) |
+| `space_invite` | `📨 Sent invite to {snapshot.spaceName}` |
 | `member_added` | `{actorName} added {targetDisplayName}` |
 | `member_removed` (`reason='leave'`) | `{targetDisplayName} left the group` |
 | `member_removed` (kick) | `{actorName} removed {targetDisplayName}` |
@@ -731,7 +852,7 @@ System messages MUST NOT surface their raw JSON `content` in the DM sidebar prev
 | `icon_changed` | `{actorName} updated the group icon` |
 | Unknown / malformed JSON | `System message` |
 
-`actorName` is resolved from the channel `members` roster by `lastMessage.userId`, falling back to the embedded `user` object on `DmMessageWithUser` payloads (used for federation bootstrap). System messages are NEVER prefixed with `${sender}: ` in group DMs — the rendered text already incorporates the actor.
+`actorName` is `dmSystemActor` (above). System messages are NEVER prefixed with `${sender}: ` in group DMs — the rendered text already incorporates the actor.
 
 User messages keep the existing behavior: text/attachment formatting via `formatDmPreview`, with a `${senderDisplayName}: ` prefix in group DMs when the author is not the current user.
 
@@ -741,7 +862,7 @@ The single source of truth on the client is `packages/web/src/utils/dmFormatters
 
 ### Instance-Local Creation
 
-System messages are NOT relayed via federation. Each instance creates its own independently:
+Membership and metadata system messages are NOT relayed via federation (a `space_invite` is, as a message; see "The content contract"). Each instance creates its own independently:
 
 - **Origin instance:** Creates in the REST endpoint, broadcasts to local members only (group DM creation) or all local members (incremental add/leave)
 - **Receiving instance:** Creates in the federation event processor, broadcasts to local members
@@ -789,7 +910,7 @@ const isLocalMember = (u: { homeInstance?: string | null }) =>
 
 | Action | Behavior |
 |--------|----------|
-| `addDmChannel(channel, origin?)` | Prepends to `dmChannels`, deduplicates by ID, records origin in `channelOriginMap` |
+| `upsertCopy(origin, channel, keySource)` (`dmConversations.ts`) | Adds or replaces the copy of a conversation from one origin under its key; `dmChannels`, `channelOriginMap` and the alternatives index are derived from the conversations, not written directly. Returns the pinned copy's channel id |
 | `removeDmChannel(id)` | Filters from `dmChannels`, cleans up unread/read state via `chatStore.removeChannelStates()` |
 | `addDmMember(dmChannelId, user)` | Appends user to channel's `members` array (dedup by ID) |
 | `removeDmMember(dmChannelId, userId)` | Filters user from channel's `members` array (reused for kick) |
@@ -800,20 +921,20 @@ const isLocalMember = (u: { homeInstance?: string | null }) =>
 | `findExistingDmForUser(targetUser)` | Scans `dmChannels` for a 2-member DM where the other member's `homeUserId` matches the target's `homeUserId` |
 | `upsertUserView(user, deliveringOrigin)` | Inserts/updates the user-view cache under the home-wins preference rule. Called for every DM member surface (kept AND skipped channels) so render sites surface the home view even when first-wins channel dedup discarded the home payload. See `client-federation.md` §3 "User View Cache" |
 
-#### Owner-Only Routing Helper
+#### Owner-Only Requests (`utils/groupDmOwnerActions.ts`)
 
-```typescript
-// spaceStore.ts (exported, paired with getChannelOrigin)
-export function getOwnerInstanceForDm(channelId: string): string;
-```
+`updateGroupDmMetadata(channelId, body)`, `kickFromGroupDm(channelId, member)` and `transferGroupDmOwnership(channelId, member)` are the only way the client makes owner-only group DM requests. Each goes to the owner's home instance (`getOwnerInstanceForDm(channelId)`, the channel's `ownerHomeInstance`), so the relay event it causes comes from the instance receivers accept it from, and names things as that instance's own copy does:
 
-Returns the channel's `ownerHomeInstance`. Used by all owner-only DM operations (`updateMetadata`, `kickMember`, `transferOwnership`) to route requests via `getApiForOrigin(getOwnerInstanceForDm(channelId))`. Distinct from `getChannelOrigin`, which returns the channel's pinned serving origin (where the WS connection mirrors the channel) — these can diverge after a manual ownership transfer. Non-owner operations (message send, leave, close, typing, reactions, read-state acks) keep routing via `getChannelOrigin`. See "Historical Bugs" for the latent post-transfer routing concern this helper closes.
+- the conversation by that instance's copy (`dmCopyIdOnOrigin`), since the row the client shows may be another instance's copy;
+- the member by their local id when the owner's instance is the shown copy's, and otherwise by home identity: `homeUserId`/`homeInstance` for a member homed elsewhere, and the shown instance's id at its host for a member native to it. The API client's owner methods take this as a `DmMemberTarget`.
+
+When the owner's instance is not connected, or does not list the conversation, the request is refused with `OwnerInstanceUnavailableError` (a translated `dm:ownerActions.*` message) and nothing is sent anywhere. `getOwnerInstanceForDm` is distinct from `getChannelOrigin`, the pinned serving origin; they diverge after a manual ownership transfer. Non-owner operations (message send, leave, close, typing, reactions, read-state acks) keep routing via `getChannelOrigin`.
 
 ### WebSocket Event Handlers (`useWebSocket.ts`)
 
 | WS Event | Handler |
 |----------|---------|
-| `dm_channel_created` | Normalize remote user assets, upsert each member into `userViews`, call `addDmChannel(channel, origin)` |
+| `dm_channel_created` | Normalize remote user assets, upsert each member into `userViews`, add the copy through the DM merge module (`upsertCopy(origin, channel, 'stated')`, `dmConversations.ts`) |
 | `dm_channel_closed` | Call `removeDmChannel(dmChannelId)` |
 | `dm_channel_updated` | Call `updateDmMetadata(dmChannelId, { name, icon })` |
 | `dm_member_added` | Normalize remote user assets, upsert into `userViews`, call `addDmMember(dmChannelId, user)` |
@@ -835,9 +956,10 @@ Returns the channel's `ownerHomeInstance`. Used by all owner-only DM operations 
 - Shows the caller's friends list, filtered by search query
 - Excludes current DM members (shown as "Already in this DM")
 - Enforces 10-member cap in the UI (`remainingSlots` calculation)
+- Both requests go to `getFriendsHomeOrigin()` (`instanceStore.ts`): the instance whose friend list the server checks them against. That is the page's instance for a native account, and the connected true home for a federated account signed in to another instance (`erin@nova` on orbit), whose friendships with the home's own users exist only at home (#391; before, the request went to the page's instance, which answered `not_a_friend`). With no live session on the true home it is the page's instance, which applies the friendships it holds. The conversation is named by that instance's copy (`dmCopyOnOrigin`) and each person as that instance knows them (`personRequest(row, origin, home)`); a friend it cannot name (a legacy stub another instance issued) fails the request with "Failed to add members" before anything is sent. A created group is added as that instance's copy (`upsertDmCopy(home, …)`).
 - Two creation paths:
-  - **1-on-1 DM upgrade:** If `dmChannel.ownerId` is null, calls `api.dm.createGroup()` with the existing other member + selected friends + `fromDmChannelId`
-  - **Existing group DM:** Calls `api.dm.addMember()` sequentially for each selected friend
+  - **1-on-1 DM upgrade:** If `dmChannel.ownerId` is null, calls `createGroup()` with the existing other member + selected friends + `fromDmChannelId` (the home's copy, when it holds one)
+  - **Existing group DM:** Calls `addMember()` sequentially for each selected friend on the home's copy; without one it fails with "Failed to add members"
 
 ---
 
@@ -909,9 +1031,13 @@ const normalized = homeInstance.startsWith('http')
 - `limit`: 1-100, default 50
 - Results returned in chronological order (oldest first)
 
-### DM Channel List Sorting
+### DM Channel List
 
-`GET /api/dm` returns channels sorted by `lastMessage.createdAt` descending (newest activity first), falling back to `channel.createdAt` for channels with no messages.
+`GET /api/dm` returns the same entries as the `ready` payload's `dmChannels`: both call `loadOpenDmChannels()` (`utils/dmChannelWire.ts`). Every other emitter of a `DmChannel` (`dm_channel_created` on every path, the `POST /api/dm`, `POST /api/dm/group` and add-member payloads, re-attach) builds it with `loadDmChannelWire()`, which goes through the same `toDmChannelWire()`; without a message to deliver it uses the newest message's preview, so its payload equals the row's list entry. No `DmChannel` is built by hand. Every entry carries `id`, `federatedId`, `ownerId`, `ownerHomeUserId`, `ownerHomeInstance`, `createdAt`, `name`, `icon`, `metadataUpdatedAt`, `members` and `lastMessage`, with `null` (or `0` for `metadataUpdatedAt`) where the channel has no value. In the shared `DmChannel` type every field is required, nullable where the row can be null, so a payload that leaves one out does not compile. The last-message lookup is chunked by channel ids and runs as one grouped `MAX(created_at)` per chunk joined back to the rows, so any number of DMs stays under SQLite's limits and a long conversation costs one indexed pass, not one per message.
+
+Servers up to 1.6.1 built the list by hand and left out `federatedId`, the owner identity, `name`, `icon` and `metadataUpdatedAt`. A client connected to both instances of a conversation re-reads an instance's list to place a channel id it has not seen (`reloadDmsForOrigin`), and without the key it showed that instance's mirrored copy as a second row, once per conversation the instance mirrors. `reloadDmsForOrigin` still handles peers on those versions; see `client-federation.md` "WS event routing contract".
+
+The list is sorted by `lastMessage.createdAt` descending (newest activity first), falling back to `channel.createdAt` for channels with no messages.
 
 ---
 
@@ -923,7 +1049,7 @@ For full wire formats, see `docs/systems/websocket.md`.
 
 | Event | Direction | Triggered By |
 |-------|-----------|-------------|
-| `dm_channel_created` | S->C | Group DM bootstrap, new 1-on-1, soft-close reopen |
+| `dm_channel_created` | S->C | Group DM create and bootstrap, added member, reopen of a closed membership (including the first message of a new 1-on-1 for its recipient) |
 | `dm_channel_closed` | S->C | User closes DM, user leaves group |
 | `dm_channel_updated` | S->C | Group metadata (`name`/`icon`) updated; payload `{ dmChannelId, name, icon }` (no `metadataUpdatedAt` — server-side version vector only) |
 | `dm_member_added` | S->C | Incremental member add (not bootstrap) |

@@ -1,15 +1,21 @@
+import { useMentionComposer } from './useMentionComposer';
+import { useComposerMention } from './useComposerMention';
+import { MentionTextarea } from './MentionTextarea';
 import { layoutRect } from '../../platform/interfaceScale';
-import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
+import React, { useState, useRef, useCallback, useMemo, useEffect, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useChatStore } from '../../stores/chatStore';
-import { isDmChannel, getChannelOrigin, useSpaceStore } from '../../stores/spaceStore';
+import { isDmChannel, useIsDmChannel, getChannelOrigin, useSpaceStore } from '../../stores/spaceStore';
 import { wsSend } from '../../hooks/useWebSocket';
 import { MentionPopover } from './MentionPopover';
 import { TypingIndicator } from './TypingIndicator';
 import { InputPopover, type InputPopoverTab } from './InputPopover';
-import { AttachmentProgress } from './AttachmentProgress';
+import { StagedTransferTiles } from './StagedTransferTiles';
+import { ChatDropOverlay } from './ChatDropOverlay';
+import { useFileDropZone } from '../../hooks/useFileDropZone';
 import { hasPermissionBit, PermissionBits } from '../../utils/permissions';
-import { MAX_MESSAGE_LENGTH, type MemberWithUser } from '@backspace/shared';
+import { MAX_MESSAGE_LENGTH } from '@backspace/shared';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useUIStore } from '../../stores/uiStore';
 import { useComposerStore } from '../../stores/composerStore';
@@ -18,7 +24,9 @@ import { usePendingMessageStore } from '../../stores/pendingMessageStore';
 import { putHandle, supportsFsHandles, supportsDnDHandles } from '../../utils/idbHandles';
 import { useVisualViewportInset } from '../../hooks/useVisualViewportInset';
 import { useAuthStore } from '../../stores/authStore';
+import { selfIdentityOf } from '../../utils/identity';
 import { findLastOwnEditableMessage } from './messageEditing';
+import { describeError } from '../../i18n/errors';
 
 interface MessageInputProps {
   channelId: string;
@@ -32,12 +40,6 @@ interface MessageInputProps {
    * when the group has no `dm.name` set.
    */
   placeholder?: string;
-}
-
-interface MentionState {
-  query: string;
-  startIndex: number;
-  selectedIndex: number;
 }
 
 // Default tus expiration window if a transfer doesn't yet have one (24h).
@@ -64,22 +66,20 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
   // Transfer state — subscribe to the whole map so progress/state updates re-render
   const transfers = useTransferStore((s) => s.transfers);
   const startUpload = useTransferStore((s) => s.startUpload);
-  const pauseUpload = useTransferStore((s) => s.pauseUpload);
-  const resumeUpload = useTransferStore((s) => s.resumeUpload);
   const abortUpload = useTransferStore((s) => s.abortUpload);
 
   // UI-only state stays local
-  const [mentionState, setMentionState] = useState<MentionState | null>(null);
   const [activePopover, setActivePopover] = useState<InputPopoverTab | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const inputContainerRef = useRef<HTMLDivElement>(null);
+  useComposerMention(channelId, textareaRef);
+  const mentionAnchorRef = useRef<HTMLSpanElement>(null);
   // Note: this ref is intentionally typed `HTMLDivElement | null` (mutable
   // ref shape) rather than the more restrictive `RefObject<HTMLDivElement>`
   // because we assign to `.current` from a callback ref below — the
   // callback ref bridges the imperative `popoverAnchorRef` consumers
-  // (InputPopover / mention-popover anchoring) and the state-backed
+  // (InputPopover anchoring) and the state-backed
   // `composerEl` slot used by the clearance-measuring effect.
   const popoverAnchorRef = useRef<HTMLDivElement | null>(null);
 
@@ -89,12 +89,12 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
   const previewUrlsRef = useRef<Map<string, string>>(new Map());
 
   const sendMessage = useChatStore((s) => s.sendMessage);
-  const chatReplyTo = useChatStore((s) => s.replyTo);
+  const returnToPresent = useChatStore((s) => s.returnToPresent);
+  // This channel's reply only: reply state is per channel (#390).
+  const chatReplyTo = useChatStore((s) => s.replyTargets.get(channelId) ?? null);
   const chatSetReplyTo = useChatStore((s) => s.setReplyTo);
   const editingMessageId = useChatStore((s) => s.editingMessageId);
   const setEditingMessage = useChatStore((s) => s.setEditingMessage);
-  const currentUser = useAuthStore((s) => s.user);
-  const members = useSpaceStore((s) => s.members);
 
   const addToast = useUIStore((s) => s.addToast);
   const appendBubble = usePendingMessageStore((s) => s.append);
@@ -106,9 +106,10 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
 
   // Permission gating: DM channels always allow sending; space channels check SEND_MESSAGES
   const channelPerms = useSpaceStore((s) => s.channelPermissions.get(channelId));
-  const isDm = isDmChannel(channelId);
-  const canSendMessages = isDm || hasPermissionBit(channelPerms, PermissionBits.SEND_MESSAGES);
-  const canAttachFiles = isDm || hasPermissionBit(channelPerms, PermissionBits.ATTACH_FILES);
+  // Undefined until the ready that lists the channel: nothing can be routed yet, so the composer stays locked.
+  const isDm = useIsDmChannel(channelId);
+  const canSendMessages = isDm === true || hasPermissionBit(channelPerms, PermissionBits.SEND_MESSAGES);
+  const canAttachFiles = isDm === true || hasPermissionBit(channelPerms, PermissionBits.ATTACH_FILES);
 
   // Derive staged transfers from composerStore staged ids + transferStore map
   const stagedTransfers: Transfer[] = useMemo(() => {
@@ -121,6 +122,9 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
   }, [composerState.stagedTransferIds, transfers]);
 
   const draftText = composerState.draftText;
+  const { mentionState, setMentionState, mentionMatches, mentionModel, modelFor,
+    selectMention, handleMentionKey, updateMention } = useMentionComposer({ channelId, draftText, textareaRef });
+
   const remaining = MAX_MESSAGE_LENGTH - draftText.length;
   const isOverLimit = remaining < 0;
 
@@ -145,9 +149,9 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
   useEffect(() => {
     setActivePopover(null);
     setMentionState(null);
-  }, [channelId]);
+  }, [channelId, setMentionState]);
 
-  // Sync chatStore.replyTo into composerStore so reload restores it.
+  // Sync this channel's chatStore reply target into composerStore so reload restores it.
   // chatStore holds the live MessageWithUser; composerStore stores a flat snapshot.
   //
   // First-mirror-per-channel guard: chatStore is not persisted, so on a fresh
@@ -194,19 +198,6 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
       }
     }
   }, [stagedTransfers, addToast, t]);
-
-  // Filter members for the mention popover (used for keyboard nav clamping)
-  const filteredMembers = useMemo(() => {
-    if (!mentionState) return [];
-    const q = mentionState.query.toLowerCase();
-    return members
-      .filter((m) => {
-        const name = (m.user.displayName ?? m.user.username).toLowerCase();
-        const username = m.user.username.toLowerCase();
-        return name.includes(q) || username.includes(q);
-      })
-      .slice(0, 8);
-  }, [members, mentionState]);
 
   const handleTyping = useCallback(() => {
     if (typingTimeoutRef.current) return;
@@ -310,9 +301,12 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
   }, []);
 
   const handleSubmit = async (): Promise<void> => {
-    const trimmed = draftText.trim();
-    if (!trimmed && stagedTransfers.length === 0) return;
-    if (isOverLimit) return;
+    // Read the live draft: another Enter may arrive before React re-renders.
+    const composer = useComposerStore.getState().get(channelId);
+    const submittedDraft = composer.draftText;
+    const trimmed = submittedDraft.trim();
+    if (!trimmed && composer.stagedTransferIds.length === 0) return;
+    if (submittedDraft.length > MAX_MESSAGE_LENGTH) return;
 
     // Block submission when ANY staged transfer is in a non-shippable state
     // (failed/aborted) — those would prevent the bubble from ever resolving.
@@ -331,20 +325,21 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
     }
 
     if (stagedTransfers.length === 0) {
-      // Text-only path — preserve the legacy optimistic-message flow
+      // Consume the draft synchronously; network completion must not erase newer typing.
+      clearComposer(channelId);
       try {
-        await sendMessage(channelId, trimmed);
-        // Clear draft + reply for this channel
-        clearComposer(channelId);
-        chatSetReplyTo(null);
+        const sending = sendMessage(channelId, trimmed);
         // Reset textarea height + focus
         if (textareaRef.current) {
           textareaRef.current.style.height = 'auto';
           textareaRef.current.focus();
         }
+        await sending;
       } catch (err) {
-        const msg = err instanceof Error ? err.message : t('chat:composer.sendFailed');
-        addToast(msg, 'warning');
+        // Keep both the failed text and anything typed while the request was pending.
+        const currentDraft = useComposerStore.getState().get(channelId).draftText;
+        setDraft(channelId, submittedDraft + (currentDraft ? '\n' + currentDraft : ''));
+        addToast(describeError(err), 'warning');
       }
       return;
     }
@@ -362,6 +357,9 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
       .filter((x): x is number => typeof x === 'number' && x > 0);
     const tusExpiresAt = expirations.length > 0 ? Math.min(...expirations) : fallbackExpires;
 
+    // As for a text send (chatStore.sendMessage): sending from a window of
+    // older history goes back to the present, where the message will appear.
+    void returnToPresent(channelId);
     appendBubble({
       clientId,
       channelId,
@@ -377,7 +375,7 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
     // Detach the staged transfers from the composer (they're now owned by the bubble)
     // and clear the draft + reply for this channel.
     clearComposer(channelId);
-    chatSetReplyTo(null);
+    chatSetReplyTo(channelId, null);
 
     // Reset textarea height + focus
     if (textareaRef.current) {
@@ -386,60 +384,10 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
     }
   };
 
-  const selectMention = useCallback(
-    (member: MemberWithUser) => {
-      if (!mentionState) return;
-      const textarea = textareaRef.current;
-      const cursorPos = textarea?.selectionStart ?? draftText.length;
-      const before = draftText.slice(0, mentionState.startIndex);
-      const after = draftText.slice(cursorPos);
-      const insertion = `<@${member.userId}> `;
-      const newContent = before + insertion + after;
-      setDraft(channelId, newContent);
-      setMentionState(null);
-
-      // Restore cursor position after React re-renders
-      const newCursorPos = before.length + insertion.length;
-      requestAnimationFrame(() => {
-        if (textarea) {
-          textarea.focus();
-          textarea.selectionStart = newCursorPos;
-          textarea.selectionEnd = newCursorPos;
-        }
-      });
-    },
-    [mentionState, draftText, setDraft, channelId],
-  );
-
   const handleKeyDown = (e: React.KeyboardEvent): void => {
-    // Mention popover keyboard navigation
-    if (mentionState && filteredMembers.length > 0) {
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        setMentionState((prev) =>
-          prev ? { ...prev, selectedIndex: Math.min(prev.selectedIndex + 1, filteredMembers.length - 1) } : null,
-        );
-        return;
-      }
-      if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        setMentionState((prev) =>
-          prev ? { ...prev, selectedIndex: Math.max(prev.selectedIndex - 1, 0) } : null,
-        );
-        return;
-      }
-      if (e.key === 'Enter' || e.key === 'Tab') {
-        e.preventDefault();
-        const selected = filteredMembers[mentionState.selectedIndex];
-        if (selected) selectMention(selected);
-        return;
-      }
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setMentionState(null);
-        return;
-      }
-    }
+    // IME confirmation must not select a candidate or send the message.
+    if (e.nativeEvent.isComposing) return;
+    if (handleMentionKey(e)) return;
 
     const isPlainArrowUp = e.key === 'ArrowUp'
       && !e.altKey
@@ -456,7 +404,8 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
       // Read the list on demand: subscribing to it would re-render the composer
       // on every incoming message, and the shortcut only needs it at keypress time.
       const channelMessages = useChatStore.getState().messages.get(channelId) ?? [];
-      const message = findLastOwnEditableMessage(channelMessages, currentUser);
+      const { user, myRowIds } = useAuthStore.getState();
+      const message = findLastOwnEditableMessage(channelMessages, getChannelOrigin(channelId), selfIdentityOf(user, myRowIds));
       if (message) {
         e.preventDefault();
         setActivePopover(null);
@@ -483,9 +432,11 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
     }
   };
 
-  const handleDrop = (e: React.DragEvent): void => {
-    e.preventDefault();
-    const items = e.dataTransfer.items;
+  // Called from the region's native `drop` (useFileDropZone), which already
+  // prevented the default. Everything that needs the DataTransfer is read
+  // synchronously here: it is empty once the event has finished dispatching.
+  const handleDrop = (dataTransfer: DataTransfer): void => {
+    const items = dataTransfer.items;
     const useDndHandles = supportsDnDHandles();
 
     if (useDndHandles && items && items.length > 0) {
@@ -521,41 +472,14 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
     }
 
     // Fallback: plain Files list (Firefox/Safari)
-    const droppedFiles = Array.from(e.dataTransfer.files);
+    const droppedFiles = Array.from(dataTransfer.files);
     for (const file of droppedFiles) {
       void enqueueFile({ file });
     }
   };
 
-  const handleDragOver = (e: React.DragEvent): void => {
-    e.preventDefault();
-  };
-
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>): void => {
-    const value = e.target.value;
-    const cursorPos = e.target.selectionStart;
-    setDraft(channelId, value);
-
-    // Detect @mention trigger
-    const textBeforeCursor = value.slice(0, cursorPos);
-    const mentionMatch = textBeforeCursor.match(/@([^\s<]*)$/);
-
-    if (mentionMatch) {
-      const atIndex = cursorPos - mentionMatch[0].length;
-      // Only trigger at word boundary: start of input, after space, or after newline
-      const charBefore = atIndex > 0 ? value[atIndex - 1] : undefined;
-      if (charBefore === undefined || charBefore === ' ' || charBefore === '\n') {
-        setMentionState({
-          query: mentionMatch[1] ?? '',
-          startIndex: atIndex,
-          selectedIndex: 0,
-        });
-      } else {
-        setMentionState(null);
-      }
-    } else {
-      setMentionState(null);
-    }
+    updateMention(e);
 
     handleTyping();
 
@@ -572,22 +496,23 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
         setDraft(channelId, draftText + emoji.native);
         return;
       }
-      const start = textarea.selectionStart;
-      const end = textarea.selectionEnd;
-      const before = draftText.slice(0, start);
-      const after = draftText.slice(end);
-      const newContent = before + emoji.native + after;
+      // A selection that touches a mention replaces its whole token.
+      const { value: newContent, wireCursor } = mentionModel.replace({
+        start: textarea.selectionStart,
+        end: textarea.selectionEnd,
+        text: emoji.native,
+      });
       setDraft(channelId, newContent);
 
       // Restore cursor position after the emoji
-      const newCursorPos = start + emoji.native.length;
+      const newCursorPos = modelFor(newContent).toDisplay(wireCursor);
       requestAnimationFrame(() => {
         textarea.focus();
         textarea.selectionStart = newCursorPos;
         textarea.selectionEnd = newCursorPos;
       });
     },
-    [draftText, setDraft, channelId],
+    [draftText, setDraft, channelId, mentionModel, modelFor],
   );
 
   const handleGifSelect = useCallback(
@@ -595,9 +520,11 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
       // GIF picks bypass the staged-transfer pipeline — they're remote URLs,
       // not local files, and ship as plain content.
       setActivePopover(null);
-      void sendMessage(channelId, url);
+      void sendMessage(channelId, url).catch((error: unknown) => {
+        addToast(describeError(error), 'warning');
+      });
     },
-    [channelId, sendMessage],
+    [channelId, sendMessage, addToast],
   );
 
   const togglePopover = useCallback((tab: InputPopoverTab) => {
@@ -711,25 +638,44 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
   // the full composer once permissions resolve — we need to (re-)attach the
   // ResizeObserver at that moment.
   const [composerEl, setComposerEl] = useState<HTMLDivElement | null>(null);
-  useEffect(() => {
+  // The clearance for the live composer element. The variable is written on
+  // every change and removed only when the composer element goes away: the
+  // message list holds its view against it, and a removal, even one undone in
+  // the same task, lets the browser lay the list out at the 80 px fallback and
+  // clamp its scroll offset, which leaves the newest messages under the
+  // composer (issue #361, docs/systems/message-list.md "Bottom clearance").
+  const syncClearance = useCallback((el: HTMLDivElement) => {
+    const target = el.parentElement;
+    if (!target) return;
+    // Total clearance = composer height + bottom offset + 12 px gap.
+    // We measure the bubble's visual height (including replyTo banner +
+    // staged-attachment tiles + textarea autosize) plus the distance from
+    // the parent's bottom edge to the bubble's bottom edge (which folds
+    // in `var(--safe-bottom) + 6` on mobile or `12 px` on
+    // desktop, whichever the composer's `bottom` resolves to).
+    const composerRect = layoutRect(el.getBoundingClientRect());
+    const parentRect = layoutRect(target.getBoundingClientRect());
+    const bottomOffset = Math.max(0, parentRect.bottom - composerRect.bottom);
+    const clearance = `${Math.round(composerRect.height + bottomOffset + 12)}px`;
+    if (target.style.getPropertyValue('--composer-clearance') !== clearance) {
+      target.style.setProperty('--composer-clearance', clearance);
+    }
+  }, []);
+
+  // The region the variable was last written to. It is cleared only when the
+  // composer leaves that region (another region, or unmount), never between
+  // two elements of the same composer (the permission-denied bubble and the
+  // full one swap when channel permissions resolve).
+  const clearanceTargetRef = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
     if (!composerEl) return;
     const target = composerEl.parentElement;
     if (!target) return;
+    const previousTarget = clearanceTargetRef.current;
+    if (previousTarget && previousTarget !== target) previousTarget.style.removeProperty('--composer-clearance');
+    clearanceTargetRef.current = target;
     const el = composerEl;
-
-    const sync = () => {
-      // Total clearance = composer height + bottom offset + 12 px gap.
-      // We measure the bubble's visual height (including replyTo banner +
-      // staged-attachment tiles + textarea autosize) plus the distance from
-      // the parent's bottom edge to the bubble's bottom edge (which folds
-      // in `var(--safe-bottom) + 6` on mobile or `12 px` on
-      // desktop, whichever the composer's `bottom` resolves to).
-      const composerRect = layoutRect(el.getBoundingClientRect());
-      const parentRect = layoutRect(target.getBoundingClientRect());
-      const bottomOffset = Math.max(0, parentRect.bottom - composerRect.bottom);
-      const clearance = Math.round(composerRect.height + bottomOffset + 12);
-      target.style.setProperty('--composer-clearance', `${clearance}px`);
-    };
+    const sync = () => syncClearance(el);
 
     sync();
     const ro = new ResizeObserver(sync);
@@ -743,30 +689,35 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
     // updates with the layout, but if `MobileShell`'s height attribute
     // updates between paints, we want a same-frame re-measure.
     const vv = window.visualViewport;
-    const onVv = () => sync();
     if (vv) {
-      vv.addEventListener('resize', onVv);
-      vv.addEventListener('scroll', onVv);
+      vv.addEventListener('resize', sync);
+      vv.addEventListener('scroll', sync);
     }
 
     return () => {
       ro.disconnect();
       if (vv) {
-        vv.removeEventListener('resize', onVv);
-        vv.removeEventListener('scroll', onVv);
+        vv.removeEventListener('resize', sync);
+        vv.removeEventListener('scroll', sync);
       }
-      target.style.removeProperty('--composer-clearance');
     };
-    // Re-arm the observer / listeners when keyboard transitions or the
-    // composer's content materially changes — the dependency list is the
-    // set of inputs that can change the bubble's height or its bottom
-    // offset between renders. The ResizeObserver itself is what catches
-    // continuous textarea-autosize growth; these deps just ensure we're
-    // attached to the live element after a remount.
-  }, [composerEl, isMobile, keyboardOpen, textInputFocused, chatReplyTo, stagedTransfers.length]);
+  }, [composerEl, syncClearance]);
 
-  // Combined ref: keep `popoverAnchorRef` populated (InputPopover / mention
-  // popover anchor + scroll-into-view targets) AND notify the
+  useLayoutEffect(() => () => {
+    clearanceTargetRef.current?.style.removeProperty('--composer-clearance');
+    clearanceTargetRef.current = null;
+  }, []);
+
+  // The composer's `bottom` style and its content (reply banner, staged
+  // files) change between renders without necessarily resizing the element
+  // or its parent, so the observers above may not fire. Re-measure after
+  // each such render, before paint, without touching the observers.
+  useLayoutEffect(() => {
+    if (composerEl) syncClearance(composerEl);
+  }, [composerEl, syncClearance, isMobile, keyboardOpen, textInputFocused, chatReplyTo, stagedTransfers.length]);
+
+  // Combined ref: keep `popoverAnchorRef` populated (InputPopover anchor +
+  // scroll-into-view targets) AND notify the
   // `composerEl` state slot so the clearance-measuring effect can re-run
   // when the element materializes / changes between conditional render
   // branches.
@@ -775,12 +726,26 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
     setComposerEl(node);
   }, []);
 
+  // The whole chat region (the composer's parent: header, messages and composer)
+  // accepts dropped files, not just the input pill. An event on the pill bubbles
+  // to the region, so the pill carries no drop handlers of its own.
+  const dropRegion = composerEl?.parentElement ?? null;
+  const fileDragActive = useFileDropZone(dropRegion, {
+    enabled: canSendMessages && canAttachFiles,
+    onDrop: (dataTransfer) => {
+      handleDrop(dataTransfer);
+      textareaRef.current?.focus();
+    },
+  });
+
   if (!canSendMessages) {
     return (
       <div ref={setComposerRef} data-pip-obstacle="bottom" className={`visual-composer ${composerClass}`} style={composerStyle}>
         <div className="flex items-center justify-center py-[14px] px-4">
+          {/* While the channel is unknown (before its ready) nothing is refused yet:
+              the shell alone, a non-breaking space keeping its height. */}
           <span className="text-txt-tertiary text-[14px]">
-            {t('chat:composer.noPermission')}
+            {isDm === undefined ? '\u00a0' : t('chat:composer.noPermission')}
           </span>
         </div>
       </div>
@@ -788,6 +753,8 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
   }
 
   return (
+    <>
+    {fileDragActive && dropRegion && createPortal(<ChatDropOverlay />, dropRegion)}
     <div
       ref={setComposerRef}
       data-pip-obstacle="bottom"
@@ -818,7 +785,7 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
             </span>
           </div>
           <button
-            onClick={() => chatSetReplyTo(null)}
+            onClick={() => chatSetReplyTo(channelId, null)}
             className="text-txt-tertiary hover:text-txt-primary transition-colors"
             aria-label={t('chat:composer.cancelReply')}
           >
@@ -829,93 +796,23 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
         </div>
       )}
       <div
-        ref={inputContainerRef}
         className={`relative ${chatReplyTo ? 'rounded-b-lg' : ''} overflow-visible`}
-        onDrop={canAttachFiles ? handleDrop : undefined}
-        onDragOver={canAttachFiles ? handleDragOver : undefined}
       >
         {/* Mention autocomplete popover */}
-        {mentionState && filteredMembers.length > 0 && (
+        {mentionState && mentionMatches.length > 0 && (
           <MentionPopover
-            query={mentionState.query}
+            candidates={mentionMatches}
             selectedIndex={mentionState.selectedIndex}
             onSelect={selectMention}
-            anchorRef={inputContainerRef}
+            anchorRef={mentionAnchorRef}
           />
         )}
 
-        {/* Staged transfer tiles */}
-        {stagedTransfers.length > 0 && (
-          <div className="p-4 flex flex-wrap gap-4 bg-surface-channel/30">
-            {stagedTransfers.map((transfer) => {
-              const isImage = transfer.file.mimetype.startsWith('image/');
-              const isFinal = transfer.state === 'completed';
-              const showOverlay = transfer.state !== 'completed';
-              const previewUrl = previewUrlsRef.current.get(transfer.id);
-              return (
-                <div
-                  key={transfer.id}
-                  className="relative group bg-surface-channel rounded-lg p-2 max-w-[200px] shadow-elevation-low border border-border-hard overflow-hidden"
-                >
-                  {isImage ? (
-                    <div className="w-[150px] h-[150px] bg-surface-input/40 rounded flex items-center justify-center text-txt-tertiary overflow-hidden">
-                      {previewUrl ? (
-                        <img
-                          src={previewUrl}
-                          alt={transfer.file.name}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <svg className="w-10 h-10 opacity-60" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                        </svg>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2 text-sm text-txt-secondary py-4 px-2">
-                      <svg className="w-8 h-8 opacity-60" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                        />
-                      </svg>
-                      <span className="truncate max-w-[120px] font-medium">{transfer.file.name}</span>
-                    </div>
-                  )}
-
-                  {/* Overlay: progress / paused / failed indicator (driven by AttachmentProgress) */}
-                  {showOverlay && (
-                    <AttachmentProgress
-                      loaded={transfer.progress.loaded}
-                      total={transfer.progress.total}
-                      state={transfer.state}
-                      filename={transfer.file.name}
-                      size="tile"
-                      onPause={transfer.state === 'active' ? () => pauseUpload(transfer.id) : undefined}
-                      onResume={transfer.state === 'paused' ? () => void resumeUpload(transfer.id) : undefined}
-                      onAbort={() => removeStagedTransfer(transfer.id)}
-                    />
-                  )}
-
-                  {/* Final-state remove button (top-right rose chip) — only when completed */}
-                  {isFinal && (
-                    <button
-                      onClick={() => removeStagedTransfer(transfer.id)}
-                      className="absolute -top-2 -right-2 w-7 h-7 bg-accent-rose hover:bg-accent-rose/80 shadow-elevation-high rounded-lg flex items-center justify-center text-white transition-colors z-10"
-                      aria-label={t('chat:composer.removeAttachment')}
-                    >
-                      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-                        <path d="M5 2a1 1 0 011-1h4a1 1 0 011 1v1h3a1 1 0 110 2h-.08L13 14a2 2 0 01-2 2H5a2 2 0 01-2-2L2.08 5H2a1 1 0 110-2h3V2zm2 0v1h2V2H7z" />
-                      </svg>
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
+        <StagedTransferTiles
+          stagedTransfers={stagedTransfers}
+          previewUrls={previewUrlsRef.current}
+          onRemove={removeStagedTransfer}
+        />
 
         <div className="flex items-center gap-1 desktop:gap-0 pl-2 desktop:pl-[10px] pr-2 desktop:pr-1">
           {/* File attach button */}
@@ -946,9 +843,11 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
           />
 
           {/* Text input */}
-          <textarea
-            ref={textareaRef}
-            value={draftText}
+          <MentionTextarea
+            textareaRef={textareaRef}
+            mentionAnchorRef={mentionAnchorRef}
+            mentionStart={mentionState?.startIndex}
+            model={mentionModel}
             onChange={handleChange}
             onKeyDown={handleKeyDown}
             onPaste={canAttachFiles ? handlePaste : undefined}
@@ -958,7 +857,7 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
                 ? t('chat:composer.placeholder.dm', { name: channelName.slice(1) })
                 : t('chat:composer.placeholder.channel', { name: channelName }))
             }
-            className="input-embedded flex-1 py-[10px] px-1 resize-none text-[15px] leading-[1.375rem] max-h-[calc(50*var(--app-vh))] scrollbar-thin"
+            className="input-embedded relative block w-full py-[10px] px-1 resize-none text-[15px] leading-[1.375rem] max-h-[calc(50*var(--app-vh))] scrollbar-thin"
             rows={1}
           />
 
@@ -1038,5 +937,6 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
         </div>
       </div>
     </div>
+    </>
   );
 }

@@ -27,7 +27,9 @@
     "userVolume": "用户音量"
   },
   "incomingCall": {
-    "status": "收到语音通话来电…"
+    "status": "收到语音通话来电…",
+    "notificationTitle": "来电",
+    "notificationBody": "{{name}} 正在呼叫您"
   },
   "grid": {
     "waitingForOthers": "正在等待其他人加入…",
@@ -106,6 +108,7 @@
   },
   "streamSettings": {
     "title": "推流设置",
+    "hostLimits": "限制由 {{host}} 设定",
     "resolution": "分辨率",
     "frameRate": "帧率",
     "contentMode": "内容模式",
@@ -122,12 +125,24 @@
     "custom": "自定义",
     "auto": "自动",
     "customBitrateDisabled": "管理员已禁用自定义码率",
+    "customBitrateDisabledByHost": "{{host}} 已禁用自定义码率",
     "systemAudio": "系统音频",
     "chromeEchoNote": "当捕获类型支持时，Chrome 可以排除 Backspace 自身的音频",
     "electronWindowsAudioNote": "当不支持 restrictOwnAudio 时，Windows 环回可能会捕获通话音频",
     "electronMacAudioNote": "macOS 13+ 需要“屏幕与系统音频录制”权限",
     "electronLinuxAudioNote": "Linux 需要 PulseAudio 兼容性；Backspace 音频也可能会被捕获",
+    "systemAudioNote": {
+      "excluded": "观看者能听到你电脑的声音，但听不到语音聊天和其他 Backspace 音频。",
+      "excludedMac": "观看者能听到你 Mac 的声音，但听不到语音聊天和其他 Backspace 音频。macOS 会请求“屏幕与系统音频录制”权限。",
+      "includedWindows": "此 Windows 版本会共享全部声音，包括语音聊天：观看者会听到自己的声音。在 Windows 11 上，Backspace 自身的音频会被排除。",
+      "includedMac": "此 macOS 版本会共享全部声音，包括语音聊天：观看者会听到自己的声音。在 macOS 14.2 及更高版本上，Backspace 自身的音频会被排除。macOS 会请求“屏幕与系统音频录制”权限。",
+      "includedLinux": "Linux 会共享全部声音，包括语音聊天：观看者会听到自己的声音。需要 PulseAudio，或带 pipewire-pulse 的 PipeWire。",
+      "unavailableMac": "系统音频需要 macOS 13 或更高版本。"
+    },
     "systemAudioStartFailed": "无法携带系统音频启动推流。如果此平台不支持，请关闭共享系统音频。",
+    "systemAudioAddFailed": "无法将系统音频添加到直播中。",
+    "systemAudioAdding": "正在添加系统音频…",
+    "systemAudioLiveUnavailable": "系统音频只能在开始直播时添加。请重新开始直播以包含系统音频。",
     "softwareH264Fallback": "硬件 H264 编码不可用。正在使用软件 OpenH264；切换为 VP9 可能会获得更好的性能。",
     "degradation": {
       "maintainResolution": "保持分辨率",
@@ -243,5 +258,15 @@
     "shareScreen": "共享屏幕",
     "stopSharingScreen": "停止共享屏幕",
     "disconnect": "断开通话"
+  },
+  "connectLocked": "您没有连接到此频道的权限",
+  "micPrearm": {
+    "denied": "麦克风访问被拒绝。您已以收听者身份加入。点按“允许麦克风权限”以授予访问权限。",
+    "notFound": "未检测到麦克风。您已以收听者身份加入。"
+  },
+  "micRetry": {
+    "stillDenied": "麦克风访问仍被拒绝。请在浏览器或设备设置中允许此网站使用麦克风。",
+    "notFound": "未检测到麦克风。",
+    "failed": "无法访问麦克风。"
   }
 }

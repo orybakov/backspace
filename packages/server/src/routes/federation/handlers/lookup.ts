@@ -4,6 +4,7 @@ import { and, eq, isNull, or } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { isLookupRateLimited } from '../rateLimits.js';
 import { authenticateS2SPeer } from './s2sAuth.js';
+import { relayHandleOf } from '../stubName.js';
 
 export function registerLookupRoutes(app: FastifyInstance): void {
   // ─── POST /api/federation/users/lookup ─────────────────────────────────────
@@ -60,7 +61,7 @@ export function registerLookupRoutes(app: FastifyInstance): void {
         found: true,
         user: {
           homeUserId: user.id,
-          username: user.username,
+          username: relayHandleOf(user) ?? user.username,
           profile: {
             displayName: user.displayName,
             avatar: user.avatar,
@@ -78,9 +79,11 @@ export function registerLookupRoutes(app: FastifyInstance): void {
 
   // ─── POST /api/federation/users/by-home-id ──────────────────────────────────
   // Server-to-server: reverse-lookup a homeUserId to its canonical username +
-  // profile snapshot. Used by the stub-username backfill worker on peers that
-  // hold legacy snowflake-named replicas of users now visible by their real
-  // handle. Same auth+rate-limit shape as /users/lookup.
+  // versioned profile. Peers ask it when they create a row for one of our
+  // users, on activation for rows with a placeholder or pre-1.8 suffixed name
+  // or no profile version, from client DM routes and on re-attach; they apply
+  // the answer as they apply a `profile_update`. Same auth+rate-limit shape
+  // as /users/lookup.
   app.post<{ Body: { homeUserId?: unknown } }>(
     '/api/federation/users/by-home-id',
     { bodyLimit: 4 * 1024 },
@@ -126,7 +129,10 @@ export function registerLookupRoutes(app: FastifyInstance): void {
         found: true,
         user: {
           homeUserId: user.homeUserId ?? user.id,
-          username: user.username,
+          // The handle the caller names its row after (`handleFromHint`). For
+          // a detached account homed here it is not the login name, which
+          // keeps its former home (`relayHandleOf`).
+          username: relayHandleOf(user) ?? user.username,
           profile: {
             displayName: user.displayName,
             avatar: user.avatar,
@@ -134,6 +140,11 @@ export function registerLookupRoutes(app: FastifyInstance): void {
             status: user.status as 'online' | 'idle' | 'dnd' | 'offline' | null,
             banner: user.banner,
             bio: user.bio,
+            accentColor: user.accentColor,
+            // The version `profile_update` carries. A profile never edited
+            // has none stored; it is the one the account was created with,
+            // so its creation time orders it before every later edit.
+            profileUpdatedAt: user.profileUpdatedAt ?? user.createdAt,
             profileStyle: decodeProfileStyle(user.profileStyle),
             cosmetics: readCosmetics(user.cosmetics),
           },

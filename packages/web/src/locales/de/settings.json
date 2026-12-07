@@ -178,6 +178,13 @@
         "description": "Aus (Standard): nur Direktnachrichten und Nachrichten, die dich erwähnen. An: jeder Kanal."
       }
     },
+    "pip": {
+      "sectionTitle": "Schwebefenster",
+      "showOnSwitch": {
+        "label": "Schwebefenster während Anrufen anzeigen",
+        "description": "Wenn du in einem Sprachkanal oder Anruf bist und dir etwas anderes ansiehst, bleibt der Anruf in einem kleinen Fenster sichtbar."
+      }
+    },
     "processing": {
       "sectionTitle": "Sprachverarbeitung",
       "noiseSuppression": {
@@ -257,7 +264,8 @@
     "details": {
       "sectionTitle": "Konto",
       "status": {
-        "label": "Status"
+        "label": "Status",
+        "homeUnavailable": "Dein Status wird auf {{host}} gespeichert. Verbinde dich mit {{host}}, um ihn zu ändern."
       },
       "customStatus": {
         "label": "Eigener Status",

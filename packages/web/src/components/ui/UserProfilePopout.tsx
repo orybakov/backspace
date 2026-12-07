@@ -3,49 +3,73 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFormatters } from '../../i18n/formatters';
 import { useNavigate } from 'react-router-dom';
-import ReactMarkdown from 'react-markdown';
 import type { User } from '@backspace/shared';
 import { Avatar } from '../ui/Avatar';
 import { Username } from '../ui/Username';
-import { useSpaceStore, getApiForOrigin, resolveUserOrigin } from '../../stores/spaceStore';
+import { ProfileBio } from './ProfileBio';
+import { useSpaceStore } from '../../stores/spaceStore';
 import { api } from '../../api/client';
-import { useUIStore } from '../../stores/uiStore';
+import { useSelfIdentity } from '../../stores/authStore';
+import { openDirectMessage } from '../../utils/openDirectMessage';
+import { describeError } from '../../i18n/errors';
+import { useUIStore, type ProfileMemberContext } from '../../stores/uiStore';
 import { getAvatarGradient, adjustColor, mutedGradient } from '../../utils/gradients';
-import { parseFederatedUsername } from '../../utils/identity';
+import { isMine, parseFederatedUsername } from '../../utils/identity';
 import { useCanonicalUserView } from '../../utils/userViewLookup';
 import { loadFederatedMutuals } from '../../utils/mutuals';
+import { replaceEmojiShortcodes, useEmojiShortcodeNames } from '../../utils/emojiShortcodes';
 import { computeFloatingPosition, type AnchorRect, type Placement } from '../../hooks/useFloatingPosition';
+import { useProfileMemberRoles } from '../../hooks/useProfileMember';
+import { useShownStatus } from '../../hooks/useShownStatus';
+import { viewerCanEditMemberRoles } from '../../utils/roleHierarchy';
+import { ProfileRoles } from './ProfileRoles';
+import { ProfileSpaceNickname } from './ProfileSpaceNickname';
 
 /** Gap between the card and the element it was opened from. */
 const ANCHOR_OFFSET = 8;
 
 interface UserProfilePopoutProps {
   user: User;
+  /** The instance that issued `user` ('' = the page's own). */
+  origin: string;
   onClose: () => void;
   /** Rect of the element the card was opened from. */
   anchor: AnchorRect;
   placement?: Placement;
+  /** The space member the card was opened for; shows their roles in that space. */
+  member?: ProfileMemberContext | null;
 }
 
-export function UserProfilePopout({ user: propUser, onClose, anchor, placement = 'right' }: UserProfilePopoutProps) {
+export function UserProfilePopout({ user: propUser, origin, onClose, anchor, placement = 'right', member = null }: UserProfilePopoutProps) {
+  useEmojiShortcodeNames();
   const { t } = useTranslation(['social', 'common']);
   const navigate = useNavigate();
   const f = useFormatters();
-  const addDmChannel = useSpaceStore((s) => s.addDmChannel);
   const openModal = useUIStore((s) => s.openModal);
-  // Resolve to the best-known view of this user from the userViews cache.
-  // The prop frequently arrives as a federated stub (when the carrying DM
-  // came from a sibling instance that won the populateFromReady dedup race);
-  // routing through the cache surfaces the home view when one is loaded.
-  // Identity fields (id, homeUserId, homeInstance) are preserved across
-  // canonicalization, so write-payload code paths below remain correct.
-  const user = useCanonicalUserView(propUser);
+  const addToast = useUIStore((s) => s.addToast);
+  // How this person looks at best (the userViews cache). The prop can be a
+  // copy from another instance; the cache surfaces their home's view. The
+  // row's identity fields and `origin` stay what every request below uses.
+  const user = useCanonicalUserView(propUser, origin);
   const { baseName, domain } = parseFederatedUsername(user.username);
   const displayName = user.displayName ?? baseName;
   const presentation = profilePresentation(user);
+  const shownStatus = useShownStatus(user, origin, user.status);
+  const self = useSelfIdentity();
+  const isYou = isMine(user, origin, self);
 
-  const origin = resolveUserOrigin(user);
-  const userApi = getApiForOrigin(origin);
+  const roles = useProfileMemberRoles(member);
+  const isMobile = useUIStore((s) => s.isMobile);
+  // Edit Roles opens the member role editor, which is desktop-only. It is
+  // offered by the rule the editor gates with (permissions.md, "Role
+  // hierarchy"), read from the loaded space the card was opened in.
+  const canEditRoles = useSpaceStore((s) => {
+    if (!member || s.currentSpaceId !== member.spaceId) return false;
+    const space = s.spaces.find((sp) => sp.id === member.spaceId);
+    const target = s.members.find((m) => m.userId === member.userId);
+    if (!space || !target) return false;
+    return viewerCanEditMemberRoles(space, s.members, s.roles, s.spacePermissions.get(space.id), target);
+  }) && !isMobile;
 
   const [mutualCounts, setMutualCounts] = useState<{ friends: number; spaces: number } | null>(null);
 
@@ -90,30 +114,24 @@ export function UserProfilePopout({ user: propUser, onClose, anchor, placement =
 
   const handleSendMessage = async () => {
     try {
-      const existing = useSpaceStore.getState().findExistingDmForUser(user);
-      if (existing) {
-        useUIStore.getState().setShowDms(true);
-        onClose();
-        navigate(`/channels/@me/${existing.dm.id}`);
-        return;
-      }
-      const channel = await api.dm.create({
-        userId: user.homeInstance ? undefined : user.id,
-        homeUserId: user.homeUserId ?? undefined,
-        homeInstance: user.homeInstance ?? undefined,
-      });
-      addDmChannel(channel);
+      const rowId = await openDirectMessage(user, origin);
       useUIStore.getState().setShowDms(true);
       onClose();
-      navigate(`/channels/@me/${channel.id}`);
+      navigate(`/channels/@me/${rowId}`);
     } catch (err) {
-      console.error('Failed to create DM channel:', err);
+      addToast(t('social:sendMessage.failed', { reason: describeError(err) }), 'warning');
     }
   };
 
   const handleViewFullProfile = () => {
     onClose();
-    openModal('userProfile', { userId: user.id, user, origin });
+    openModal('userProfile', { userId: user.id, user, origin, member });
+  };
+
+  const handleEditRoles = () => {
+    if (!member) return;
+    onClose();
+    openModal('memberRoles', { spaceId: member.spaceId, userId: member.userId });
   };
 
   const handleAvatarClick = (event: React.MouseEvent) => {
@@ -121,9 +139,10 @@ export function UserProfilePopout({ user: propUser, onClose, anchor, placement =
     handleViewFullProfile();
   };
 
-  // Banner display
+  // Banner display. Another instance's assets arrive as absolute URLs
+  // (`normalizeUserAssets`); a bare filename is the page's own instance's.
   const bannerSrc = user.banner
-    ? (user.banner.startsWith('http') || user.banner.startsWith('/') ? user.banner : userApi.uploads.url(user.banner))
+    ? (user.banner.startsWith('http') || user.banner.startsWith('/') ? user.banner : api.uploads.url(user.banner))
     : null;
   const bannerFallback = user.accentColor
     ? mutedGradient(user.accentColor, adjustColor(user.accentColor, -40))
@@ -164,7 +183,7 @@ export function UserProfilePopout({ user: propUser, onClose, anchor, placement =
           src={user.avatar}
           name={displayName}
           size={80}
-          status={user.status as 'online' | 'idle' | 'dnd' | 'offline' | null}
+          status={shownStatus}
           userId={user.homeUserId ?? user.id}
           user={user}
           profileFrame={presentation.frame}
@@ -175,16 +194,14 @@ export function UserProfilePopout({ user: propUser, onClose, anchor, placement =
 
         {/* Name & info */}
         <div>
-          <Username
-            username={user.displayName ?? baseName}
-            className="profile-name text-[16px] font-semibold leading-tight"
-          />
+          <ProfileSpaceNickname member={member} />
+          <span className="profile-name text-[16px] font-semibold leading-tight">{displayName}</span>
           <div className="text-[13px] text-txt-tertiary">
             <Username username={user.username} showAt className="text-[13px] text-txt-tertiary" />
           </div>
           {user.customStatus && (
             <div className="profile-custom-status text-[13px] text-txt-secondary italic mt-1">
-              {user.customStatus}
+              {replaceEmojiShortcodes(user.customStatus)}
             </div>
           )}
         </div>
@@ -197,20 +214,15 @@ export function UserProfilePopout({ user: propUser, onClose, anchor, placement =
               <span className="text-[11px] uppercase tracking-wide font-semibold text-txt-tertiary">
                 {t('social:profile.aboutMe')}
               </span>
-              <div className="text-[13px] text-txt-secondary mt-1 whitespace-pre-wrap break-words leading-relaxed [&_strong]:font-semibold [&_strong]:text-txt-primary [&_em]:italic [&_a]:text-accent-primary [&_a]:underline">
-                <ReactMarkdown
-                  allowedElements={['p', 'strong', 'em', 'a', 'br']}
-                  unwrapDisallowed
-                  components={{
-                    a: ({ href, children }) => (
-                      <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
-                    ),
-                  }}
-                >
-                  {user.bio}
-                </ReactMarkdown>
-              </div>
+              <ProfileBio bio={user.bio} />
             </div>
+          </>
+        )}
+
+        {roles.length > 0 && (
+          <>
+            <div className="border-t border-white/[0.06] my-3" />
+            <ProfileRoles roles={roles} />
           </>
         )}
 
@@ -241,13 +253,23 @@ export function UserProfilePopout({ user: propUser, onClose, anchor, placement =
           )}
         </div>
 
-        {/* Actions */}
-        <button
-          onClick={handleSendMessage}
-          className="w-full mt-3 py-2 rounded-lg text-[13px] font-medium text-txt-primary bg-white/[0.06] hover:bg-white/[0.10] border border-white/[0.08] transition-colors"
-        >
-          {t('social:profile.sendMessage')}
-        </button>
+        {/* Actions. Nobody sends themselves a message. */}
+        {!isYou && (
+          <button
+            onClick={handleSendMessage}
+            className="w-full mt-3 py-2 rounded-lg text-[13px] font-medium text-txt-primary bg-white/[0.06] hover:bg-white/[0.10] border border-white/[0.08] transition-colors"
+          >
+            {t('social:profile.sendMessage')}
+          </button>
+        )}
+        {canEditRoles && (
+          <button
+            onClick={handleEditRoles}
+            className="w-full mt-1.5 py-2 rounded-lg text-[13px] font-medium text-txt-secondary hover:text-txt-primary bg-transparent hover:bg-white/[0.04] transition-colors"
+          >
+            {t('social:profile.editRoles')}
+          </button>
+        )}
         <button
           onClick={handleViewFullProfile}
           className="w-full mt-1.5 py-2 rounded-lg text-[13px] font-medium text-txt-tertiary hover:text-txt-secondary bg-transparent hover:bg-white/[0.04] transition-colors"

@@ -1,15 +1,24 @@
 import path from 'node:path';
 import { getDb, schema } from '../../../db/index.js';
-import { computeFederatedId } from '../../../utils/federationOutbox.js';
+import { normalizeOriginForCompare } from '../../../utils/federationAuth.js';
+import { dmDeleteKey, hasAppliedEvent, recordAppliedEvent } from '../../../utils/federationAppliedEvents.js';
+import { reopenClosedDmMembers } from '../../../utils/dmMemberClosed.js';
+import { getGroupDmTargetOrigins } from '../../../utils/federationOutbox.js';
+import { findOrCreateOneOnOne, oneOnOneKey } from '../../../utils/dmConversation.js';
+import { loadDmChannelWire } from '../../../utils/dmChannelWire.js';
+import { announceDmReconcile } from '../../../utils/dmConversationEvents.js';
 import { deleteAttachmentFiles } from '../../../utils/fileCleanup.js';
+import { rewriteRelayedMentions } from '../../../utils/federationMentions.js';
 import { sanitizeUser } from '../../../utils/sanitize.js';
 import { generateSnowflake } from '../../../utils/snowflake.js';
 import { connectionManager } from '../../../ws/handler.js';
 import { getDmMessageWithUser } from '../../dm.js';
 import { and, eq, isNull, or } from 'drizzle-orm';
-import type { FederationRelayEvent } from '@backspace/shared';
-import { buildDmChannelPayload, buildDmMessagePayload, findOrCreateDmChannel, isUrlFromPeer, resolveLocalDmMessage } from '../dmChannels.js';
-import { extractDomain, resolveLocalUser, resolveOrCreateReplicatedUser, verifyAttribution } from '../identity.js';
+import type { FederationMessageTarget, FederationRelayEvent } from '@backspace/shared';
+import { parseDmSystemEvent, RELAYABLE_DM_SYSTEM_EVENTS } from '@backspace/shared/src/dmSystemEvents.js';
+import type { RelayDelivery } from './dispatch.js';
+import { buildDmMessagePayload, dmChannelMembers, isRelayTarget, isUrlFromPeer, mayRelayInto, memberWithIdentity, nonMemberRefusal, resolveLocalDmMessage, resolveRelayedReplyTarget } from '../dmChannels.js';
+import { attributionRefusal, extractDomain, relayActorOfUser, resolveOrCreateReplicatedUser, resolveRelayActor, sameRelayActor } from '../identity.js';
 import { hydrateReplicatedUserProfile } from '../profile.js';
 
 export async function processCreateEvent(
@@ -19,6 +28,7 @@ export async function processCreateEvent(
   db: ReturnType<typeof getDb>,
   accepted: string[],
   rejected: Array<{ messageId: string; reason: string }>,
+  delivery: RelayDelivery,
 ): Promise<void> {
   if (!event.message) {
     rejected.push({ messageId: event.messageId, reason: 'missing_message_payload' });
@@ -31,9 +41,17 @@ export async function processCreateEvent(
   }
 
   // Attribution: message author must belong to source instance (FED-010)
-  if (!verifyAttribution(event.message, sourceInstance, db)) {
-    console.warn(`[federation] Attribution mismatch in create: message homeInstance=${extractDomain(event.message.homeInstance)} source=${extractDomain(sourceInstance)}`);
-    rejected.push({ messageId: event.messageId, reason: 'attribution_mismatch' });
+  const refusal = attributionRefusal(event.message, sourceInstance, db);
+  if (refusal) {
+    console.warn(`[federation] Attribution refused (${refusal}) in create: message homeInstance=${extractDomain(event.message.homeInstance)} source=${extractDomain(sourceInstance)}`);
+    rejected.push({ messageId: event.messageId, reason: refusal });
+    return;
+  }
+
+  // A delete for this message reached us before the message did: it is gone
+  // on its home, and this create is as good as already applied.
+  if (hasAppliedEvent(sourceInstance, dmDeleteKey(event.messageId), db)) {
+    rejected.push({ messageId: event.messageId, reason: 'duplicate' });
     return;
   }
 
@@ -52,6 +70,21 @@ export async function processCreateEvent(
   if (existingMsg) {
     rejected.push({ messageId: event.messageId, reason: 'duplicate' });
     return;
+  }
+
+  // Relayed system content is validated before anything is written: only an
+  // event a peer relays as a message (a space invite) is stored, in its
+  // canonical form (dm-system.md, "System messages").
+  const isSystem = event.message.type === 'system';
+  let systemContent: string | null = null;
+  if (isSystem) {
+    const systemEvent = parseDmSystemEvent(event.message.content);
+    if (!systemEvent || !RELAYABLE_DM_SYSTEM_EVENTS.has(systemEvent.event)) {
+      console.warn(`[federation] Refused relayed system message ${event.messageId} from ${extractDomain(sourceInstance)}: not a well-formed relayable system event`);
+      rejected.push({ messageId: event.messageId, reason: 'invalid_system_message' });
+      return;
+    }
+    systemContent = JSON.stringify(systemEvent);
   }
 
   // Resolve ALL participants to local users, auto-creating replicated stubs
@@ -78,10 +111,13 @@ export async function processCreateEvent(
     return;
   }
 
-  // Find the author among the resolved participants
-  const authorEntry = resolvedParticipants.find(
-    p => p.homeUserId === event.message!.homeUserId,
-  );
+  // The author is the resolved participant that IS the message's identity
+  // (`resolveRelayActor`), not the first whose homeUserId matches: a
+  // participant bound by username can resolve to a row of another identity.
+  const author = resolveRelayActor(event.message, db);
+  const authorEntry = author.kind === 'found'
+    ? resolvedParticipants.find(p => p.localUser.id === author.user.id)
+    : undefined;
   if (!authorEntry) {
     rejected.push({ messageId: event.messageId, reason: 'author_not_found' });
     return;
@@ -92,6 +128,8 @@ export async function processCreateEvent(
   // must already exist (bootstrapped by a prior member_add event); 1-on-1 DMs
   // are computed from the pair of home user IDs and created on demand.
   let localDmChannelId: string;
+  // Whether this event created this instance's copy of a 1-on-1.
+  let createdCopy = false;
 
   if (event.federatedId) {
     // Group DM: look up by federated_id (channel must already exist from member_add bootstrap)
@@ -108,19 +146,40 @@ export async function processCreateEvent(
       rejected.push({ messageId: event.messageId, reason: 'channel_not_found' });
       return;
     }
+    if (!mayRelayInto(dmChannelMembers(channel.id, db), authorUser.id, sourceInstance)) {
+      const reason = nonMemberRefusal(channel);
+      console.warn(`[federation] Refused create in DM ${channel.id} (${reason}): the author is not a member, or ${extractDomain(sourceInstance)} is not a peer of the conversation`);
+      rejected.push({ messageId: event.messageId, reason });
+      return;
+    }
     localDmChannelId = channel.id;
   } else {
-    // 1-on-1 DM: compute federated_id from pair and find/create channel
-    const federatedId = computeFederatedId(
-      resolvedParticipants[0]!.homeUserId,
-      resolvedParticipants[1]!.homeUserId,
-    );
-    localDmChannelId = findOrCreateDmChannel(
-      federatedId,
-      [resolvedParticipants[0]!.localUser.id, resolvedParticipants[1]!.localUser.id],
-      db,
-    );
+    // 1-on-1 DM: the conversation is the pair its federated_id is computed
+    // from, so the pair is its membership, and is checked before any local
+    // copy of the conversation is created.
+    const pair = [resolvedParticipants[0]!.localUser, resolvedParticipants[1]!.localUser];
+    if (!mayRelayInto(pair, authorUser.id, sourceInstance)) {
+      console.warn(`[federation] Refused 1-on-1 create: the author is not one of the pair, or ${extractDomain(sourceInstance)} is not a peer of the conversation`);
+      rejected.push({ messageId: event.messageId, reason: 'invalid_target' });
+      return;
+    }
+    // Both members open: the message that creates a copy here is delivered
+    // with it.
+    const opened = findOrCreateOneOnOne(db, pair[0]!, pair[1]!, { open: 'both' });
+    announceDmReconcile(opened.reconciled);
+    localDmChannelId = opened.channelId;
+    createdCopy = opened.created;
+    // A call that rang here before this copy existed is bound to it now.
+    connectionManager.lateBindFederatedCall(oneOnOneKey(pair[0]!, pair[1]!), localDmChannelId);
   }
+
+  // The wire's `replyToId` is the sender's local id and is never adopted; the
+  // shared-coordinate `replyTo` is resolved inside this conversation instead.
+  const replyToId = resolveRelayedReplyTarget(event.message.replyTo, sourceInstance, localDmChannelId, db);
+
+  // Mention tokens carry the sender's ids; store them as this instance's.
+  // System content was validated and canonicalized above.
+  const content = systemContent ?? rewriteRelayedMentions(event.message.content, event.message.mentions, db);
 
   // Insert the message
   const localMessageId = generateSnowflake();
@@ -129,9 +188,9 @@ export async function processCreateEvent(
       id: localMessageId,
       dmChannelId: localDmChannelId,
       userId: authorUser.id,
-      content: event.message.content,
-      type: event.message.type === 'system' ? 'system' : 'user',
-      replyToId: null,
+      content,
+      type: isSystem ? 'system' : 'user',
+      replyToId,
       createdAt: event.message.createdAt,
       editedAt: null,
       sourceInstance,
@@ -197,37 +256,53 @@ export async function processCreateEvent(
     }
   }
 
-  // Broadcast to local WebSocket clients, but skip members whose home instance
-  // is the source instance — they already have the original message via their
-  // home instance's WebSocket connection.
+  // A live message reopens the conversation for every member who closed it,
+  // and dm_channel_created resurfaces it in their list before the message
+  // arrives. A pulled message reopens it only for a member who closed it
+  // before the message was written: a pull can deliver an old message long
+  // after it was sent, and a close made after it stands. The live rule does
+  // not compare the two: `createdAt` is the sender's clock and the close
+  // time this instance's, and a sender clock running behind would otherwise
+  // keep a fresh reply from reopening.
+  const reopened = reopenClosedDmMembers(
+    db.$client,
+    localDmChannelId,
+    delivery === 'live' ? {} : { closedBefore: event.message.createdAt },
+  );
   const fullMessage = getDmMessageWithUser(localMessageId);
-  if (fullMessage) {
-    const dmMembers = db.select()
+  if (createdCopy && delivery === 'catch_up') {
+    // A pulled message that created this copy of a 1-on-1 raises nothing
+    // live (no dm_message_created below), so the members' lists learn of the
+    // conversation here, as a listing would show it. dm_channel_created makes
+    // no sound: catch-up is not news.
+    const payload = loadDmChannelWire(db, localDmChannelId);
+    if (payload) {
+      for (const member of payload.members) {
+        connectionManager.sendToUser(member.id, { type: 'dm_channel_created', dmChannel: payload });
+      }
+    }
+  } else if (reopened.length > 0) {
+    const payload = loadDmChannelWire(db, localDmChannelId, delivery === 'live' ? fullMessage ?? undefined : undefined);
+    if (payload) {
+      for (const userId of reopened) {
+        connectionManager.sendToUser(userId, { type: 'dm_channel_created', dmChannel: payload });
+      }
+    }
+  }
+
+  // Live delivery goes to every local member, members homed on the source
+  // instance included. Federated DMs are mirrored: a client connected here and
+  // to the source holds both copies of the conversation, and its DM merge
+  // module (web `stores/dmConversations.ts`) decides which copy it shows, so
+  // each copy gets its own messages. A pulled message is catch-up
+  // (`RelayDelivery`): it is stored, and shows when a client next loads the
+  // conversation, without raising a sound or notification now.
+  if (fullMessage && delivery === 'live') {
+    const dmMembers = db.select({ userId: schema.dmMembers.userId })
       .from(schema.dmMembers)
       .where(eq(schema.dmMembers.dmChannelId, localDmChannelId))
       .all();
-
     for (const member of dmMembers) {
-      // If the member closed this DM, reopen it and send dm_channel_created
-      // so the sidebar resurfaces before the message arrives.
-      if (member.closed === 1) {
-        db.update(schema.dmMembers)
-          .set({ closed: 0 })
-          .where(and(
-            eq(schema.dmMembers.dmChannelId, localDmChannelId),
-            eq(schema.dmMembers.userId, member.userId),
-          ))
-          .run();
-
-        const payload = buildDmChannelPayload(localDmChannelId, db, fullMessage);
-        if (payload) {
-          connectionManager.sendToUser(member.userId, {
-            type: 'dm_channel_created',
-            dmChannel: payload,
-          });
-        }
-      }
-
       connectionManager.sendToUser(member.userId, {
         type: 'dm_message_created',
         message: fullMessage,
@@ -256,6 +331,146 @@ export async function processCreateEvent(
 }
 
 
+type RelayedMutationResolution =
+  | { ok: true; localMsg: typeof schema.dmMessages.$inferSelect }
+  | {
+    ok: false;
+    reason: 'unknown_message' | 'invalid_target' | 'attribution_mismatch' | 'attribution_unproven' | 'not_message_author';
+  };
+
+function isMessageTarget(value: unknown): value is FederationMessageTarget {
+  if (!value || typeof value !== 'object') return false;
+  const t = value as Partial<FederationMessageTarget>;
+  return typeof t.federatedId === 'string' && t.federatedId.length > 0
+    && typeof t.message?.messageId === 'string' && t.message.messageId.length > 0
+    && typeof t.message.messageHomeInstance === 'string' && t.message.messageHomeInstance.length > 0
+    && typeof t.actor?.homeUserId === 'string' && typeof t.actor.homeInstance === 'string';
+}
+
+/**
+ * Whether `sourceInstance` may address `localMsg` by a relayed `target`: it is
+ * one of the origins this instance relays the message's conversation to, or it
+ * is the instance the message itself arrived from. Any other peer never
+ * received the conversation, so a target from it is refused whatever actor it
+ * names. The message's own source is compared host to host, since it and the
+ * signed source can differ in scheme; the relay targets as `isRelayTarget`
+ * compares them.
+ */
+function isPeerOfMessage(
+  localMsg: typeof schema.dmMessages.$inferSelect,
+  sourceInstance: string,
+): boolean {
+  const source = normalizeOriginForCompare(sourceInstance);
+  if (!source) return false;
+  if (normalizeOriginForCompare(localMsg.sourceInstance) === source) return true;
+  return isRelayTarget(getGroupDmTargetOrigins(localMsg.dmChannelId), sourceInstance);
+}
+
+/**
+ * Why a relayed reaction on `localMsg` is refused, or null. The sender must be
+ * a peer of the message's conversation (`isPeerOfMessage`, else
+ * `invalid_target`), and the reactor a member of it, matched by federated
+ * identity, as the local reaction handlers require of a reacting user (else
+ * `nonMemberRefusal`).
+ */
+function reactionScopeRefusal(
+  localMsg: typeof schema.dmMessages.$inferSelect,
+  reactor: { homeUserId: string; homeInstance: string },
+  sourceInstance: string,
+  db: ReturnType<typeof getDb>,
+): 'invalid_target' | 'unauthorized_source' | null {
+  if (!isPeerOfMessage(localMsg, sourceInstance)) return 'invalid_target';
+  if (memberWithIdentity(dmChannelMembers(localMsg.dmChannelId, db), reactor)) return null;
+  const channel = db
+    .select({ ownerId: schema.dmChannels.ownerId })
+    .from(schema.dmChannels)
+    .where(eq(schema.dmChannels.id, localMsg.dmChannelId))
+    .get();
+  return channel ? nonMemberRefusal(channel) : 'invalid_target';
+}
+
+/**
+ * Find the local message a relayed `update` or `delete` changes, and decide
+ * whether the actor may change it. The rule is documented in
+ * docs/systems/dm-system.md, "Relayed edits and deletes":
+ *
+ * - With a `target`, `attributionRefusal` must find nothing to refuse for the
+ *   actor against the signing peer (`attribution_unproven` is retried, as for
+ *   every relay event), the message is resolved in shared coordinates inside this
+ *   instance's copy of the conversation `target.federatedId`, and the actor
+ *   must be the message's author, compared as federated identities. The
+ *   signing peer must be one the conversation is relayed to, or the instance
+ *   the message came from (`isPeerOfMessage`); else `invalid_target`,
+ *   terminal. A target that does not resolve (yet) is `unknown_message`, which
+ *   the sender retries with backoff. A message by someone else is
+ *   `not_message_author`, terminal, and nothing is changed.
+ * - Without one (an older sender), the event's `messageId` is the sender's
+ *   local id and only matches a message the sender itself created and relayed
+ *   here, so the lookup `(sourceInstance, messageId)` is its own authorization.
+ */
+function resolveRelayedMutationTarget(
+  event: FederationRelayEvent,
+  sourceInstance: string,
+  db: ReturnType<typeof getDb>,
+): RelayedMutationResolution {
+  if (event.target === undefined) {
+    const legacy = db
+      .select()
+      .from(schema.dmMessages)
+      .where(
+        and(
+          eq(schema.dmMessages.sourceInstance, sourceInstance),
+          eq(schema.dmMessages.sourceMessageId, event.messageId),
+        ),
+      )
+      .get();
+    return legacy ? { ok: true, localMsg: legacy } : { ok: false, reason: 'unknown_message' };
+  }
+
+  const target: unknown = event.target;
+  if (!isMessageTarget(target)) return { ok: false, reason: 'invalid_target' };
+
+  const refusal = attributionRefusal(target.actor, sourceInstance, db);
+  if (refusal) {
+    console.warn(`[federation] Attribution refused (${refusal}) in ${event.eventType}: actor homeInstance=${extractDomain(target.actor.homeInstance)} source=${extractDomain(sourceInstance)}`);
+    return { ok: false, reason: refusal };
+  }
+
+  const channel = db
+    .select({ id: schema.dmChannels.id })
+    .from(schema.dmChannels)
+    .where(and(eq(schema.dmChannels.federatedId, target.federatedId), isNull(schema.dmChannels.deletedAt)))
+    .get();
+  if (!channel) return { ok: false, reason: 'unknown_message' };
+
+  const localMsg = resolveLocalDmMessage(
+    target.message.messageId,
+    target.message.messageHomeInstance,
+    sourceInstance,
+    db,
+  );
+  if (!localMsg || localMsg.dmChannelId !== channel.id) return { ok: false, reason: 'unknown_message' };
+
+  if (!isPeerOfMessage(localMsg, sourceInstance)) {
+    console.warn(`[federation] Refused ${event.eventType} of message ${localMsg.id}: ${extractDomain(sourceInstance)} is not a peer of its conversation`);
+    return { ok: false, reason: 'invalid_target' };
+  }
+
+  const author = db
+    .select({ id: schema.users.id, homeUserId: schema.users.homeUserId, homeInstance: schema.users.homeInstance })
+    .from(schema.users)
+    .where(eq(schema.users.id, localMsg.userId))
+    .get();
+  const authorIdentity = author ? relayActorOfUser(author) : null;
+  if (!authorIdentity || !sameRelayActor(authorIdentity, target.actor)) {
+    console.warn(`[federation] Refused ${event.eventType} of message ${localMsg.id}: the relayed actor is not its author`);
+    return { ok: false, reason: 'not_message_author' };
+  }
+
+  return { ok: true, localMsg };
+}
+
+
 export function processUpdateEvent(
   event: FederationRelayEvent,
   sourceInstance: string,
@@ -264,30 +479,45 @@ export function processUpdateEvent(
   rejected: Array<{ messageId: string; reason: string }>,
 ): void {
   // Attribution: if homeInstance present, verify it matches source (FED-010)
-  if (event.message?.homeInstance && !verifyAttribution(event.message, sourceInstance, db)) {
-    console.warn(`[federation] Attribution mismatch in update: message homeInstance=${extractDomain(event.message.homeInstance)} source=${extractDomain(sourceInstance)}`);
-    rejected.push({ messageId: event.messageId, reason: 'attribution_mismatch' });
+  if (event.message?.homeInstance) {
+    const refusal = attributionRefusal(event.message, sourceInstance, db);
+    if (refusal) {
+      console.warn(`[federation] Attribution refused (${refusal}) in update: message homeInstance=${extractDomain(event.message.homeInstance)} source=${extractDomain(sourceInstance)}`);
+      rejected.push({ messageId: event.messageId, reason: refusal });
+      return;
+    }
+  }
+
+  const resolved = resolveRelayedMutationTarget(event, sourceInstance, db);
+  if (!resolved.ok) {
+    rejected.push({ messageId: event.messageId, reason: resolved.reason });
+    return;
+  }
+  const localMsg = resolved.localMsg;
+
+  // System messages cannot be edited (dm-system.md, "System messages").
+  if (localMsg.type === 'system') {
+    console.warn(`[federation] Refused relayed update of system message ${localMsg.id} from ${extractDomain(sourceInstance)}`);
+    rejected.push({ messageId: event.messageId, reason: 'system_message_immutable' });
     return;
   }
 
-  const localMsg = db
-    .select()
-    .from(schema.dmMessages)
-    .where(
-      and(
-        eq(schema.dmMessages.sourceInstance, sourceInstance),
-        eq(schema.dmMessages.sourceMessageId, event.messageId),
-      ),
-    )
-    .get();
+  // Mention tokens carry the sender's ids; store them as this instance's.
+  const content = rewriteRelayedMentions(event.message?.content ?? null, event.message?.mentions, db);
 
-  if (!localMsg) {
-    rejected.push({ messageId: event.messageId, reason: 'unknown_message' });
+  // Last-writer-wins on the author's `editedAt`: an edit this copy already
+  // holds, or an older one arriving after it (a pull replays the log), changes
+  // nothing and tells nobody. An older sender without `editedAt` is applied
+  // only when the content differs.
+  const incomingEditedAt = event.message?.editedAt ?? null;
+  const alreadyHeld = incomingEditedAt !== null
+    ? localMsg.editedAt !== null && incomingEditedAt <= localMsg.editedAt
+    : content === localMsg.content;
+  if (alreadyHeld) {
+    accepted.push(event.messageId);
     return;
   }
-
-  const content = event.message?.content ?? null;
-  const editedAt = event.message?.editedAt ?? Date.now();
+  const editedAt = incomingEditedAt ?? Date.now();
 
   db.update(schema.dmMessages)
     .set({ content, editedAt })
@@ -361,6 +591,37 @@ export function processUpdateEvent(
 }
 
 
+/**
+ * The message a relayed delete names, in its home's coordinates: the target's
+ * shared coordinates, or for an older sender without a target, the sender's
+ * own id on the sender. Null for a target too malformed to name one.
+ */
+function relayedDeleteCoordinates(
+  event: FederationRelayEvent,
+  sourceInstance: string,
+): { messageId: string; homeInstance: string } | null {
+  if (event.target === undefined) return { messageId: event.messageId, homeInstance: sourceInstance };
+  const target: unknown = event.target;
+  if (!isMessageTarget(target)) return null;
+  return { messageId: target.message.messageId, homeInstance: target.message.messageHomeInstance };
+}
+
+/**
+ * Record that the message at `coordinates` is deleted, so a create of it that
+ * arrives later is answered `duplicate` (`processCreateEvent`). Only a message
+ * homed on the signing peer: that peer is the only one whose creates carry
+ * those coordinates, so no peer can block another's messages this way.
+ */
+function recordDeleteTombstone(
+  coordinates: { messageId: string; homeInstance: string },
+  sourceInstance: string,
+  db: ReturnType<typeof getDb>,
+): void {
+  if (normalizeOriginForCompare(coordinates.homeInstance) !== normalizeOriginForCompare(sourceInstance)) return;
+  recordAppliedEvent(sourceInstance, dmDeleteKey(coordinates.messageId), db);
+}
+
+
 export function processDeleteEvent(
   event: FederationRelayEvent,
   sourceInstance: string,
@@ -368,21 +629,30 @@ export function processDeleteEvent(
   accepted: string[],
   rejected: Array<{ messageId: string; reason: string }>,
 ): void {
-  // FED-010: delete is safe by design — lookup scoped to sourceInstance+sourceMessageId
-  const localMsg = db
-    .select()
-    .from(schema.dmMessages)
-    .where(
-      and(
-        eq(schema.dmMessages.sourceInstance, sourceInstance),
-        eq(schema.dmMessages.sourceMessageId, event.messageId),
-      ),
-    )
-    .get();
-
-  if (!localMsg) {
-    rejected.push({ messageId: event.messageId, reason: 'unknown_message' });
+  const resolved = resolveRelayedMutationTarget(event, sourceInstance, db);
+  if (!resolved.ok) {
+    const coordinates = relayedDeleteCoordinates(event, sourceInstance);
+    if (resolved.reason === 'unknown_message' && coordinates
+      && !resolveLocalDmMessage(coordinates.messageId, coordinates.homeInstance, sourceInstance, db)) {
+      // Not held here: nothing to delete, and the create may still be on its
+      // way. Accept, and leave the tombstone that answers that create.
+      recordDeleteTombstone(coordinates, sourceInstance, db);
+      accepted.push(event.messageId);
+      return;
+    }
+    rejected.push({ messageId: event.messageId, reason: resolved.reason });
     return;
+  }
+  const localMsg = resolved.localMsg;
+
+  // A create of this message delivered again later (an outbox retry whose
+  // first send did land) must not bring it back.
+  if (localMsg.sourceInstance && localMsg.sourceMessageId) {
+    recordDeleteTombstone(
+      { messageId: localMsg.sourceMessageId, homeInstance: localMsg.sourceInstance },
+      sourceInstance,
+      db,
+    );
   }
 
   // Collect attachment filenames before deletion for disk cleanup
@@ -432,9 +702,10 @@ export function processReactionAddEvent(
   }
 
   // Attribution: reacting user must belong to source instance (FED-010)
-  if (!event.reaction.homeInstance || !verifyAttribution(event.reaction, sourceInstance, db)) {
-    console.warn(`[federation] Attribution mismatch in reaction_add: reaction homeInstance=${event.reaction.homeInstance ? extractDomain(event.reaction.homeInstance) : 'missing'} source=${extractDomain(sourceInstance)}`);
-    rejected.push({ messageId: event.messageId, reason: 'attribution_mismatch' });
+  const refusal = attributionRefusal(event.reaction, sourceInstance, db);
+  if (refusal) {
+    console.warn(`[federation] Attribution refused (${refusal}) in reaction_add: reaction homeInstance=${event.reaction.homeInstance ? extractDomain(event.reaction.homeInstance) : 'missing'} source=${extractDomain(sourceInstance)}`);
+    rejected.push({ messageId: event.messageId, reason: refusal });
     return;
   }
 
@@ -446,41 +717,42 @@ export function processReactionAddEvent(
     db,
   );
 
+  // The sender must be a peer of the message's conversation and the reactor
+  // a member of it ("Inbound: Reaction Add/Remove" in dm-system.md).
+  const scopeRefusal = localMsg ? reactionScopeRefusal(localMsg, event.reaction, sourceInstance, db) : null;
+  if (localMsg && scopeRefusal) {
+    console.warn(`[federation] Refused reaction_add on message ${localMsg.id} (${scopeRefusal}): ${extractDomain(sourceInstance)} is not a peer of its conversation, or the reactor is not a member`);
+    rejected.push({ messageId: event.messageId, reason: scopeRefusal });
+    return;
+  }
+
   if (!localMsg) {
     rejected.push({ messageId: event.messageId, reason: 'unknown_message' });
     return;
   }
 
-  // Resolve the reacting user
-  const reactingUser = resolveLocalUser(event.reaction.homeUserId, db);
-  if (!reactingUser) {
+  // The reactor is the local user that IS the attributed identity, matched on
+  // homeUserId + homeInstance; see `resolveRelayActor`.
+  const reactor = resolveRelayActor(event.reaction, db);
+  if (reactor.kind === 'mismatch') {
+    console.warn('[federation] Refused reaction_add: the reactor homeUserId names a local user of another identity');
+    rejected.push({ messageId: event.messageId, reason: 'attribution_mismatch' });
+    return;
+  }
+  if (reactor.kind === 'unknown') {
     rejected.push({ messageId: event.messageId, reason: 'user_not_found' });
     return;
   }
-
-  // Dedup: check if this user already reacted with this emoji
-  const existingReaction = db
-    .select()
-    .from(schema.dmReactions)
-    .where(
-      and(
-        eq(schema.dmReactions.dmMessageId, localMsg.id),
-        eq(schema.dmReactions.userId, reactingUser.id),
-        eq(schema.dmReactions.emoji, event.reaction.emoji),
-      ),
-    )
-    .get();
-
-  if (existingReaction) {
-    // Already exists — treat as accepted (idempotent)
-    accepted.push(event.messageId);
-    return;
-  }
+  const reactingUser = reactor.user;
 
   const reactionId = generateSnowflake();
   const now = event.reaction.createdAt || Date.now();
 
-  db.insert(schema.dmReactions)
+  // The unique index on (dm_message_id, user_id, emoji) keeps one reaction
+  // per user and emoji. A reaction this instance already holds (a redelivery,
+  // or the same event pulled again by the catch-up sync) inserts nothing and
+  // is accepted, so the sender stops retrying it.
+  const inserted = db.insert(schema.dmReactions)
     .values({
       id: reactionId,
       dmMessageId: localMsg.id,
@@ -488,7 +760,13 @@ export function processReactionAddEvent(
       emoji: event.reaction.emoji,
       createdAt: now,
     })
+    .onConflictDoNothing()
     .run();
+
+  if (inserted.changes === 0) {
+    accepted.push(event.messageId);
+    return;
+  }
 
   // Broadcast to local clients
   connectionManager.sendToDmMembers(localMsg.dmChannelId, {
@@ -521,9 +799,10 @@ export function processReactionRemoveEvent(
   }
 
   // Attribution: reacting user must belong to source instance (FED-010)
-  if (!event.reaction.homeInstance || !verifyAttribution(event.reaction, sourceInstance, db)) {
-    console.warn(`[federation] Attribution mismatch in reaction_remove: reaction homeInstance=${event.reaction.homeInstance ? extractDomain(event.reaction.homeInstance) : 'missing'} source=${extractDomain(sourceInstance)}`);
-    rejected.push({ messageId: event.messageId, reason: 'attribution_mismatch' });
+  const refusal = attributionRefusal(event.reaction, sourceInstance, db);
+  if (refusal) {
+    console.warn(`[federation] Attribution refused (${refusal}) in reaction_remove: reaction homeInstance=${event.reaction.homeInstance ? extractDomain(event.reaction.homeInstance) : 'missing'} source=${extractDomain(sourceInstance)}`);
+    rejected.push({ messageId: event.messageId, reason: refusal });
     return;
   }
 
@@ -535,17 +814,33 @@ export function processReactionRemoveEvent(
     db,
   );
 
+  // The sender must be a peer of the message's conversation and the reactor
+  // a member of it ("Inbound: Reaction Add/Remove" in dm-system.md).
+  const scopeRefusal = localMsg ? reactionScopeRefusal(localMsg, event.reaction, sourceInstance, db) : null;
+  if (localMsg && scopeRefusal) {
+    console.warn(`[federation] Refused reaction_remove on message ${localMsg.id} (${scopeRefusal}): ${extractDomain(sourceInstance)} is not a peer of its conversation, or the reactor is not a member`);
+    rejected.push({ messageId: event.messageId, reason: scopeRefusal });
+    return;
+  }
+
   if (!localMsg) {
     rejected.push({ messageId: event.messageId, reason: 'unknown_message' });
     return;
   }
 
-  // Resolve the reacting user
-  const reactingUser = resolveLocalUser(event.reaction.homeUserId, db);
-  if (!reactingUser) {
+  // The reactor is the local user that IS the attributed identity, matched on
+  // homeUserId + homeInstance; see `resolveRelayActor`.
+  const reactor = resolveRelayActor(event.reaction, db);
+  if (reactor.kind === 'mismatch') {
+    console.warn('[federation] Refused reaction_remove: the reactor homeUserId names a local user of another identity');
+    rejected.push({ messageId: event.messageId, reason: 'attribution_mismatch' });
+    return;
+  }
+  if (reactor.kind === 'unknown') {
     rejected.push({ messageId: event.messageId, reason: 'user_not_found' });
     return;
   }
+  const reactingUser = reactor.user;
 
   const result = db
     .delete(schema.dmReactions)

@@ -15,7 +15,69 @@ export interface ScreenShareConfig {
   codec: 'vp9' | 'h264';
 }
 
+/**
+ * What the live screen share has in the way of system audio. Kept apart from
+ * `ScreenShareConfig.shareAudio`, which is the user's preference: a share can
+ * want audio and have none (a browser capture without it, a failed loopback).
+ *
+ * - `published`: the audio track is on the publication.
+ * - `held`: captured, but withdrawn by the toggle; turning it on republishes it.
+ * - `acquiring`: a loopback capture for the running share is being taken.
+ * - `acquirable`: nothing captured, and the desktop app can add loopback audio
+ *   for the same source without a prompt.
+ * - `unavailable`: nothing captured and no silent way to add it (browsers
+ *   grant audio only with the capture; portal and prompted desktop pickers
+ *   would ask again).
+ */
+export type ScreenShareAudioState = 'published' | 'held' | 'acquiring' | 'acquirable' | 'unavailable';
+
 export type VoiceConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
+
+/**
+ * How this client names one DM call and reaches it. Every call slot carries
+ * its own, so a ring for another call never changes the call the client is
+ * in (voice.md, "Client-Side Call Routing").
+ *
+ * - `dmChannelId`: the conversation's id on the instance the call goes
+ *   through. Null only for a call rung by an instance that has no copy of
+ *   the conversation (federation Path B); never the call's key.
+ * - `federatedCallId`: the conversation key the host names a federated call
+ *   by. Null for a call hosted on the conversation's own instance.
+ * - `callOrigin`: the WebSocket origin the call's accept, decline and
+ *   hang-up go to (the one that rang it). Null means the conversation's own
+ *   origin (`getChannelOrigin(dmChannelId)`).
+ */
+export type DmCallRef =
+  | { dmChannelId: string; federatedCallId: string | null; callOrigin: string | null }
+  | { dmChannelId: null; federatedCallId: string; callOrigin: string };
+
+/** LiveKit credentials a ring brought, for a call hosted on another instance. */
+export interface DmCallCredentials {
+  token: string;
+  url: string;
+}
+
+/** A call ringing in. */
+export type IncomingDmCall = DmCallRef & {
+  callerId: string;
+  callerName: string;
+  livekit: DmCallCredentials | null;
+};
+
+/** A call this client placed that nobody answered yet. It is always hosted on the conversation's instance. */
+export interface OutgoingDmCall {
+  dmChannelId: string;
+  /** The caller asked for a video call: the camera goes on once the call connects. */
+  withCamera: boolean;
+}
+
+/**
+ * The call this client is in. `livekit` holds the credentials a ring brought
+ * until the connect uses them once.
+ */
+export type ActiveDmCall = DmCallRef & {
+  livekit: DmCallCredentials | null;
+};
 export type VoiceConnectionQuality = 'excellent' | 'good' | 'poor' | 'lost' | 'unknown';
 
 export interface VoiceChannelElapsed {
@@ -25,7 +87,7 @@ export interface VoiceChannelElapsed {
   observedAt: number;
 }
 
-interface VoiceState {
+export interface VoiceState {
   voiceUsers: Map<string, string[]>; // channelId → userIds
   voiceChannelElapsedSeconds: Map<string, VoiceChannelElapsed>; // channelId → server duration + local observation time
   currentVoiceChannelId: string | null;
@@ -33,6 +95,16 @@ interface VoiceState {
   isDeafened: boolean;
   isCameraOn: boolean;
   isScreenSharing: boolean;
+  /**
+   * Origin of the instance that issued the current LiveKit token (`''` = home),
+   * recorded by `useLiveKit.connect`. That instance hosts the room, so its
+   * streaming limits are the ones a screen share obeys. Null when the token was
+   * relayed from an instance this client holds no session with (a federated DM
+   * call hosted elsewhere): its limits cannot be asked for. Not persisted.
+   */
+  livekitHostOrigin: string | null;
+  /** System audio of the live share; null while not sharing. Not persisted. */
+  screenShareAudio: ScreenShareAudioState | null;
   participants: ParticipantInfo[];
   speakingParticipantIds: Set<string>;
   speakingUserIds: Set<string>;
@@ -69,14 +141,21 @@ interface VoiceState {
   streamMutes: Map<string, boolean>;        // userId → muted?
   watchingStreams: Set<string>;             // userIds we're watching
   unwatchedCameras: Set<string>;           // userIds whose cameras we've opted out of
-  streamWatchers: Map<string, Set<string>>;  // streamerUserId → set of watcher LiveKit identities (in-memory only)
-  recordStreamWatch: (streamerUserId: string, watcherIdentity: string, watching: boolean) => void;
-  clearStreamWatchers: (streamerUserId: string) => void;
+  // Sharer's LiveKit identity → watcher LiveKit identities (in-memory only).
+  // Identities, not user ids: a user id differs per instance, the identity is
+  // the one string every client in the room knows a participant by.
+  streamWatchers: Map<string, Set<string>>;
+  recordStreamWatch: (sharerIdentity: string, watcherIdentity: string, watching: boolean) => void;
+  clearStreamWatchers: (sharerIdentity: string) => void;
   evictWatcher: (watcherIdentity: string) => void;
+  /** Drop every watcher not among `present` (the room's participants after a full reconnect). */
+  retainWatchers: (present: ReadonlySet<string>) => void;
   soundEffectVolume: number;                 // 0-200 (100 = default)
   setSoundEffectVolume: (volume: number) => void;
   messageSoundAllChannels: boolean;          // false (default) = DM + mention only; true = every channel
   setMessageSoundAllChannels: (allChannels: boolean) => void;
+  pipEnabled: boolean;                       // true (default) = floating window shows while browsing other channels
+  setPipEnabled: (enabled: boolean) => void;
   streamAttenuationEnabled: boolean;        // global toggle, default true
   streamAttenuationStrength: number;        // 0-100, default 50
   setStreamVolume: (userId: string, volume: number) => void;
@@ -90,20 +169,12 @@ interface VoiceState {
   setStreamAttenuationEnabled: (enabled: boolean) => void;
   setStreamAttenuationStrength: (strength: number) => void;
   // DM call state
-  incomingCall: { dmChannelId: string | null; callerId: string; callerName: string } | null;
-  outgoingCall: { dmChannelId: string } | null;
-  activeDmCall: { dmChannelId: string } | null;
-  setIncomingCall: (call: { dmChannelId: string | null; callerId: string; callerName: string } | null) => void;
-  setOutgoingCall: (call: { dmChannelId: string } | null) => void;
-  setActiveDmCall: (call: { dmChannelId: string } | null) => void;
-  federatedCallToken: string | null;
-  federatedCallUrl: string | null;
-  federatedCallId: string | null;
-  callOrigin: string | null;
-  setFederatedCallData: (token: string, url: string) => void;
-  clearFederatedCallData: () => void;
-  setFederatedCallId: (id: string | null) => void;
-  setCallOrigin: (origin: string | null) => void;
+  incomingCall: IncomingDmCall | null;
+  outgoingCall: OutgoingDmCall | null;
+  activeDmCall: ActiveDmCall | null;
+  setIncomingCall: (call: IncomingDmCall | null) => void;
+  setOutgoingCall: (call: OutgoingDmCall | null) => void;
+  setActiveDmCall: (call: ActiveDmCall | null) => void;
   setVoiceUsers: (channelId: string, userIds: string[]) => void;
   setVoiceChannelElapsedSeconds: (channelId: string, elapsedSeconds: number | null) => void;
   addVoiceUser: (channelId: string, userId: string) => void;
@@ -175,6 +246,40 @@ interface VoiceState {
   reset: () => void;
 }
 
+/**
+ * True while this client is in a voice session that a page reload would end:
+ * - a LiveKit room that is live, being joined or reconnecting;
+ * - a DM call ringing in either direction. The caller is not in LiveKit until
+ *   `dm_call_accepted`, and the server tears the ringing room down when the
+ *   caller's socket goes away; the callee's ring prompt lives only in this
+ *   store and is not replayed after a reload;
+ * - an accepted DM call on its way into LiveKit (the caller between
+ *   `dm_call_accepted` and the connect setting 'connecting').
+ *
+ * Not a session: a space channel or DM call kept after LiveKit gave up
+ * reconnecting (status 'disconnected' with a `connectionError`). The store
+ * keeps them only so the UI can offer a retry, nothing is live, and a laptop
+ * that slept in a call would otherwise count as in one for days.
+ */
+export function hasVoiceSession(
+  state: Pick<VoiceState, 'voiceConnectionStatus' | 'connectionError' | 'activeDmCall' | 'outgoingCall' | 'incomingCall'>,
+): boolean {
+  if (state.voiceConnectionStatus !== 'disconnected') return true;
+  if (state.outgoingCall !== null || state.incomingCall !== null) return true;
+  return state.activeDmCall !== null && state.connectionError === null;
+}
+
+/**
+ * Whether the client is in its LiveKit room, counting a reconnect in
+ * progress: a short network reconnect is not a leave. `isLiveKitConnected` is
+ * false while LiveKit reconnects; `voiceConnectionStatus` says 'reconnecting'
+ * then, and turns 'disconnected' only when the reconnect gives up or the user
+ * leaves.
+ */
+export function isInVoiceRoom(state: Pick<VoiceState, 'isLiveKitConnected' | 'voiceConnectionStatus'>): boolean {
+  return state.isLiveKitConnected || state.voiceConnectionStatus === 'reconnecting';
+}
+
 export const useVoiceStore = create<VoiceState>()(
   persist(
     (set, get) => ({
@@ -186,6 +291,8 @@ export const useVoiceStore = create<VoiceState>()(
       isDeafened: false,
       isCameraOn: false,
       isScreenSharing: false,
+      screenShareAudio: null,
+      livekitHostOrigin: '',
       micPermissionDenied: false,
       participants: [],
       speakingParticipantIds: new Set(),
@@ -226,6 +333,8 @@ export const useVoiceStore = create<VoiceState>()(
       setSoundEffectVolume: (volume) => set({ soundEffectVolume: volume }),
       messageSoundAllChannels: false,
       setMessageSoundAllChannels: (allChannels) => set({ messageSoundAllChannels: allChannels }),
+      pipEnabled: true,
+      setPipEnabled: (enabled) => set({ pipEnabled: enabled }),
 
       // Stream widget state
       streamVolumes: new Map(),
@@ -233,23 +342,23 @@ export const useVoiceStore = create<VoiceState>()(
       watchingStreams: new Set(),
       unwatchedCameras: new Set(),
       streamWatchers: new Map(),
-      recordStreamWatch: (streamerUserId, watcherIdentity, watching) => {
+      recordStreamWatch: (sharerIdentity, watcherIdentity, watching) => {
         set((state) => {
           const newMap = new Map(state.streamWatchers);
-          const existing = newMap.get(streamerUserId);
+          const existing = newMap.get(sharerIdentity);
           const next = new Set(existing ?? []);
           if (watching) next.add(watcherIdentity);
           else next.delete(watcherIdentity);
-          if (next.size === 0) newMap.delete(streamerUserId);
-          else newMap.set(streamerUserId, next);
+          if (next.size === 0) newMap.delete(sharerIdentity);
+          else newMap.set(sharerIdentity, next);
           return { streamWatchers: newMap };
         });
       },
-      clearStreamWatchers: (streamerUserId) => {
+      clearStreamWatchers: (sharerIdentity) => {
         set((state) => {
-          if (!state.streamWatchers.has(streamerUserId)) return state;
+          if (!state.streamWatchers.has(sharerIdentity)) return state;
           const newMap = new Map(state.streamWatchers);
-          newMap.delete(streamerUserId);
+          newMap.delete(sharerIdentity);
           return { streamWatchers: newMap };
         });
       },
@@ -265,6 +374,18 @@ export const useVoiceStore = create<VoiceState>()(
               else newMap.set(streamerId, next);
               mutated = true;
             }
+          }
+          return mutated ? { streamWatchers: newMap } : state;
+        });
+      },
+      retainWatchers: (present) => {
+        set((state) => {
+          let mutated = false;
+          const newMap = new Map<string, Set<string>>();
+          for (const [streamerId, watchers] of state.streamWatchers) {
+            const next = new Set([...watchers].filter((w) => present.has(w)));
+            if (next.size !== watchers.size) mutated = true;
+            if (next.size > 0) newMap.set(streamerId, next);
           }
           return mutated ? { streamWatchers: newMap } : state;
         });
@@ -334,18 +455,10 @@ export const useVoiceStore = create<VoiceState>()(
       incomingCall: null,
       outgoingCall: null,
       activeDmCall: null,
-      federatedCallToken: null,
-      federatedCallUrl: null,
-      federatedCallId: null,
-      callOrigin: null,
 
       setIncomingCall: (call) => set({ incomingCall: call }),
       setOutgoingCall: (call) => set({ outgoingCall: call }),
       setActiveDmCall: (call) => set({ activeDmCall: call }),
-      setFederatedCallData: (token, url) => set({ federatedCallToken: token, federatedCallUrl: url }),
-      clearFederatedCallData: () => set({ federatedCallToken: null, federatedCallUrl: null, federatedCallId: null, callOrigin: null }),
-      setFederatedCallId: (id) => set({ federatedCallId: id }),
-      setCallOrigin: (origin) => set({ callOrigin: origin }),
 
       setVoiceUsers: (channelId, userIds) => {
         set((state) => {
@@ -583,10 +696,6 @@ export const useVoiceStore = create<VoiceState>()(
         incomingCall: null,
         outgoingCall: null,
         activeDmCall: null,
-        federatedCallToken: null,
-        federatedCallUrl: null,
-        federatedCallId: null,
-        callOrigin: null,
         // Per-session media state
         isCameraOn: false,
         isScreenSharing: false,
@@ -653,10 +762,6 @@ export const useVoiceStore = create<VoiceState>()(
             focusedParticipantId: null,
             activeDmCall: null,
             outgoingCall: null,
-            federatedCallToken: null,
-            federatedCallUrl: null,
-            federatedCallId: null,
-            callOrigin: null,
             deafenedUserIds: new Set(),
             participantMutes: new Map(),
             streamVolumes: new Map(),
@@ -702,10 +807,6 @@ export const useVoiceStore = create<VoiceState>()(
           focusedParticipantId: null,
           activeDmCall: null,
           outgoingCall: null,
-          federatedCallToken: null,
-          federatedCallUrl: null,
-          federatedCallId: null,
-          callOrigin: null,
           deafenedUserIds: new Set(),
           participantMutes: new Map(),
           streamVolumes: new Map(),
@@ -744,10 +845,6 @@ export const useVoiceStore = create<VoiceState>()(
         incomingCall: null,
         outgoingCall: null,
         activeDmCall: null,
-        federatedCallToken: null,
-        federatedCallUrl: null,
-        federatedCallId: null,
-        callOrigin: null,
         deafenedUserIds: new Set(),
         voiceUserStates: new Map(),
         streamVolumes: new Map(),
@@ -853,6 +950,7 @@ export const useVoiceStore = create<VoiceState>()(
         rnnoiseEnabled: state.rnnoiseEnabled,
         soundEffectVolume: state.soundEffectVolume,
         messageSoundAllChannels: state.messageSoundAllChannels,
+        pipEnabled: state.pipEnabled,
         streamAttenuationEnabled: state.streamAttenuationEnabled,
         streamAttenuationStrength: state.streamAttenuationStrength,
         // Per-user preferences (Map → plain object for JSON)
