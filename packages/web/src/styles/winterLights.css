@@ -28,6 +28,8 @@ html[data-event="winter-lights"] {
   --glass-border: rgba(174, 215, 202, .18);
   --winter-lights: url('../assets/winter/lights.svg');
   --winter-scene: url('../assets/winter/midnight.svg');
+  --winter-swag: url('../assets/winter/pine-swag.svg');
+  --winter-tree: url('../assets/winter/fair-tree.svg');
 }
 
 [data-event="winter-lights"] .winter-auth {
@@ -41,17 +43,35 @@ html[data-event="winter-lights"] {
 }
 .winter-postcard {
   display: grid; align-content: center; gap: .25rem; flex-shrink: 0;
-  min-height: 74px; padding: 12px 14px; margin: 8px;
+  min-height: 116px; padding: 28px 42% 16px 14px; margin: 8px;
   color: #ffefd2; border: 1px solid #92b9b64d; border-radius: 12px;
-  background: linear-gradient(95deg, #102634 2%, #102634e8 26%, #10263400 76%), var(--winter-scene) right bottom / auto 100% no-repeat, #102634;
+  background: var(--winter-swag) left top / 180px auto repeat-x, var(--winter-tree) right bottom / min(42%, 108px) auto no-repeat, linear-gradient(95deg, #172937 15%, #193444df 48%, #19344466), var(--winter-scene) right bottom / cover no-repeat, #102634;
+  box-shadow: inset 0 -3px 0 #cde2d7a1;
 }
 .winter-postcard small { font-size: .62rem; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; }
 .winter-postcard strong { font-family: Georgia, serif; font-size: 1.28rem; line-height: 1.2; }
 [data-event="winter-lights"] :is(.visual-space-rail, .winter-mobile-rail) {
-  background: linear-gradient(175deg, #173d41, #10242e 62%, #183e40);
+  padding-top: 25px;
+  background: var(--winter-swag) left top / 155px auto repeat-x, var(--winter-tree) center 80% / 95% auto no-repeat, linear-gradient(175deg, #173d41, #10242e 62%, #183e40);
 }
-[data-event="winter-lights"] :is(.visual-content-header, .winter-mobile-header, .visual-channel-sidebar > div:first-child) {
-  background: var(--winter-lights) center top / 144px 10px repeat-x, linear-gradient(90deg, #143538, #132c39);
+[data-event="winter-lights"] :is(.visual-content-header, .winter-mobile-header, .winter-friends-header) {
+  height: 66px; padding-top: 18px;
+  background: var(--winter-swag) center top / 172px auto repeat-x, linear-gradient(90deg, #143538, #132c39);
+  box-shadow: inset 0 -1px 0 #a6c8bd80;
+}
+[data-event="winter-lights"] .visual-channel-sidebar > div:first-child {
+  background: var(--winter-lights) center top / 144px 10px repeat-x, #173039;
+}
+/* A freestanding tree in the empty friends view, never on a message or button. */
+[data-event="winter-lights"] .winter-friends-empty::before {
+  content: ''; width: min(230px, 85%); height: min(190px, calc(24 * var(--app-vh)));
+  background: var(--winter-tree) center / contain no-repeat;
+}
+[data-event="winter-lights"] .winter-friends-empty > .winter-empty-mascot { display: none; }
+[data-event="winter-lights"] .winter-friends-empty.py-16 { padding-block: 1.5rem; }
+@media (max-height: 540px), (forced-colors: active) {
+  [data-event="winter-lights"] .winter-friends-empty::before { display: none; }
+  [data-event="winter-lights"] .winter-friends-empty > .winter-empty-mascot { display: block; }
 }
 [data-event="winter-lights"] :is(.visual-channel-intro, .visual-voice-card, .interface-studio > div:first-child) {
   background: linear-gradient(90deg, #142e39 33%, #142e39c9 69%, #142e39a8), var(--winter-scene) right center / cover no-repeat;
@@ -64,5 +84,5 @@ html[data-event="winter-lights"] {
 }
 @media (max-height: 540px) { .winter-postcard { display: none; } }
 @media (forced-colors: active) {
-  [data-event="winter-lights"] :is(.winter-postcard, .winter-auth, .winter-auth-card, .visual-space-rail, .visual-content-header, .winter-mobile-header, .visual-channel-sidebar > div:first-child, .visual-channel-intro, .visual-voice-card, .interface-studio > div:first-child) { background: Canvas; color: CanvasText; }
+  [data-event="winter-lights"] :is(.winter-postcard, .winter-auth, .winter-auth-card, .visual-space-rail, .winter-mobile-rail, .visual-content-header, .winter-friends-header, .winter-mobile-header, .visual-channel-sidebar > div:first-child, .visual-channel-intro, .visual-voice-card, .interface-studio > div:first-child) { background: Canvas; color: CanvasText; }
 }

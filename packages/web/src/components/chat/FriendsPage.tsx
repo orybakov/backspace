@@ -189,8 +189,8 @@ export function FriendsPage({ mobile }: FriendsPageProps) {
               {t('social:sections.online', { n: onlineFriends.length })}
             </h2>
             {onlineFriends.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-full opacity-80">
-                <Mascot state="idle" className="w-32 h-32 mb-4" />
+              <div className="winter-friends-empty flex flex-col items-center justify-center h-full opacity-80">
+                <Mascot state="idle" className="winter-empty-mascot w-32 h-32 mb-4" />
                 <p className="text-txt-tertiary text-sm">{t('social:empty.online')}</p>
               </div>
             ) : (
@@ -209,8 +209,8 @@ export function FriendsPage({ mobile }: FriendsPageProps) {
               {t('social:sections.all', { n: friends.length })}
             </h2>
             {friends.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-full opacity-80">
-                <Mascot state="lonely" className="w-32 h-32 mb-4" />
+              <div className="winter-friends-empty flex flex-col items-center justify-center h-full opacity-80">
+                <Mascot state="lonely" className="winter-empty-mascot w-32 h-32 mb-4" />
                 <p className="text-txt-tertiary text-sm">{t('social:empty.all')}</p>
               </div>
             ) : (
@@ -229,8 +229,8 @@ export function FriendsPage({ mobile }: FriendsPageProps) {
               {t('social:sections.pending', { n: pendingIncoming.length + pendingOutgoing.length })}
             </h2>
             {[...pendingIncoming, ...pendingOutgoing].length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-full opacity-80">
-                <Mascot state="sleeping" className="w-32 h-32 mb-4" />
+              <div className="winter-friends-empty flex flex-col items-center justify-center h-full opacity-80">
+                <Mascot state="sleeping" className="winter-empty-mascot w-32 h-32 mb-4" />
                 <p className="text-txt-tertiary text-sm">{t('social:empty.pending')}</p>
               </div>
             ) : (
@@ -303,8 +303,8 @@ export function FriendsPage({ mobile }: FriendsPageProps) {
         return (
           <div className="flex-1 overflow-y-auto p-4">
             {activeFriends.length === 0 && idleFriends.length === 0 && offlineActivityFriends.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-16 text-center">
-                <Mascot state="sleeping" className="w-[100px] h-[100px]" />
+              <div className="winter-friends-empty flex flex-col items-center justify-center py-16 text-center">
+                <Mascot state="sleeping" className="winter-empty-mascot w-[100px] h-[100px]" />
                 <div className="text-sm text-txt-tertiary mt-4 max-w-[240px]">
                   {t('social:empty.activity')}
                 </div>
@@ -349,7 +349,7 @@ export function FriendsPage({ mobile }: FriendsPageProps) {
     <div className="flex-1 flex flex-col bg-surface-chat h-full">
       {/* Header */}
       {mobile ? (
-        <div className="h-12 px-3 flex items-center gap-2 border-b border-border-soft flex-shrink-0 z-10 bg-surface-base">
+        <div className="winter-friends-header h-12 px-3 flex items-center gap-2 border-b border-border-soft flex-shrink-0 z-10 bg-surface-base">
           <button onClick={popMobileScreen} className="w-8 h-8 flex items-center justify-center text-txt-secondary hover:text-txt-primary">
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
@@ -358,7 +358,7 @@ export function FriendsPage({ mobile }: FriendsPageProps) {
           <span className="font-semibold text-sm text-txt-primary">{t('common:labels.friends')}</span>
         </div>
       ) : (
-        <div className="h-12 px-4 flex items-center border-b border-border-hard flex-shrink-0 z-10 bg-surface-chat">
+        <div className="winter-friends-header h-12 px-4 flex items-center border-b border-border-hard flex-shrink-0 z-10 bg-surface-chat">
           <div className="flex items-center gap-2 mr-4">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" className="text-txt-tertiary">
               <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />

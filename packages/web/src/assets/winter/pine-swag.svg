@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 36" fill="none">
+  <defs>
+    <g id="sprig" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 0q15 4 28 2" stroke="#b09866" stroke-width="1.6"/>
+      <path d="m3 1 14 8-9-8 16 7-10-7 14 4-8-4 9 1-12-5 6 5-14-6 7 6L1-4Z" fill="#40806a"/>
+      <path d="m7 1 10 5m-4-5 9 4m-7-5 6 1" stroke="#9ab79a" stroke-width=".8"/>
+    </g>
+    <g id="bauble"><path d="M0 0v7" stroke="#e3bf84"/><path d="M-2.5 6h5v3h-5z" fill="#d4b37b"/><circle cy="14" r="6" fill="currentColor"/><path d="M-4 13q.4-2 2.3-2.8" stroke="#ffebc5" stroke-width="1.5" stroke-linecap="round"/><path d="M-5 16q5 3 10 0" stroke="#ffe0ac" stroke-width=".9"/></g>
+  </defs>
+  <path d="M-10 1Q60 24 120 2t130 1" stroke="#19473d" stroke-width="8"/>
+  <g><use href="#sprig" transform="translate(-10 2) rotate(12)"/><use href="#sprig" transform="translate(8 5) rotate(14)"/><use href="#sprig" transform="translate(28 9) rotate(4)"/><use href="#sprig" transform="translate(49 10)"/><use href="#sprig" transform="translate(67 10) rotate(-8)"/><use href="#sprig" transform="translate(88 8) rotate(-15)"/><use href="#sprig" transform="translate(107 3) rotate(-12)"/><use href="#sprig" transform="translate(127 0) rotate(-9)"/><use href="#sprig" transform="translate(177 -2)"/><use href="#sprig" transform="translate(199 -2)"/><use href="#sprig" transform="translate(220 0) rotate(8)"/></g>
+  <use href="#bauble" x="43" y="11" color="#c85751"/><use href="#bauble" x="102" y="5" color="#d9ad64"/><use href="#bauble" x="201" y="-3" color="#a84a50"/>
+  <path d="M0 5q60 28 125-1 48-15 115 1" stroke="#c69b58"/>
+  <g fill="#fff0ba"><circle cx="18" cy="11" r="2.1"/><circle cx="78" cy="15" r="2"/><circle cx="124" cy="5" r="2.3"/><circle cx="228" cy="3" r="2.3"/></g>
+</svg>
