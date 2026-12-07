@@ -30,6 +30,7 @@ html[data-event="winter-lights"] {
   --winter-scene: url('../assets/winter/midnight.svg');
   --winter-swag: url('../assets/winter/pine-swag.svg');
   --winter-tree: url('../assets/winter/fair-tree.svg');
+  --winter-market: url('../assets/winter/market-square.svg');
 }
 
 [data-event="winter-lights"] .winter-auth {
@@ -42,11 +43,23 @@ html[data-event="winter-lights"] {
   box-shadow: 0 20px 70px #06141e66;
 }
 .winter-postcard {
-  display: grid; align-content: center; gap: .25rem; flex-shrink: 0;
-  min-height: 116px; padding: 28px 42% 16px 14px; margin: 8px;
+  display: grid; gap: .25rem; flex-shrink: 0;
+  min-height: 116px; padding: 12px 0 0; margin: 8px; overflow: hidden;
   color: #ffefd2; border: 1px solid #92b9b64d; border-radius: 12px;
-  background: var(--winter-swag) left top / 180px auto repeat-x, var(--winter-tree) right bottom / min(42%, 108px) auto no-repeat, linear-gradient(95deg, #172937 15%, #193444df 48%, #19344466), var(--winter-scene) right bottom / cover no-repeat, #102634;
-  box-shadow: inset 0 -3px 0 #cde2d7a1;
+  background: url('../assets/winter/postage.svg') right 4px top 3px / 64px auto no-repeat, linear-gradient(105deg, #193e43, #253641);
+  align-content: stretch;
+}
+.winter-postcard :is(small, strong) { margin-inline: 12px 67px; min-width: 0; overflow-wrap: anywhere; }
+.winter-postcard::after {
+  content: ''; margin-top: 5px; height: 70px; border-top: 1px solid #dab37e;
+  background: var(--winter-market) 61% 48% / max(100%, 350px) auto no-repeat, #283c4c;
+}
+html[data-viewport="mobile"] .winter-postcard::after {
+  height: 90px; background-size: max(100%, 430px) auto;
+}
+@media (min-height: 541px) and (max-height: 680px) {
+  .winter-postcard { min-height: 0; }
+  .winter-postcard::after, html[data-viewport="mobile"] .winter-postcard::after { height: 48px; }
 }
 .winter-postcard small { font-size: .62rem; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; }
 .winter-postcard strong { font-family: Georgia, serif; font-size: 1.28rem; line-height: 1.2; }
@@ -62,10 +75,11 @@ html[data-event="winter-lights"] {
 [data-event="winter-lights"] .visual-channel-sidebar > div:first-child {
   background: var(--winter-lights) center top / 144px 10px repeat-x, #173039;
 }
-/* A freestanding tree in the empty friends view, never on a message or button. */
+/* A full square on wide surfaces; a bakery window in narrow postcards. */
 [data-event="winter-lights"] .winter-friends-empty::before {
-  content: ''; width: min(230px, 85%); height: min(190px, calc(24 * var(--app-vh)));
-  background: var(--winter-tree) center / contain no-repeat;
+  content: ''; width: min(760px, 98%); aspect-ratio: 760 / 240; margin-bottom: 12px;
+  border: 1px solid #bdab85; border-radius: 12px;
+  background: var(--winter-market) center / cover no-repeat;
 }
 [data-event="winter-lights"] .winter-friends-empty > .winter-empty-mascot { display: none; }
 [data-event="winter-lights"] .winter-friends-empty.py-16 { padding-block: 1.5rem; }
@@ -84,5 +98,8 @@ html[data-event="winter-lights"] {
 }
 @media (max-height: 540px) { .winter-postcard { display: none; } }
 @media (forced-colors: active) {
+  .winter-postcard { min-height: 0; padding-block: 8px; }
+  .winter-postcard :is(small, strong) { margin-inline: 12px; }
+  .winter-postcard::after { display: none; }
   [data-event="winter-lights"] :is(.winter-postcard, .winter-auth, .winter-auth-card, .visual-space-rail, .winter-mobile-rail, .visual-content-header, .winter-friends-header, .winter-mobile-header, .visual-channel-sidebar > div:first-child, .visual-channel-intro, .visual-voice-card, .interface-studio > div:first-child) { background: Canvas; color: CanvasText; }
 }
