@@ -48,7 +48,8 @@ export function CollectiblesPanel({ user }: { user: User }) {
   }
   return <section className="collectibles space-y-4">
     <h2 className="text-lg font-semibold">{t('collectibles.title')}</h2>
-    <div className="flex flex-wrap gap-2">{COSMETIC_COLLECTIONS.map(set => <button type="button" key={set.theme} aria-pressed={collection === set} onClick={() => { setCollection(set); setQuery(''); }}>{set.title}</button>)}</div>
+    <div className="collectibles-sets">{COSMETIC_COLLECTIONS.map(set => <button type="button" key={set.theme} data-collection={set.theme} aria-pressed={collection === set} onClick={() => { setCollection(set); setQuery(''); }}>
+      <span aria-hidden="true" className="collectibles-chip" />{set.title}</button>)}</div>
     <header className="collectibles-hero" data-collection={collection.theme}><small>{t('collectibles.free')}</small><h3>{collection.title}</h3>
       <button type="button" disabled={busy} onClick={() => choose(collection.items)}>{t('collectibles.trySet')}</button></header>
     <input type="search" className="w-full rounded-md bg-surface-input px-3 py-2" aria-label={t('collectibles.search')} placeholder={t('collectibles.search')} value={query} onChange={e => setQuery(e.target.value)} />

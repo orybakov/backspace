@@ -7,6 +7,9 @@
 .collectibles-hero small, .collectibles-grid small { display: block; font-size: .72rem; }
 .collectibles-hero h3 { font-weight: 850; font-size: clamp(1.2rem,calc(4 * var(--app-vw)),2.1rem); letter-spacing: .06em; margin: .25rem 0 1rem; }
 .collectibles-hero button { background: #232638; }
+.collectibles-sets { display: flex; flex-wrap: wrap; gap: .5rem; }
+.collectibles-sets button { display: inline-flex; align-items: center; gap: .45rem; padding-inline-start: .4rem; font-size: .8rem; font-weight: 650; letter-spacing: .03em; }
+.collectibles-chip { width: 2.4rem; height: 1.6rem; flex: none; border-radius: .4rem; background: #121725 right center / cover no-repeat var(--cosmetic-scene); box-shadow: inset 0 0 0 1px #ffffff22; }
 .collectibles-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: .5rem; }
 .collectibles-grid button { text-align: left; min-width: 0; }
 .collectibles-poster { display: block; height: 3rem; margin-bottom: .35rem; background: #121725 center / contain no-repeat; border-radius: .35rem; }
@@ -17,7 +20,7 @@
 [data-ornament]::after { content: ''; pointer-events: none; position: absolute; inset: -18%; background: center / contain no-repeat var(--cosmetic-avatar, url('../assets/collectibles/crown.svg')); }
 [data-ornament][data-ornament-size=small]::after { inset: -11%; background-image: var(--cosmetic-small, url('../assets/collectibles/crown-small.svg')); }
 [data-ornament] > :last-child:not(:first-child) { z-index: 1; }
-:is([data-plate=ghostline], [data-plate=event-horizon], [data-plate=petal-stream]) { background-image: linear-gradient(90deg, transparent 40%, #181d3270), var(--cosmetic-scene, url('../assets/collectibles/city.svg')); background-repeat: no-repeat; background-size: auto, auto 115%; background-position: right; }
+[data-plate] { background-image: linear-gradient(90deg, transparent 40%, #181d3270), var(--cosmetic-scene, url('../assets/collectibles/city.svg')); background-repeat: no-repeat; background-size: auto, auto 115%; background-position: right; }
 .profile-surface.neon-name .profile-name, [data-cosmetic-name=chromatic] { color: #e8faff; -webkit-text-fill-color: currentColor; text-shadow: -1px 0 #0895ac, 1px 1px #b15bd1; }
 .cosmetic-frame::after { content: ''; position: absolute; z-index: 1; inset: 0; border: 13px solid transparent; border-image: var(--cosmetic-frame, url('../assets/collectibles/chassis.svg')) 64 / 14px stretch; pointer-events: none; }
 .cosmetic-effect .neon-banner { position: relative; isolation: isolate; overflow: hidden; }
@@ -43,11 +46,89 @@
 @supports (background-clip: text) {
   .profile-surface.sakura-name .profile-name, [data-cosmetic-name=blossom-gradient], [data-collection=sakura] .poster-name { background-image: linear-gradient(110deg, #ffe3d7, #ffacd6, #ddd3ff); background-clip: text; -webkit-text-fill-color: transparent; }
 }
+
+/* Ten further collections share the same five-asset contract as VOID and SAKURA. */
+[data-collection=frost], .frost-effect, [data-plate=hoarfrost] { --cosmetic-scene: url('../assets/collectibles/frost/scene.svg'); }
+[data-collection=frost], .frost-frame { --cosmetic-frame: url('../assets/collectibles/frost/frame.svg'); }
+[data-collection=frost], [data-ornament=frost] { --cosmetic-avatar: url('../assets/collectibles/frost/avatar.svg'); }
+[data-ornament=frost] { --cosmetic-small: url('../assets/collectibles/frost/avatar-small.svg'); }
+.frost-effect { --cosmetic-overlay: url('../assets/collectibles/frost/effect.svg'); }
+[data-collection=dragon], .dragon-effect, [data-plate=molten-path] { --cosmetic-scene: url('../assets/collectibles/dragon/scene.svg'); }
+[data-collection=dragon], .dragon-frame { --cosmetic-frame: url('../assets/collectibles/dragon/frame.svg'); }
+[data-collection=dragon], [data-ornament=dragon] { --cosmetic-avatar: url('../assets/collectibles/dragon/avatar.svg'); }
+[data-ornament=dragon] { --cosmetic-small: url('../assets/collectibles/dragon/avatar-small.svg'); }
+.dragon-effect { --cosmetic-overlay: url('../assets/collectibles/dragon/effect.svg'); }
+[data-collection=abyss], .abyss-effect, [data-plate=sunken-reef] { --cosmetic-scene: url('../assets/collectibles/abyss/scene.svg'); }
+[data-collection=abyss], .abyss-frame { --cosmetic-frame: url('../assets/collectibles/abyss/frame.svg'); }
+[data-collection=abyss], [data-ornament=abyss] { --cosmetic-avatar: url('../assets/collectibles/abyss/avatar.svg'); }
+[data-ornament=abyss] { --cosmetic-small: url('../assets/collectibles/abyss/avatar-small.svg'); }
+.abyss-effect { --cosmetic-overlay: url('../assets/collectibles/abyss/effect.svg'); }
+[data-collection=pixel], .pixel-effect, [data-plate=level-one] { --cosmetic-scene: url('../assets/collectibles/pixel/scene.svg'); }
+[data-collection=pixel], .pixel-frame { --cosmetic-frame: url('../assets/collectibles/pixel/frame.svg'); }
+[data-collection=pixel], [data-ornament=pixel] { --cosmetic-avatar: url('../assets/collectibles/pixel/avatar.svg'); }
+[data-ornament=pixel] { --cosmetic-small: url('../assets/collectibles/pixel/avatar-small.svg'); }
+.pixel-effect { --cosmetic-overlay: url('../assets/collectibles/pixel/effect.svg'); }
+[data-collection=clockwork], .clockwork-effect, [data-plate=copper-rail] { --cosmetic-scene: url('../assets/collectibles/clockwork/scene.svg'); }
+[data-collection=clockwork], .clockwork-frame { --cosmetic-frame: url('../assets/collectibles/clockwork/frame.svg'); }
+[data-collection=clockwork], [data-ornament=clockwork] { --cosmetic-avatar: url('../assets/collectibles/clockwork/avatar.svg'); }
+[data-ornament=clockwork] { --cosmetic-small: url('../assets/collectibles/clockwork/avatar-small.svg'); }
+.clockwork-effect { --cosmetic-overlay: url('../assets/collectibles/clockwork/effect.svg'); }
+[data-collection=aurora], .aurora-effect, [data-plate=tundra-night] { --cosmetic-scene: url('../assets/collectibles/aurora/scene.svg'); }
+[data-collection=aurora], .aurora-frame { --cosmetic-frame: url('../assets/collectibles/aurora/frame.svg'); }
+[data-collection=aurora], [data-ornament=aurora] { --cosmetic-avatar: url('../assets/collectibles/aurora/avatar.svg'); }
+[data-ornament=aurora] { --cosmetic-small: url('../assets/collectibles/aurora/avatar-small.svg'); }
+.aurora-effect { --cosmetic-overlay: url('../assets/collectibles/aurora/effect.svg'); }
+[data-collection=hollow], .hollow-effect, [data-plate=graveyard] { --cosmetic-scene: url('../assets/collectibles/hollow/scene.svg'); }
+[data-collection=hollow], .hollow-frame { --cosmetic-frame: url('../assets/collectibles/hollow/frame.svg'); }
+[data-collection=hollow], [data-ornament=hollow] { --cosmetic-avatar: url('../assets/collectibles/hollow/avatar.svg'); }
+[data-ornament=hollow] { --cosmetic-small: url('../assets/collectibles/hollow/avatar-small.svg'); }
+.hollow-effect { --cosmetic-overlay: url('../assets/collectibles/hollow/effect.svg'); }
+[data-collection=dynasty], .dynasty-effect, [data-plate=nile-dusk] { --cosmetic-scene: url('../assets/collectibles/dynasty/scene.svg'); }
+[data-collection=dynasty], .dynasty-frame { --cosmetic-frame: url('../assets/collectibles/dynasty/frame.svg'); }
+[data-collection=dynasty], [data-ornament=dynasty] { --cosmetic-avatar: url('../assets/collectibles/dynasty/avatar.svg'); }
+[data-ornament=dynasty] { --cosmetic-small: url('../assets/collectibles/dynasty/avatar-small.svg'); }
+.dynasty-effect { --cosmetic-overlay: url('../assets/collectibles/dynasty/effect.svg'); }
+[data-collection=cosmocat], .cosmocat-effect, [data-plate=milky-way] { --cosmetic-scene: url('../assets/collectibles/cosmocat/scene.svg'); }
+[data-collection=cosmocat], .cosmocat-frame { --cosmetic-frame: url('../assets/collectibles/cosmocat/frame.svg'); }
+[data-collection=cosmocat], [data-ornament=cosmocat] { --cosmetic-avatar: url('../assets/collectibles/cosmocat/avatar.svg'); }
+[data-ornament=cosmocat] { --cosmetic-small: url('../assets/collectibles/cosmocat/avatar-small.svg'); }
+.cosmocat-effect { --cosmetic-overlay: url('../assets/collectibles/cosmocat/effect.svg'); }
+[data-collection=grove], .grove-effect, [data-plate=mossy-trail] { --cosmetic-scene: url('../assets/collectibles/grove/scene.svg'); }
+[data-collection=grove], .grove-frame { --cosmetic-frame: url('../assets/collectibles/grove/frame.svg'); }
+[data-collection=grove], [data-ornament=grove] { --cosmetic-avatar: url('../assets/collectibles/grove/avatar.svg'); }
+[data-ornament=grove] { --cosmetic-small: url('../assets/collectibles/grove/avatar-small.svg'); }
+.grove-effect { --cosmetic-overlay: url('../assets/collectibles/grove/effect.svg'); }
+.profile-surface.frost-name .profile-name, [data-cosmetic-name=frostbite], [data-collection=frost] .poster-name { color: #eefbff; text-shadow: 0 0 6px #9fe3ff, 0 1px 0 #5aa7c8; }
+.profile-surface.dragon-name .profile-name, [data-cosmetic-name=inferno], [data-collection=dragon] .poster-name { color: #ffd9a0; text-shadow: 0 0 8px #ff5a1f, 0 1px 0 #7a1405; }
+.profile-surface.abyss-name .profile-name, [data-cosmetic-name=tidal], [data-collection=abyss] .poster-name { color: #c9fff4; text-shadow: 0 0 7px #19d3c5, 0 1px 0 #0b4a6e; }
+.profile-surface.pixel-name .profile-name, [data-cosmetic-name=arcade], [data-collection=pixel] .poster-name { color: #fff36b; text-shadow: 2px 2px 0 #e2357a, -1px -1px 0 #2a1b4d; }
+.profile-surface.clockwork-name .profile-name, [data-cosmetic-name=brass-etched], [data-collection=clockwork] .poster-name { color: #f4d79a; text-shadow: 0 1px 0 #3b2412, 0 0 4px #c98a3a88; }
+.profile-surface.aurora-name .profile-name, [data-cosmetic-name=aurora-shift], [data-collection=aurora] .poster-name { color: #cafff0; text-shadow: 0 0 8px #4dffb5aa; }
+.profile-surface.hollow-name .profile-name, [data-cosmetic-name=witchfire], [data-collection=hollow] .poster-name { color: #c8ff8a; text-shadow: 0 0 8px #79ff3a, 0 1px 0 #3d0d55; }
+.profile-surface.dynasty-name .profile-name, [data-cosmetic-name=hieroglyph], [data-collection=dynasty] .poster-name { color: #ffe08a; text-shadow: 0 1px 0 #5a3a0a, 0 0 6px #ffc94a88; }
+.profile-surface.cosmocat-name .profile-name, [data-cosmetic-name=nebula-purr], [data-collection=cosmocat] .poster-name { color: #ffd6fb; text-shadow: 0 0 8px #ff7ae6aa; }
+.profile-surface.grove-name .profile-name, [data-cosmetic-name=verdant], [data-collection=grove] .poster-name { color: #d8ffb0; text-shadow: 0 0 6px #9cff5a88, 0 1px 0 #1d3a12; }
+[data-cosmetic-name=arcade], .profile-surface.pixel-name .profile-name, [data-collection=pixel] .poster-name { font-family: ui-monospace, 'Courier New', monospace; letter-spacing: .04em; }
+@supports (background-clip: text) {
+  .profile-surface.frost-name .profile-name, [data-cosmetic-name=frostbite], [data-collection=frost] .poster-name { background-image: linear-gradient(100deg,#ffffff,#bdf0ff 45%,#7fc8ff); background-size: 200% 100%; background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: none; filter: drop-shadow(0 0 3px rgb(0 0 0 / .35)); }
+  .profile-surface.dragon-name .profile-name, [data-cosmetic-name=inferno], [data-collection=dragon] .poster-name { background-image: linear-gradient(100deg,#fff1b8,#ffb43c 40%,#ff4e1f 75%,#b8150a); background-size: 200% 100%; background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: none; filter: drop-shadow(0 0 3px rgb(0 0 0 / .35)); }
+  .profile-surface.abyss-name .profile-name, [data-cosmetic-name=tidal], [data-collection=abyss] .poster-name { background-image: linear-gradient(100deg,#e2fffb,#5ef0dc 45%,#2b8cff); background-size: 200% 100%; background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: none; filter: drop-shadow(0 0 3px rgb(0 0 0 / .35)); }
+  .profile-surface.clockwork-name .profile-name, [data-cosmetic-name=brass-etched], [data-collection=clockwork] .poster-name { background-image: linear-gradient(180deg,#fff0c4,#e3b064 50%,#9a6227); background-size: 200% 100%; background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: none; filter: drop-shadow(0 0 3px rgb(0 0 0 / .35)); }
+  .profile-surface.aurora-name .profile-name, [data-cosmetic-name=aurora-shift], [data-collection=aurora] .poster-name { background-image: linear-gradient(100deg,#7dffcb,#5fd4ff 35%,#b58cff 70%,#ff8fd8); background-size: 200% 100%; background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: none; filter: drop-shadow(0 0 3px rgb(0 0 0 / .35)); }
+  .profile-surface.hollow-name .profile-name, [data-cosmetic-name=witchfire], [data-collection=hollow] .poster-name { background-image: linear-gradient(100deg,#e9ffb8,#8dff4a 45%,#b56dff); background-size: 200% 100%; background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: none; filter: drop-shadow(0 0 3px rgb(0 0 0 / .35)); }
+  .profile-surface.dynasty-name .profile-name, [data-cosmetic-name=hieroglyph], [data-collection=dynasty] .poster-name { background-image: linear-gradient(180deg,#fff6cc,#f2c14e 45%,#b07a14 55%,#ffe39a); background-size: 200% 100%; background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: none; filter: drop-shadow(0 0 3px rgb(0 0 0 / .35)); }
+  .profile-surface.cosmocat-name .profile-name, [data-cosmetic-name=nebula-purr], [data-collection=cosmocat] .poster-name { background-image: linear-gradient(100deg,#ffc3f1,#c59bff 40%,#7fd8ff 75%,#fff0a8); background-size: 200% 100%; background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: none; filter: drop-shadow(0 0 3px rgb(0 0 0 / .35)); }
+  .profile-surface.grove-name .profile-name, [data-cosmetic-name=verdant], [data-collection=grove] .poster-name { background-image: linear-gradient(100deg,#f3ffc2,#9be36a 45%,#3fae6a); background-size: 200% 100%; background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: none; filter: drop-shadow(0 0 3px rgb(0 0 0 / .35)); }
+}
+@media (prefers-reduced-motion: no-preference) and (not (forced-colors: active)) {
+  html:not([data-animations=off]) :is(.profile-surface.aurora-name .profile-name, [data-cosmetic-name=aurora-shift], .profile-surface.dragon-name .profile-name, [data-cosmetic-name=inferno], .profile-surface.abyss-name .profile-name, [data-cosmetic-name=tidal], .profile-surface.cosmocat-name .profile-name, [data-cosmetic-name=nebula-purr]) { animation: cosmetic-name-flow 6s ease-in-out infinite alternate; }
+  @keyframes cosmetic-name-flow { from { background-position: 0 0; } to { background-position: 100% 0; } }
+}
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-animations=off]) .cosmetic-effect .neon-banner::before { animation: neon-charge 1.2s ease-out both; }
   @keyframes neon-charge { from { opacity: .3; transform: translateX(4%); } to { opacity: 1; transform: none; } }
 }
 @media (forced-colors: active) {
   .cosmetic-frame::after, .cosmetic-effect .neon-banner::before, [data-ornament]::after { display: none; }
-  .profile-surface.cosmetic-name .profile-name, [data-cosmetic-name] { color: CanvasText; -webkit-text-fill-color: CanvasText; text-shadow: none; }
+  .profile-surface.cosmetic-name .profile-name, [data-cosmetic-name], .collectibles [data-collection] .poster-name { color: CanvasText; -webkit-text-fill-color: CanvasText; text-shadow: none; background-image: none; filter: none; animation: none; }
 }

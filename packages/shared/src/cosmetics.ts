@@ -12,6 +12,36 @@ export const COSMETIC_COLLECTIONS = [
   { theme: 'sakura', title: 'SAKURA.EXE', items: {
     avatar: 'circuit-blossom', effect: 'sakura-rain', frame: 'lacquer-garden', plate: 'petal-stream', name: 'blossom-gradient',
   } },
+  { theme: 'frost', title: 'FROST TALE', items: {
+    avatar: 'snow-diadem', effect: 'blizzard-veil', frame: 'ice-palace', plate: 'hoarfrost', name: 'frostbite',
+  } },
+  { theme: 'dragon', title: 'DRAGONFIRE', items: {
+    avatar: 'dragon-horns', effect: 'ember-storm', frame: 'scale-armor', plate: 'molten-path', name: 'inferno',
+  } },
+  { theme: 'abyss', title: 'ABYSSAL TIDE', items: {
+    avatar: 'coral-crown', effect: 'bioluminescence', frame: 'kraken-hull', plate: 'sunken-reef', name: 'tidal',
+  } },
+  { theme: 'pixel', title: 'PIXEL QUEST', items: {
+    avatar: 'pixel-crown', effect: 'power-up', frame: 'cartridge', plate: 'level-one', name: 'arcade',
+  } },
+  { theme: 'clockwork', title: 'CLOCKWORK', items: {
+    avatar: 'brass-goggles', effect: 'steam-vent', frame: 'gearwork', plate: 'copper-rail', name: 'brass-etched',
+  } },
+  { theme: 'aurora', title: 'AURORA BOREALIS', items: {
+    avatar: 'polar-halo', effect: 'northern-veil', frame: 'glacier-rim', plate: 'tundra-night', name: 'aurora-shift',
+  } },
+  { theme: 'hollow', title: 'NIGHTMARE HOLLOW', items: {
+    avatar: 'pumpkin-crown', effect: 'ghost-fog', frame: 'haunted-gate', plate: 'graveyard', name: 'witchfire',
+  } },
+  { theme: 'dynasty', title: 'GOLDEN DYNASTY', items: {
+    avatar: 'pharaoh-nemes', effect: 'sandstorm', frame: 'temple-gold', plate: 'nile-dusk', name: 'hieroglyph',
+  } },
+  { theme: 'cosmocat', title: 'COSMO CAT', items: {
+    avatar: 'astro-ears', effect: 'stardust-paws', frame: 'space-capsule', plate: 'milky-way', name: 'nebula-purr',
+  } },
+  { theme: 'grove', title: 'FOREST SPIRIT', items: {
+    avatar: 'antler-wreath', effect: 'firefly-glow', frame: 'ancient-grove', plate: 'mossy-trail', name: 'verdant',
+  } },
 ] as const;
 type Collection = typeof COSMETIC_COLLECTIONS[number];
 export type Cosmetics = { [K in CosmeticSlot]?: Collection['items'][K] };
