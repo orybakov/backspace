@@ -20,6 +20,7 @@ import { KeybindManager } from './keybindManager';
 import { deriveStartMinimizedFromArgs, parseExecPathFromDesktopFile, shouldReapplyAppImage } from './autoLaunch';
 import {
   loadInstanceUrl,
+  resolveStartupUrl,
   saveInstanceUrl,
   clearInstanceUrl,
   getPickerPath,
@@ -100,7 +101,7 @@ const UPSTREAM_SOURCE_URL = 'https://github.com/TheZwiss/backspace';
  * Falls back to the upstream repo when no instance is loaded or the probe fails.
  */
 async function resolveSourceUrl(): Promise<string> {
-  let base: string | null = process.env.BACKSPACE_URL ?? loadInstanceUrl();
+  let base: string | null = process.env.BACKSPACE_URL ?? resolveStartupUrl();
   if (!base && mainWindow && !mainWindow.isDestroyed()) {
     const current = mainWindow.webContents.getURL();
     if (current.startsWith('http://') || current.startsWith('https://')) base = current;
@@ -397,7 +398,7 @@ function createWindow(): void {
   if (envUrl) {
     mainWindow.loadURL(envUrl);
   } else {
-    const savedUrl = loadInstanceUrl();
+    const savedUrl = resolveStartupUrl();
     if (savedUrl) {
       mainWindow.loadURL(savedUrl);
     } else {

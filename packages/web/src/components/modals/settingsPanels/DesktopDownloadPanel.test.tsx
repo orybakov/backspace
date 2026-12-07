@@ -21,7 +21,7 @@ function platformIs(detected: DetectedPlatform) {
   detect.mockResolvedValue(detected);
 }
 
-const asset = (file: string) => `${RELEASES_URL}/download/v1.2.3/${file}`;
+const asset = (file: string) => `/desktop/${file}`;
 
 /** The tile for one platform, found by the heading that names it. */
 function tile(name: string): HTMLElement {
@@ -91,7 +91,7 @@ describe('DesktopDownloadPanel', () => {
     ).toBeInTheDocument();
 
     const download = within(hero).getByRole('link', { name: 'Download for macOS' });
-    expect(download).toHaveAttribute('href', asset('Backspace-1.2.3-mac-arm64.dmg'));
+    expect(download).toHaveAttribute('href', asset('Backspace-1.2.3-mac-arm64.zip'));
 
     await user.click(within(hero).getByRole('radio', { name: 'Intel' }));
 
@@ -102,7 +102,7 @@ describe('DesktopDownloadPanel', () => {
     );
     expect(within(hero).getByRole('link', { name: 'Download for macOS' })).toHaveAttribute(
       'href',
-      asset('Backspace-1.2.3-mac-x64.dmg'),
+      asset('Backspace-1.2.3-mac-x64.zip'),
     );
     // The rest of the hero is untouched by the choice.
     expect(within(hero).getByText('This Mac')).toBeInTheDocument();
@@ -157,7 +157,7 @@ describe('DesktopDownloadPanel', () => {
     expect(intel).toHaveFocus();
     expect(within(hero).getByRole('link', { name: 'Download for macOS' })).toHaveAttribute(
       'href',
-      asset('Backspace-1.2.3-mac-x64.dmg'),
+      asset('Backspace-1.2.3-mac-x64.zip'),
     );
 
     // The group wraps, so the same key brings the first segment back.
@@ -191,7 +191,7 @@ describe('DesktopDownloadPanel', () => {
     );
     expect(within(tile('macOS')).getByRole('link', { name: 'Download for macOS' })).toHaveAttribute(
       'href',
-      asset('Backspace-1.2.3-mac-arm64.dmg'),
+      asset('Backspace-1.2.3-mac-arm64.zip'),
     );
     expect(within(tile('Linux')).getByRole('link', { name: 'Download for Linux' })).toHaveAttribute(
       'href',

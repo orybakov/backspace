@@ -121,6 +121,15 @@ function signMacAppIfUnsigned(appPath) {
   }
 
   if (process.platform !== 'darwin') {
+    // rcodesign (apple-codesign) writes the same ad-hoc signature from Linux.
+    try {
+      execFileSync('rcodesign', ['sign', appPath], { stdio: 'inherit' });
+      console.log(`[macSign] Ad-hoc signed ${path.basename(appPath)} with rcodesign`);
+      return;
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      throw new Error('[macSign] Install rcodesign (apple-codesign) to build macOS on this host; an unsigned bundle will not launch on Apple Silicon');
+    }
     console.warn(
       '[macSign] Cannot ad-hoc sign from a non-macOS host — this bundle will be rejected by Gatekeeper as damaged'
     );

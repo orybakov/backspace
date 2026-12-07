@@ -6,13 +6,27 @@ export function getInstanceUrlPath(): string {
   return path.join(app.getPath('userData'), 'instance-url.json');
 }
 
-export function loadInstanceUrl(): string | null {
+/** This build ships for one instance: a fresh install opens there without the picker. */
+export const DEFAULT_INSTANCE_URL = 'https://voice.shwift.ru';
+
+function readSaved(): { exists: boolean; url: string | null } {
   try {
     const data = JSON.parse(fs.readFileSync(getInstanceUrlPath(), 'utf-8'));
-    return typeof data.url === 'string' ? data.url : null;
+    return { exists: true, url: typeof data.url === 'string' ? data.url : null };
   } catch {
-    return null;
+    return { exists: false, url: null };
   }
+}
+
+/** The URL the member chose in the picker, or null. */
+export function loadInstanceUrl(): string | null {
+  return readSaved().url;
+}
+
+/** Where to open: the saved choice, the default on a fresh install, or null (picker) after an explicit disconnect. */
+export function resolveStartupUrl(): string | null {
+  const saved = readSaved();
+  return saved.exists ? saved.url : DEFAULT_INSTANCE_URL;
 }
 
 export function saveInstanceUrl(url: string): void {
@@ -20,10 +34,11 @@ export function saveInstanceUrl(url: string): void {
 }
 
 export function clearInstanceUrl(): void {
+  // Keep a marker so a disconnected install shows the picker instead of reconnecting to the default.
   try {
-    fs.unlinkSync(getInstanceUrlPath());
+    fs.writeFileSync(getInstanceUrlPath(), JSON.stringify({ url: null }));
   } catch {
-    // File may not exist — ignore
+    // userData not writable — ignore
   }
 }
 
