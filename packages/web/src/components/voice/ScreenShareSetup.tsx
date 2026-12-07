@@ -120,6 +120,9 @@ export function ScreenShareSetup() {
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<SetupError>(null);
   const stagedRef = useRef<MediaStream | null>(null);
+  // The stage generation the staged stream came from: a newer tile click
+  // supersedes it even before its own capture arrives.
+  const stagedGenerationRef = useRef(0);
   const previewRef = useRef<HTMLVideoElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
 
@@ -175,6 +178,7 @@ export function ScreenShareSetup() {
   const handleStart = useCallback(async () => {
     if (publishingRef.current) return;
     const stream = stagedRef.current;
+    if (stream && stagedGenerationRef.current !== stageGenerationRef.current) return;
     const room = getActiveRoom();
     if (!stream || !room) {
       replaceStaged(null);
@@ -253,6 +257,7 @@ export function ScreenShareSetup() {
         setError('startFailed');
         return;
       }
+      stagedGenerationRef.current = generation;
       replaceStaged(stream);
       setStagedShareAudio(shareAudioAtStage);
       // No effect, timer or focus event: continue the capture promise directly

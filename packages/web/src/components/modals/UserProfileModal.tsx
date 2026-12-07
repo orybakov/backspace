@@ -53,8 +53,16 @@ export function UserProfileModal() {
   // Native home views include live WS changes. A remote cache may carry
   // different instance-local IDs/assets: keep the serving identity and only
   // adopt its canonical, asset-free style here.
+  const canonicalIsNewer = !!loadedUser && !!canonicalUser &&
+    (canonicalUser.profileUpdatedAt ?? 0) >= (loadedUser.profileUpdatedAt ?? 0);
   const user = loadedUser && canonicalUser
-    ? loadedUser.homeInstance ? { ...loadedUser, profileStyle: canonicalUser.profileStyle, cosmetics: (canonicalUser.profileUpdatedAt ?? 0) >= (loadedUser.profileUpdatedAt ?? 0) && canonicalUser.cosmetics !== undefined ? canonicalUser.cosmetics : loadedUser.cosmetics } : canonicalUser
+    ? loadedUser.homeInstance
+      ? {
+          ...loadedUser,
+          profileStyle: canonicalIsNewer && canonicalUser.profileStyle !== undefined ? canonicalUser.profileStyle : loadedUser.profileStyle,
+          cosmetics: canonicalIsNewer && canonicalUser.cosmetics !== undefined ? canonicalUser.cosmetics : loadedUser.cosmetics,
+        }
+      : canonicalUser
     : loadedUser;
   const [activeTab, setActiveTab] = useState<Tab>('about');
   const [mutualFriends, setMutualFriends] = useState<TaggedMutualFriend[]>([]);
