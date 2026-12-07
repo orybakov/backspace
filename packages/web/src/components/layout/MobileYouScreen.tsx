@@ -84,7 +84,7 @@ export function MobileYouScreen() {
   return (
     <div className="flex flex-col h-full bg-surface-base overflow-y-auto">
       {/* Header with settings gear */}
-      <header className="h-12 flex items-center justify-end px-3 shrink-0">
+      <header className="winter-mobile-header h-12 flex items-center justify-end px-3 shrink-0">
         <button
           onClick={() => pushMobileScreen('settings')}
           className="w-8 h-8 flex items-center justify-center text-txt-secondary hover:text-txt-primary relative"

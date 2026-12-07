@@ -1,3 +1,4 @@
+import { WinterPostcard } from '../ui/WinterPostcard';
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFormatters } from '../../i18n/formatters';
@@ -255,7 +256,7 @@ export function MobileDmsScreen() {
   return (
     <div className="flex flex-col h-full bg-surface-base">
       {/* Header */}
-      <header className="h-12 flex items-center justify-between px-4 border-b border-border-soft shrink-0">
+      <header className="winter-mobile-header h-12 flex items-center justify-between px-4 border-b border-border-soft shrink-0">
         <h1 className="text-base font-semibold text-txt-primary">{t('dm:list.title')}</h1>
         <div className="flex items-center gap-1">
           <button
@@ -266,6 +267,7 @@ export function MobileDmsScreen() {
           </button>
         </div>
       </header>
+      <WinterPostcard />
 
       {/* Activity row — online friends */}
       {onlineFriends.length > 0 && (

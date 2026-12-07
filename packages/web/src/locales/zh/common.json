@@ -1,4 +1,9 @@
 {
+  "winter": {
+    "season": "新年活动",
+    "title": "冬夜灯火",
+    "preferences": "冬夜灯火为所有空间启用节日配色。活动结束后，将恢复你的主题和强调色。"
+  },
   "appName": "Backspace",
   "actions": {
     "save": "保存",

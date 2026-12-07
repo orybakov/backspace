@@ -52,10 +52,13 @@ export function accessibleAccent(hex: string): number[] {
 }
 
 export function applyAppearance(preferences: AppearancePreferences, root = document.documentElement): void {
+  const winter = root.dataset.event === 'winter-lights';
   for (const token of ownedTokens) root.style.removeProperty(token);
-  for (const [token, value] of Object.entries(THEME_TOKENS[preferences.theme])) root.style.setProperty(token, value);
+  if (!winter) {
+    for (const [token, value] of Object.entries(THEME_TOKENS[preferences.theme])) root.style.setProperty(token, value);
+  }
   for (const token of [...accentTokens, '--accent-primary-foreground']) root.style.removeProperty(token);
-  if (preferences.accent !== null || preferences.theme === 'cyberpunk') {
+  if (!winter && (preferences.accent !== null || preferences.theme === 'cyberpunk')) {
     const hex = preferences.accent ?? THEME_ACCENTS[preferences.theme];
     root.style.setProperty('--accent-primary-foreground', readableAccent(hex).join(' '));
     const channels = accessibleAccent(hex);
@@ -63,7 +66,7 @@ export function applyAppearance(preferences: AppearancePreferences, root = docum
       root.style.setProperty(token, channels.map(channel => Math.round(channel * (1 - index * 0.09))).join(' '));
     });
   }
-  root.dataset.theme = preferences.theme;
+  root.dataset.theme = winter ? 'winter-lights' : preferences.theme;
   root.dataset.messageDensity = preferences.density;
   root.dataset.animations = preferences.animations ? 'on' : 'off';
 }
@@ -74,6 +77,9 @@ export function isMotionReduced(): boolean {
 }
 
 export function initializeAppearance(): () => void {
+  if (document.documentElement.dataset.event === 'winter-lights') {
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#091720');
+  }
   applyAppearance(useAppearanceStore.getState());
   const unsubscribe = useAppearanceStore.subscribe(state => applyAppearance(state));
   // Keep device-local preferences coherent between tabs, without broadcasting

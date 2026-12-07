@@ -1,3 +1,4 @@
+import { WinterPostcard } from '../ui/WinterPostcard';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -450,6 +451,7 @@ export function ChannelSidebar() {
         <div className="h-12 px-[10px] flex items-center border-b border-border-hard z-10">
           <DmSearchBar />
         </div>
+      <WinterPostcard />
         <div className="flex-1 overflow-y-auto pt-4 px-2 no-scrollbar" style={{ paddingBottom: floatingPanelHeight + 24 }}>
           <div
             onClick={handleHomeClick}
@@ -601,6 +603,7 @@ export function ChannelSidebar() {
         )}
       </div>
 
+      <WinterPostcard />
       {/* Channels — dynamic category layout */}
       <div ref={scrollContainerRef} className="flex-1 overflow-y-auto pt-3 px-2 no-scrollbar" style={{ paddingBottom: floatingPanelHeight + 24 }} onDrop={containerHandlers.onDrop} onDragOver={containerHandlers.onDragOver} onContextMenu={handleSidebarContextMenu}>
         {showChannelSkeleton ? (

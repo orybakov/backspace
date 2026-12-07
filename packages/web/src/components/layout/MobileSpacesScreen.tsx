@@ -1,3 +1,4 @@
+import { WinterPostcard } from '../ui/WinterPostcard';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUIStore } from '../../stores/uiStore';
@@ -631,7 +632,7 @@ export function MobileSpacesScreen() {
   return (
     <div className="flex h-full">
       {/* Space strip */}
-      <div className="w-[60px] shrink-0 glass-strip flex flex-col items-center py-2 gap-1.5 overflow-y-auto no-scrollbar">
+      <div className="winter-mobile-rail w-[60px] shrink-0 glass-strip flex flex-col items-center py-2 gap-1.5 overflow-y-auto no-scrollbar">
         {/* Home / DMs button */}
         <button
           onClick={() => {
@@ -752,7 +753,7 @@ export function MobileSpacesScreen() {
       <div className="flex-1 flex flex-col min-w-0 bg-surface-channel">
         {/* Space header */}
         {selectedSpace && (
-          <header className="h-12 flex items-center gap-2 px-3 border-b border-border-soft shrink-0">
+          <header className="winter-mobile-header h-12 flex items-center gap-2 px-3 border-b border-border-soft shrink-0">
             <h1 className="flex-1 text-sm font-semibold text-txt-primary truncate">
               {selectedSpace.name}
             </h1>
@@ -782,6 +783,7 @@ export function MobileSpacesScreen() {
 
         {/* Channel list */}
         <div className="flex-1 overflow-y-auto px-2 py-2">
+          <WinterPostcard />
           {showChannelSkeleton ? (
             <div className="px-1 pt-1" role="status" aria-label={t('spaces:channels.loading')}>
               {/* Uncategorized group — 3 channel rows. Sized to match the real

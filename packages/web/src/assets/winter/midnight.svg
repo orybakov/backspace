@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 220" fill="none">
+  <defs>
+    <linearGradient id="sky" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#0c2231"/><stop offset=".65" stop-color="#17494c"/><stop offset="1" stop-color="#243752"/></linearGradient>
+    <radialGradient id="aurora"><stop stop-color="#9ad7b2" stop-opacity=".48"/><stop offset="1" stop-color="#6caba7" stop-opacity="0"/></radialGradient>
+    <g id="pine"><path d="M0 -46l-9 16 4-1-10 15 6-1-11 16h40L9-17l6 1-10-15 4 1Z" fill="#104047"/><path d="m0-46-9 16 6-3 3-6 3 6 6 3Z M-5-26l-8 10 7-3 4-6Z" fill="#a2c6c7"/></g>
+    <g id="star" fill="#fbe1ab"><path d="m0-5 1.1 3.9L5 0 1.1 1.1 0 5-1.1 1.1-5 0l3.9-1.1Z"/></g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h640v220H0z"/><ellipse transform="rotate(-10 380 73)" cx="380" cy="73" rx="260" ry="65" fill="url(#aurora)"/>
+  <circle cx="497" cy="45" r="21" fill="#fff0c4"/><circle cx="490" cy="41" r="4" fill="#e7d8b8"/><circle cx="503" cy="55" r="2" fill="#e7d8b8"/>
+  <use href="#star" x="361" y="31"/><use href="#star" x="564" y="22"/><use href="#star" x="232" y="58"/>
+  <path d="m0 147 74-43 50 24 74-45 57 29 99-65 59 51 35-20 83 48 67-56 42 21v129H0Z" fill="#38586b"/>
+  <path d="m315 72 39-25 34 29-20-9-9 4-7-10-7 11-5-5Z M563 99l35-29 28 14-20-4-10 5-1-5Z" fill="#b2cbcf"/>
+  <path d="M0 147q82-43 198-14t204-13q87-37 238 8v92H0Z" fill="#6b959c"/>
+  <path d="M0 164q83-29 183-11t187-6q89-38 270-7v80H0Z" fill="#bdd5d7"/>
+  <g transform="translate(481 142)"><path d="M0 0v-24l20-16 20 16v24Z" fill="#523c3e"/><path d="m-5-23 23-22 26 21-4 4-22-17-20 18Z" fill="#f6eadb"/><path d="M7-20h7v8H7zm17 0h7v8h-7z" fill="#ffce7d"/><path d="M28-36v-11h5v15Z" fill="#574b50"/></g>
+  <use href="#pine" x="455" y="146"/><use href="#pine" transform="translate(541 154) scale(1.45)"/><use href="#pine" transform="translate(578 150) scale(.8)"/>
+  <path d="M0 185q140-31 281-8t224 0q68-20 135-14v57H0Z" fill="#84afb8"/><path d="M0 204q124-41 275-11t227 1q80-23 138-12v38H0Z" fill="#d6e5e3"/>
+  <use href="#pine" transform="translate(609 194) scale(2.45)"/><use href="#pine" transform="translate(403 193) scale(1.3)"/>
+  <g fill="#fbd58b"><circle cx="605" cy="118" r="2.2"/><circle cx="618" cy="136" r="2"/><circle cx="596" cy="145" r="2.4"/><circle cx="628" cy="163" r="2"/><circle cx="606" cy="168" r="2"/></g><use href="#star" x="609" y="81"/>
+</svg>

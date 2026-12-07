@@ -13,7 +13,8 @@ const THEME_SWATCHES = {
 };
 
 export function InterfaceStudio() {
-  const { t } = useTranslation('settings');
+  const { t } = useTranslation(['settings', 'common']);
+  const winter = document.documentElement.dataset.event === 'winter-lights';
   const theme = useAppearanceStore(state => state.theme);
   const accent = useAppearanceStore(state => state.accent);
   const density = useAppearanceStore(state => state.density);
@@ -30,6 +31,9 @@ export function InterfaceStudio() {
         <h3 id="studio-title" className="text-xl font-semibold text-txt-primary">{t('studio.title')}</h3>
         <p className="text-sm text-txt-secondary mt-2">{t('studio.description')}</p>
       </div>
+      {winter && (
+        <p className="mb-4 text-sm text-txt-secondary">{t('common:winter.preferences')}</p>
+      )}
       {!storageAvailable && <p role="alert" className="text-sm text-txt-warning mb-4">{t('studio.storageWarning')}</p>}
       <div className="studio-layout">
         <div className="space-y-6 min-w-0">
@@ -87,7 +91,7 @@ export function InterfaceStudio() {
         <aside className="studio-preview min-w-0" aria-label={t('studio.preview')}>
           <div className="flex items-center justify-between mb-3 gap-2">
             <h4 className="text-sm font-semibold text-txt-primary">{t('studio.preview')}</h4>
-            <span className="text-xs text-txt-positive">{t('studio.live')}</span>
+            <span className="text-xs text-txt-positive">{winter ? t('common:winter.title') : t('studio.live')}</span>
           </div>
           <div className="studio-preview-card rounded-2xl overflow-hidden border border-border-soft bg-surface-chat shadow-glass">
             <div className="bg-surface-channel px-4 py-3 text-sm text-txt-primary border-b border-border-soft"># {t('studio.previewChannel')}</div>

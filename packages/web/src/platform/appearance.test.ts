@@ -6,6 +6,21 @@ beforeEach(() => { document.documentElement.removeAttribute('style'); useAppeara
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('appearance runtime', () => {
+  it('uses the release event for every saved palette and restores personal settings afterward', () => {
+    const root = document.createElement('html');
+    const prefs = { ...DEFAULT_APPEARANCE, theme: 'oled', accent: '#ce6683', animations: false, density: 'compact' } as const;
+    applyAppearance(prefs, root);
+    const savedAccent = root.style.getPropertyValue('--accent-primary');
+    root.dataset.event = 'winter-lights';
+    applyAppearance(prefs, root);
+    expect(root.dataset).toMatchObject({ theme: 'winter-lights', animations: 'off', messageDensity: 'compact' });
+    expect(root.style.getPropertyValue('--bg-chat')).toBe('');
+    expect(root.style.getPropertyValue('--accent-primary')).toBe('');
+    delete root.dataset.event;
+    applyAppearance(prefs, root);
+    expect(root.dataset.theme).toBe('oled');
+    expect(root.style.getPropertyValue('--accent-primary')).toBe(savedAccent);
+  });
   it('changes shared tokens and root attributes immediately, including OLED black', () => {
     applyAppearance({ ...DEFAULT_APPEARANCE, theme: 'oled', density: 'compact', animations: false });
     expect(document.documentElement.style.getPropertyValue('--bg-chat')).toBe('0 0 0');

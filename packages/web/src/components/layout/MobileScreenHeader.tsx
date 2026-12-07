@@ -10,7 +10,7 @@ export function MobileScreenHeader({ title, rightActions }: MobileScreenHeaderPr
   const popMobileScreen = useUIStore((s) => s.popMobileScreen);
 
   return (
-    <header className="h-12 flex items-center gap-2 px-3 border-b border-border-soft bg-surface-base shrink-0">
+    <header className="winter-mobile-header h-12 flex items-center gap-2 px-3 border-b border-border-soft bg-surface-base shrink-0">
       <button
         onClick={popMobileScreen}
         className="w-8 h-8 flex items-center justify-center text-txt-secondary hover:text-txt-primary"

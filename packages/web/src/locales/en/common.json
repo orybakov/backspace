@@ -1,4 +1,9 @@
 {
+  "winter": {
+    "season": "New Year event",
+    "title": "Winter Lights",
+    "preferences": "Winter Lights sets a festive palette across all spaces. Your theme and accent will return after the event."
+  },
   "appName": "Backspace",
   "actions": {
     "save": "Save",

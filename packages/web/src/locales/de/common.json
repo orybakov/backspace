@@ -1,4 +1,9 @@
 {
+  "winter": {
+    "season": "Neujahrsfest",
+    "title": "Winterlichter",
+    "preferences": "Die Winterlichter gelten in allen Bereichen. Nach dem Fest erscheinen dein Design und deine Akzentfarbe wieder."
+  },
   "appName": "Backspace",
   "actions": {
     "save": "Speichern",

@@ -1,0 +1,68 @@
+/* One release-wide shell; never persist event colours into a user's theme. */
+html[data-event="winter-lights"] {
+  --bg-base: 9 23 32;
+  --bg-channel: 17 39 48;
+  --bg-chat: 14 29 39;
+  --bg-members: 18 39 47;
+  --bg-elevated: 29 53 60;
+  --bg-input: 12 30 37;
+  --border-hard: 45 71 77;
+  --border-soft: 53 79 82;
+  --text-primary: 246 245 230;
+  --text-message: 222 234 234;
+  --text-secondary: 187 207 208;
+  --text-tertiary: 157 183 186;
+  --text-category: 164 192 189;
+  --text-link: 167 224 238;
+  --accent-primary: 39 111 96;
+  --accent-primary-hover: 30 97 84;
+  --accent-primary-active: 23 80 70;
+  --accent-primary-foreground: 149 228 198;
+  --accent-amber: 249 212 150;
+  --accent-lavender: 232 203 161;
+  --interactive-hover: rgba(167, 224, 206, .085);
+  --interactive-selected: rgba(147, 214, 188, .18);
+  --interactive-muted: 54 80 84;
+  --glass-bg: rgba(18, 42, 49, .9);
+  --glass-modal-bg: rgba(15, 33, 42, .97);
+  --glass-border: rgba(174, 215, 202, .18);
+  --winter-lights: url('../assets/winter/lights.svg');
+  --winter-scene: url('../assets/winter/midnight.svg');
+}
+
+[data-event="winter-lights"] .winter-auth {
+  background: linear-gradient(0deg, #0d233357, #0c202a0a 50%, #0c202a6b), var(--winter-scene) center bottom / cover no-repeat, #112e3a;
+}
+[data-event="winter-lights"] .winter-auth-card {
+  border: 1px solid #9dbcb955;
+  border-radius: 18px;
+  background: var(--winter-lights) top center / 180px 16px repeat-x, #142e39;
+  box-shadow: 0 20px 70px #06141e66;
+}
+.winter-postcard {
+  display: grid; align-content: center; gap: .25rem; flex-shrink: 0;
+  min-height: 74px; padding: 12px 14px; margin: 8px;
+  color: #ffefd2; border: 1px solid #92b9b64d; border-radius: 12px;
+  background: linear-gradient(95deg, #102634 2%, #102634e8 26%, #10263400 76%), var(--winter-scene) right bottom / auto 100% no-repeat, #102634;
+}
+.winter-postcard small { font-size: .62rem; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; }
+.winter-postcard strong { font-family: Georgia, serif; font-size: 1.28rem; line-height: 1.2; }
+[data-event="winter-lights"] :is(.visual-space-rail, .winter-mobile-rail) {
+  background: linear-gradient(175deg, #173d41, #10242e 62%, #183e40);
+}
+[data-event="winter-lights"] :is(.visual-content-header, .winter-mobile-header, .visual-channel-sidebar > div:first-child) {
+  background: var(--winter-lights) center top / 144px 10px repeat-x, linear-gradient(90deg, #143538, #132c39);
+}
+[data-event="winter-lights"] :is(.visual-channel-intro, .visual-voice-card, .interface-studio > div:first-child) {
+  background: linear-gradient(90deg, #142e39 33%, #142e39c9 69%, #142e39a8), var(--winter-scene) right center / cover no-repeat;
+  border: 1px solid rgb(var(--border-soft)); border-radius: 14px; padding: 1rem;
+}
+[data-event="winter-lights"] .visual-composer { border: 1px solid rgb(var(--border-soft)); }
+[data-event="winter-lights"] .visual-composer:focus-within,
+[data-event="winter-lights"] :is(button, input, select, a, textarea, [contenteditable="true"], [role="button"]):focus-visible {
+  outline: 2px solid rgb(var(--accent-amber)) !important; outline-offset: 2px;
+}
+@media (max-height: 540px) { .winter-postcard { display: none; } }
+@media (forced-colors: active) {
+  [data-event="winter-lights"] :is(.winter-postcard, .winter-auth, .winter-auth-card, .visual-space-rail, .visual-content-header, .winter-mobile-header, .visual-channel-sidebar > div:first-child, .visual-channel-intro, .visual-voice-card, .interface-studio > div:first-child) { background: Canvas; color: CanvasText; }
+}
