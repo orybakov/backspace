@@ -1,6 +1,6 @@
 import React from 'react';
 import '../../styles/collectibles.css';
-import type { User, ProfileStyle } from '@backspace/shared';
+import { cosmeticTheme, type User, type ProfileStyle } from '@backspace/shared';
 import { getAvatarGradient } from '../../utils/gradients';
 
 interface AvatarProps {
@@ -74,7 +74,8 @@ export function Avatar({ src, name, size = 40, status, className = '', onClick, 
 
   return (
     <div
-      data-crown={user?.cosmetics?.avatar === 'spectral-crown' ? (size <= 40 ? 'small' : 'full') : undefined}
+      data-ornament={cosmeticTheme('avatar', user?.cosmetics?.avatar)}
+      data-ornament-size={size <= 40 ? 'small' : 'full'}
       data-avatar
       className={`relative inline-flex flex-shrink-0 ${onClick ? 'cursor-pointer' : ''} ${className}`}
       style={{ width: outerSize, height: outerSize }}

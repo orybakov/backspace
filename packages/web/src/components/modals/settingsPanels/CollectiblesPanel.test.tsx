@@ -1,0 +1,25 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { NEON_REVENANT, type User } from '@backspace/shared';
+import { CollectiblesPanel } from './CollectiblesPanel';
+
+const { updateProfile } = vi.hoisted(() => ({ updateProfile: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../../../stores/authStore', () => ({ useAuthStore: (select: (store: { updateProfile: typeof updateProfile }) => unknown) => select({ updateProfile }) }));
+
+it('browses without changing NEON and applies mixed slots in one update', async () => {
+  const member = { id: 'alice', username: 'Alice', cosmetics: NEON_REVENANT } as User;
+    const { container } = render(<CollectiblesPanel user={member} />);
+    const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+    click('VOID SOVEREIGN');
+    expect(container.querySelector('.neon-frame')).toBeTruthy();
+    click(/Observatory/);
+    click('SAKURA.EXE');
+    click(/Sakura Rain/);
+    expect(container.querySelector('.void-frame.sakura-effect.neon-name')).toBeTruthy();
+    expect(updateProfile).not.toHaveBeenCalled();
+    click('Apply selection');
+    await waitFor(() => expect(updateProfile).toHaveBeenCalledWith({ cosmetics: { ...NEON_REVENANT, frame: 'observatory', effect: 'sakura-rain' } }));
+    await screen.findByText('Equipment saved.');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Ghostline' } });
+    expect(screen.getByRole('button', { name: /Ghostline/ })).toHaveAttribute('aria-pressed', 'true');
+});

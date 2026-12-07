@@ -2,31 +2,52 @@
 .collectibles button { border: 1px solid #87839a66; border-radius: .6rem; padding: .5rem .85rem; }
 .collectibles button:enabled:hover, .collectibles button[aria-pressed=true] { border-color: #70ebef; }
 .collectibles button:disabled { opacity: .48; }
-.collectibles-hero { padding: clamp(1rem, 3vw, 2rem); color: #ebfdff; border-radius: 1rem; background: linear-gradient(90deg, #0d101e, transparent), #161127 url('../assets/collectibles/city.svg') right center / cover no-repeat; }
+/* Keep each slot's artwork independent so mixed collections compose correctly. */
+.collectibles-hero { padding: clamp(1rem, calc(3 * var(--app-vw)), 2rem); color: #ebfdff; border-radius: 1rem; background: linear-gradient(90deg, #0d101e, transparent), #161127 var(--cosmetic-scene, url('../assets/collectibles/city.svg')) right center / cover no-repeat; }
 .collectibles-hero small, .collectibles-grid small { display: block; font-size: .72rem; }
-.collectibles-hero h3 { font-weight: 850; font-size: clamp(1.2rem,4vw,2.1rem); letter-spacing: .06em; margin: .25rem 0 1rem; }
+.collectibles-hero h3 { font-weight: 850; font-size: clamp(1.2rem,calc(4 * var(--app-vw)),2.1rem); letter-spacing: .06em; margin: .25rem 0 1rem; }
 .collectibles-hero button { background: #232638; }
 .collectibles-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: .5rem; }
 .collectibles-grid button { text-align: left; min-width: 0; }
 .collectibles-poster { display: block; height: 3rem; margin-bottom: .35rem; background: #121725 center / contain no-repeat; border-radius: .35rem; }
-.poster-avatar { background-image: url('../assets/collectibles/crown.svg'); }
-.poster-effect, .poster-plate { background-image: url('../assets/collectibles/city.svg'); }
-.poster-frame { background-image: url('../assets/collectibles/chassis.svg'); }
+.poster-avatar { background-image: var(--cosmetic-avatar, url('../assets/collectibles/crown.svg')); }
+.poster-effect, .poster-plate { background-image: var(--cosmetic-scene, url('../assets/collectibles/city.svg')); }
+.poster-frame { background-image: var(--cosmetic-frame, url('../assets/collectibles/chassis.svg')); }
 .poster-name { text-align: center; font-size: 1.8rem; color: #f1e7ff; text-shadow: -2px 0 #13a5aa, 2px 0 #a351bb; }
-[data-crown]::after { content: ''; pointer-events: none; position: absolute; inset: -18%; background: center / contain no-repeat url('../assets/collectibles/crown.svg'); }
-[data-crown=small]::after { inset: -11%; background-image: url('../assets/collectibles/crown-small.svg'); }
-[data-crown] > :last-child:not(:first-child) { z-index: 1; }
-[data-plate=ghostline] { background-image: linear-gradient(90deg, transparent 40%, #181d3270), url('../assets/collectibles/city.svg'); background-repeat: no-repeat; background-size: auto, auto 115%; background-position: right; }
-.profile-surface.neon-name .profile-name, .neon-row-name, [data-cosmetic-name=chromatic] { color: #e8faff; -webkit-text-fill-color: currentColor; text-shadow: -1px 0 #0895ac, 1px 1px #b15bd1; }
-.neon-frame::after { content: ''; position: absolute; z-index: 1; inset: 0; border: 13px solid transparent; border-image: url('../assets/collectibles/chassis.svg') 64 / 14px stretch; pointer-events: none; }
-.neon-effect .neon-banner { position: relative; isolation: isolate; overflow: hidden; }
-.neon-effect .neon-banner::before { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg,transparent 10%,#21223e66), url('../assets/collectibles/city.svg') right center / cover no-repeat; pointer-events: none; }
-.profile-surface.neon-effect:not(.profile-studio-sample)::before { background: right / 100% 100% no-repeat url('../assets/collectibles/current.svg'); opacity: .9; mask-image: none; }
+[data-ornament]::after { content: ''; pointer-events: none; position: absolute; inset: -18%; background: center / contain no-repeat var(--cosmetic-avatar, url('../assets/collectibles/crown.svg')); }
+[data-ornament][data-ornament-size=small]::after { inset: -11%; background-image: var(--cosmetic-small, url('../assets/collectibles/crown-small.svg')); }
+[data-ornament] > :last-child:not(:first-child) { z-index: 1; }
+:is([data-plate=ghostline], [data-plate=event-horizon], [data-plate=petal-stream]) { background-image: linear-gradient(90deg, transparent 40%, #181d3270), var(--cosmetic-scene, url('../assets/collectibles/city.svg')); background-repeat: no-repeat; background-size: auto, auto 115%; background-position: right; }
+.profile-surface.neon-name .profile-name, [data-cosmetic-name=chromatic] { color: #e8faff; -webkit-text-fill-color: currentColor; text-shadow: -1px 0 #0895ac, 1px 1px #b15bd1; }
+.cosmetic-frame::after { content: ''; position: absolute; z-index: 1; inset: 0; border: 13px solid transparent; border-image: var(--cosmetic-frame, url('../assets/collectibles/chassis.svg')) 64 / 14px stretch; pointer-events: none; }
+.cosmetic-effect .neon-banner { position: relative; isolation: isolate; overflow: hidden; }
+.cosmetic-effect .neon-banner::before { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg,transparent 10%,#21223e66), var(--cosmetic-scene, url('../assets/collectibles/city.svg')) right center / cover no-repeat; pointer-events: none; }
+.profile-surface.cosmetic-effect:not(.profile-studio-sample)::before { background: right / 100% 100% no-repeat var(--cosmetic-overlay, url('../assets/collectibles/current.svg')); opacity: .9; mask-image: none; }
+[data-collection=neon], .neon-effect, [data-plate=ghostline] { --cosmetic-scene: url('../assets/collectibles/city.svg'); }
+[data-collection=neon], .neon-frame { --cosmetic-frame: url('../assets/collectibles/chassis.svg'); }
+[data-collection=neon], [data-ornament=neon] { --cosmetic-avatar: url('../assets/collectibles/crown.svg'); }
+[data-ornament=neon] { --cosmetic-small: url('../assets/collectibles/crown-small.svg'); }
+.neon-effect { --cosmetic-overlay: url('../assets/collectibles/current.svg'); }
+[data-collection=void], .void-effect, [data-plate=event-horizon] { --cosmetic-scene: url('../assets/collectibles/void/scene.svg'); }
+[data-collection=void], .void-frame { --cosmetic-frame: url('../assets/collectibles/void/frame.svg'); }
+[data-collection=void], [data-ornament=void] { --cosmetic-avatar: url('../assets/collectibles/void/avatar.svg'); }
+[data-ornament=void] { --cosmetic-small: url('../assets/collectibles/void/avatar-small.svg'); }
+.void-effect { --cosmetic-overlay: url('../assets/collectibles/void/effect.svg'); }
+[data-collection=sakura], .sakura-effect, [data-plate=petal-stream] { --cosmetic-scene: url('../assets/collectibles/sakura/scene.svg'); }
+[data-collection=sakura], .sakura-frame { --cosmetic-frame: url('../assets/collectibles/sakura/frame.svg'); }
+[data-collection=sakura], [data-ornament=sakura] { --cosmetic-avatar: url('../assets/collectibles/sakura/avatar.svg'); }
+[data-ornament=sakura] { --cosmetic-small: url('../assets/collectibles/sakura/avatar-small.svg'); }
+.sakura-effect { --cosmetic-overlay: url('../assets/collectibles/sakura/effect.svg'); }
+.profile-surface.void-name .profile-name, [data-cosmetic-name=holographic], [data-collection=void] .poster-name { color: #ede8ff; text-shadow: -1px 0 #ad80ec, 1px 1px #549ba8; }
+.profile-surface.sakura-name .profile-name, [data-cosmetic-name=blossom-gradient], [data-collection=sakura] .poster-name { color: #ffd2e4; text-shadow: none; }
+@supports (background-clip: text) {
+  .profile-surface.sakura-name .profile-name, [data-cosmetic-name=blossom-gradient], [data-collection=sakura] .poster-name { background-image: linear-gradient(110deg, #ffe3d7, #ffacd6, #ddd3ff); background-clip: text; -webkit-text-fill-color: transparent; }
+}
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-animations=off]) .neon-effect .neon-banner::before { animation: neon-charge 1.2s ease-out both; }
+  html:not([data-animations=off]) .cosmetic-effect .neon-banner::before { animation: neon-charge 1.2s ease-out both; }
   @keyframes neon-charge { from { opacity: .3; transform: translateX(4%); } to { opacity: 1; transform: none; } }
 }
 @media (forced-colors: active) {
-  .neon-frame::after, .neon-effect .neon-banner::before, [data-crown]::after { display: none; }
-  .profile-surface.neon-name .profile-name, .neon-row-name, [data-cosmetic-name=chromatic] { color: CanvasText; text-shadow: none; }
+  .cosmetic-frame::after, .cosmetic-effect .neon-banner::before, [data-ornament]::after { display: none; }
+  .profile-surface.cosmetic-name .profile-name, [data-cosmetic-name] { color: CanvasText; -webkit-text-fill-color: CanvasText; text-shadow: none; }
 }

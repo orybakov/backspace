@@ -165,6 +165,9 @@ describe('Profile Studio — existing PATCH flow', () => {
     expect((await patch({ cosmetics: NEON_REVENANT })).json().cosmetics).toEqual(NEON_REVENANT);
     await patch({ customStatus: 'Trying it on' });
     expect(JSON.parse(row().cosmetics!)).toEqual(NEON_REVENANT);
+    const mixed = { ...NEON_REVENANT, frame: 'observatory', effect: 'sakura-rain', plate: 'petal-stream' };
+    expect((await patch({ cosmetics: mixed })).json().cosmetics).toEqual(mixed);
+    expect(JSON.parse(row().cosmetics!)).toEqual(mixed);
     expect((await patch({ cosmetics: { avatar: 'spectral-crown' } })).json().cosmetics).toEqual({ avatar: 'spectral-crown' });
     const reset = (await patch({ cosmetics: null })).json();
     expect(reset).toMatchObject({ cosmetics: null, profileStyle: style, bio: 'Keep me' });

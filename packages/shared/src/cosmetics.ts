@@ -4,12 +4,26 @@ export const NEON_REVENANT = Object.freeze({
   plate: 'ghostline', name: 'chromatic',
 } as const);
 export type CosmeticSlot = keyof typeof NEON_REVENANT;
-export type Cosmetics = Partial<typeof NEON_REVENANT>;
+export const COSMETIC_COLLECTIONS = [
+  { theme: 'neon', title: 'NEON REVENANT', items: NEON_REVENANT },
+  { theme: 'void', title: 'VOID SOVEREIGN', items: {
+    avatar: 'astral-diadem', effect: 'void-portal', frame: 'observatory', plate: 'event-horizon', name: 'holographic',
+  } },
+  { theme: 'sakura', title: 'SAKURA.EXE', items: {
+    avatar: 'circuit-blossom', effect: 'sakura-rain', frame: 'lacquer-garden', plate: 'petal-stream', name: 'blossom-gradient',
+  } },
+] as const;
+type Collection = typeof COSMETIC_COLLECTIONS[number];
+export type Cosmetics = { [K in CosmeticSlot]?: Collection['items'][K] };
 export const COSMETIC_SLOTS = Object.keys(NEON_REVENANT) as CosmeticSlot[];
+
+export function cosmeticTheme(slot: CosmeticSlot, id: unknown) {
+  return COSMETIC_COLLECTIONS.find(collection => collection.items[slot] === id)?.theme;
+}
 
 export function isCosmetics(value: unknown): value is Cosmetics {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  return Object.entries(value).every(([key, id]) => Object.hasOwn(NEON_REVENANT, key) && id === NEON_REVENANT[key as CosmeticSlot]);
+  return Object.entries(value).every(([key, id]) => Object.hasOwn(NEON_REVENANT, key) && cosmeticTheme(key as CosmeticSlot, id) !== undefined);
 }
 
 /** Ignore unsupported peer items independently, retaining known slots. */
@@ -20,7 +34,7 @@ export function readCosmetics(raw: unknown): Cosmetics | null {
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const record = raw as Record<string, unknown>;
-  const entries = COSMETIC_SLOTS.filter(key => record[key] === NEON_REVENANT[key]).map(key => [key, record[key]]);
+  const entries = COSMETIC_SLOTS.filter(key => cosmeticTheme(key, record[key])).map(key => [key, record[key]]);
   return entries.length ? Object.fromEntries(entries) as Cosmetics : null;
 }
 

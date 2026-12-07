@@ -4,19 +4,20 @@ import { Tooltip } from './Tooltip';
 interface UsernameProps {
   username: string;
   showAt?: boolean;
+  cosmeticName?: import('@backspace/shared').Cosmetics['name'];
   className?: string;
   style?: React.CSSProperties;
 }
 
-export function Username({ username, showAt, className, style }: UsernameProps) {
+export function Username({ username, showAt, cosmeticName, className, style }: UsernameProps) {
   const atIndex = username.indexOf('@');
   const prefix = showAt ? '@' : '';
   if (atIndex === -1) {
-    return <span className={className} style={style}>{prefix}{username}</span>;
+    return <span data-cosmetic-name={cosmeticName} className={className} style={style}>{prefix}{username}</span>;
   }
   const name = username.slice(0, atIndex);
   return (
-    <span className={`inline-flex items-center gap-0.5 ${className ?? ''}`} style={style}>
+    <span data-cosmetic-name={cosmeticName} className={`inline-flex items-center gap-0.5 ${className ?? ''}`} style={style}>
       {prefix}{name}
       <Tooltip content={`${prefix}${username}`} position="top">
         <svg width="0.85em" height="0.85em" viewBox="0 0 24 24" fill="currentColor" className="text-txt-tertiary/70 flex-shrink-0 inline-block align-[-0.05em]">

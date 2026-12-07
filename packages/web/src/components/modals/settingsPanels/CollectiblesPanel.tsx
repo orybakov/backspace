@@ -1,36 +1,44 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { COSMETIC_SLOTS, NEON_REVENANT, encodeCosmetics, readCosmetics, type CosmeticSlot, type Cosmetics, type User } from '@backspace/shared';
+import { COSMETIC_COLLECTIONS, COSMETIC_SLOTS, encodeCosmetics, readCosmetics, type CosmeticSlot, type Cosmetics, type User } from '@backspace/shared';
 import { useAuthStore } from '../../../stores/authStore';
 import { describeError } from '../../../i18n/errors';
 import { profilePresentation } from '../../../utils/profilePresentation';
 import { Avatar } from '../../ui/Avatar';
 
-const titles = { avatar: 'Spectral Crown', effect: 'Neon Storm', frame: 'Revenant Chassis', plate: 'Ghostline', name: 'Chromatic' };
-const collectionTitle = 'NEON REVENANT';
+function itemTitle(id: string) {
+  return id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+}
+type Choices = { [K in CosmeticSlot]?: Cosmetics[K] | null };
 
 export function CollectiblesPanel({ user }: { user: User }) {
   const { t } = useTranslation('settings');
   const save = useAuthStore(state => state.updateProfile);
   // Only override slots touched in the fitting room. Other tabs can change the rest.
-  const [choices, setChoices] = useState<Partial<Record<CosmeticSlot, boolean>>>({});
+  const [choices, setChoices] = useState<Choices>({});
+  const [collection, setCollection] = useState<typeof COSMETIC_COLLECTIONS[number]>(COSMETIC_COLLECTIONS[0]);
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
   const saved = readCosmetics(user.cosmetics);
-  const equipped: Cosmetics = Object.fromEntries(COSMETIC_SLOTS.filter(slot => choices[slot] ?? !!saved?.[slot]).map(slot => [slot, NEON_REVENANT[slot]]));
-  const dirty = encodeCosmetics(equipped) !== encodeCosmetics(user.cosmetics ?? null);
+  const equipped = readCosmetics({ ...saved, ...choices }) ?? {};
+  const clearRequested = COSMETIC_SLOTS.every(slot => choices[slot] === null);
+  const hasSavedItems = !!user.cosmetics && Object.keys(user.cosmetics).length > 0;
+  const dirty = (clearRequested && hasSavedItems) || encodeCosmetics(equipped) !== encodeCosmetics(user.cosmetics ?? null);
   const preview = { ...user, cosmetics: equipped };
   const name = user.displayName || user.username;
   const presentation = profilePresentation(preview);
-  const slots = COSMETIC_SLOTS.filter(slot => `${titles[slot]} ${t(`collectibles.${slot}`)} NEON REVENANT`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const term = query.trim().toLocaleLowerCase();
+  const items = (term ? COSMETIC_COLLECTIONS : [collection]).flatMap(({ theme, title, items }) => COSMETIC_SLOTS
+    .map(slot => ({ slot, id: items[slot], theme, title }))
+    .filter(({ slot, id }) => `${itemTitle(id)} ${t(`collectibles.${slot}`)} ${title}`.toLocaleLowerCase().includes(term)));
   function choose(value: Cosmetics | undefined) {
     setFeedback('');
-    setChoices(value ? Object.fromEntries(COSMETIC_SLOTS.map(slot => [slot, !!value[slot]])) : {});
+    setChoices(value ? Object.fromEntries(COSMETIC_SLOTS.map(slot => [slot, value[slot] ?? null])) : {});
   }
-  function toggle(slot: CosmeticSlot) {
+  function toggle<K extends CosmeticSlot>(slot: K, id: NonNullable<Cosmetics[K]>) {
     setFeedback('');
-    setChoices(current => ({ ...current, [slot]: !equipped[slot] }));
+    setChoices(current => ({ ...current, [slot]: equipped[slot] === id ? null : id }));
   }
   async function apply() {
     setBusy(true); setFeedback('');
@@ -40,13 +48,14 @@ export function CollectiblesPanel({ user }: { user: User }) {
   }
   return <section className="collectibles space-y-4">
     <h2 className="text-lg font-semibold">{t('collectibles.title')}</h2>
-    <header className="collectibles-hero"><small>{t('collectibles.free')}</small><h3>{collectionTitle}</h3>
-      <button type="button" disabled={busy} onClick={() => choose(NEON_REVENANT)}>{t('collectibles.trySet')}</button></header>
+    <div className="flex flex-wrap gap-2">{COSMETIC_COLLECTIONS.map(set => <button type="button" key={set.theme} aria-pressed={collection === set} onClick={() => { setCollection(set); setQuery(''); }}>{set.title}</button>)}</div>
+    <header className="collectibles-hero" data-collection={collection.theme}><small>{t('collectibles.free')}</small><h3>{collection.title}</h3>
+      <button type="button" disabled={busy} onClick={() => choose(collection.items)}>{t('collectibles.trySet')}</button></header>
     <input type="search" className="w-full rounded-md bg-surface-input px-3 py-2" aria-label={t('collectibles.search')} placeholder={t('collectibles.search')} value={query} onChange={e => setQuery(e.target.value)} />
-    <div className="collectibles-grid">{slots.map(slot => <button key={slot} type="button" disabled={busy} aria-pressed={!!equipped[slot]} onClick={() => toggle(slot)}>
+    <div className="collectibles-grid">{items.map(({ slot, id, theme, title }) => <button key={id} type="button" data-collection={theme} disabled={busy} aria-pressed={equipped[slot] === id} onClick={() => toggle(slot, id)}>
       <span aria-hidden="true" className={`collectibles-poster poster-${slot}`}>{slot === 'name' ? 'Aa' : ''}</span>
-      <small>{t(`collectibles.${slot}`)} {equipped[slot] && '✓'}</small><strong>{titles[slot]}</strong>
-    </button>)}</div>{!slots.length && <p>{t('collectibles.empty')}</p>}
+      <small>{term && `${title} · `}{t(`collectibles.${slot}`)} {equipped[slot] === id && '✓'}</small><strong>{itemTitle(id)}</strong>
+    </button>)}</div>{!items.length && <p>{t('collectibles.empty')}</p>}
     <h3 className="text-sm font-semibold">{t('profileStudio.preview')}</h3>
     <div className={`relative rounded-xl overflow-hidden ${presentation.className}`} style={presentation.style}>
       <div className="neon-banner h-20 bg-surface-input" style={user.banner ? { backgroundImage: `url(${JSON.stringify(/^(?:https?:|\/)/.test(user.banner) ? user.banner : `/api/uploads/${user.banner}`)})`, backgroundPosition: 'center', backgroundSize: 'cover' } : { background: presentation.banner ?? undefined }} />
@@ -58,7 +67,7 @@ export function CollectiblesPanel({ user }: { user: User }) {
     <div className="flex flex-wrap gap-2">
       <button type="button" disabled={busy || !dirty} onClick={apply}>{t('collectibles.apply')}</button>
       <button type="button" disabled={busy || !dirty} onClick={() => choose(undefined)}>{t('collectibles.cancel')}</button>
-      <button type="button" disabled={busy || !Object.keys(equipped).length} onClick={() => choose({})}>{t('collectibles.clear')}</button>
+      <button type="button" disabled={busy || clearRequested || (!Object.keys(equipped).length && !hasSavedItems)} onClick={() => choose({})}>{t('collectibles.clear')}</button>
     </div><p role="status" className="text-sm">{feedback}</p>
   </section>;
 }
