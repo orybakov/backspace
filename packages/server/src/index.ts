@@ -193,7 +193,7 @@ async function main(): Promise<void> {
   }
 
   // Desktop installers live on the data volume, so a new build needs no image rebuild.
-  fs.mkdirSync(config.desktopDir, { recursive: true });
+  try { fs.mkdirSync(config.desktopDir, { recursive: true }); } catch { /* Read-only data dir: /desktop/ simply serves nothing. */ }
   await app.register(fastifyStatic, {
     root: config.desktopDir,
     prefix: '/desktop/',
@@ -250,7 +250,7 @@ async function main(): Promise<void> {
   // SPA fallback - serve index.html for non-API routes
   if (fs.existsSync(webDistPath)) {
     app.setNotFoundHandler((request, reply) => {
-      if (request.url.startsWith('/api/') || request.url.startsWith('/ws') || request.url.startsWith('/desktop/')) {
+      if (request.url.startsWith('/api/') || request.url.startsWith('/ws') || /^\/desktop(\/|$|\?)/.test(request.url)) {
         return reply.code(404).send({ error: 'Not found', statusCode: 404 });
       }
       return reply.sendFile('index.html');

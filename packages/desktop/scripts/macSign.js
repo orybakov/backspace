@@ -128,6 +128,7 @@ function signMacAppIfUnsigned(appPath) {
       return;
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
+      throw new Error('[macSign] Install rcodesign (apple-codesign) to build macOS on this host; an unsigned bundle will not launch on Apple Silicon');
     }
     console.warn(
       '[macSign] Cannot ad-hoc sign from a non-macOS host — this bundle will be rejected by Gatekeeper as damaged'

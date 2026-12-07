@@ -2,7 +2,7 @@ import { app, shell } from 'electron';
 import type { BrowserWindow, MenuItemConstructorOptions } from 'electron';
 import type { AppUpdater } from 'electron-updater';
 import path from 'path';
-import { loadInstanceUrl, clearInstanceUrl, getPickerPath } from './instanceUrl';
+import { resolveStartupUrl, clearInstanceUrl, getPickerPath } from './instanceUrl';
 import { RELEASES_URL } from './updateStatus';
 import { getDesktopLanguage, translateDesktop, type DesktopLanguage } from './l10n';
 
@@ -448,7 +448,7 @@ export function isValidRecoveryAction(action: unknown): action is RecoveryAction
 export function handleRecoveryAction(action: RecoveryAction): void {
   switch (action) {
     case 'reload': {
-      const url = loadInstanceUrl();
+      const url = resolveStartupUrl();
       // Optimistic exit — clear recovery state BEFORE loading. If the load
       // fails, did-fail-load re-enters recovery. If it stalls, boot timer fires.
       recoveryStore.markRecoveryExited();

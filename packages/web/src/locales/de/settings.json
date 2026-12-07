@@ -503,6 +503,7 @@
     "version": "Version {{version}}",
     "allReleases": "Download-Seite zum Teilen",
     "macNote": "Windows: Erscheint SmartScreen, auf „Weitere Informationen → Trotzdem ausführen“ klicken. macOS: ZIP entpacken und Backspace in „Programme“ ziehen. Die App ist nicht von Apple notarisiert: Beim ersten Start unter Systemeinstellungen → Datenschutz & Sicherheit auf „Dennoch öffnen“ klicken. Meldet macOS, die App sei beschädigt, im Terminal ausführen: xattr -dr com.apple.quarantine /Applications/Backspace.app",
-    "openWeb": "Backspace im Browser öffnen"
+    "openWeb": "Backspace im Browser öffnen",
+    "unavailable": "Es sind noch keine Desktop-Builds veröffentlicht."
   }
 }

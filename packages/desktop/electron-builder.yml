@@ -38,6 +38,7 @@ afterPack: ./scripts/afterPack.js
 publish:
   - provider: generic
     url: https://voice.shwift.ru/desktop
+    useMultipleRangeRequest: false
 protocols:
   - name: Backspace
     schemes:
