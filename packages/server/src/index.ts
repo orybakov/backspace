@@ -38,6 +38,7 @@ import { startBackupWorker, stopBackupWorker } from './utils/backupWorker.js';
 import { startTelemetryReporter, stopTelemetryReporter } from './telemetry/reporter.js';
 import { startDirectoryPinger, stopDirectoryPinger } from './directory/pinger.js';
 import { errorBody } from './utils/httpErrors.js';
+import { isStaticAssetRequest } from './utils/staticAssets.js';
 import './utils/federationRollback.js'; // Side-effect: registers rollback callbacks for outbox terminal failures.
 import { registerCallRelayHooks } from './ws/events.js';
 import { resetStalePresenceOnBoot } from './utils/presenceBoot.js';
@@ -169,7 +170,11 @@ async function main(): Promise<void> {
     keyGenerator: (request: FastifyRequest) => request.ip,
     // Test harnesses set DISABLE_RATE_LIMITS=1 to bypass per-IP exhaustion when
     // many tests share the loopback IP. Default unset; production unchanged.
-    allowList: () => process.env.DISABLE_RATE_LIMITS === '1' || process.env.DISABLE_RATE_LIMITS === 'true',
+    // Backspace Custom: hashed build assets are exempt too. One cold page load
+    // fetches ~90 chunks, so a couple of reloads would exhaust the budget and
+    // leave a blank page; the files are static and cost nothing to serve.
+    allowList: (request: FastifyRequest) =>
+      process.env.DISABLE_RATE_LIMITS === '1' || process.env.DISABLE_RATE_LIMITS === 'true' || isStaticAssetRequest(request),
     // The shared error shape (see localization.md) plus `retryAfter` in
     // seconds; the plugin sets the Retry-After header itself. One builder
     // covers every per-route override too, so a route that tightens its own
