@@ -85,14 +85,15 @@ export function Avatar({ src, name, size = 40, status, className = '', onClick, 
     <div
       data-ornament={cosmeticTheme('avatar', user?.cosmetics?.avatar)}
       data-ornament-size={size <= 40 ? 'small' : 'full'}
+      data-ornament-fit={size <= 34 ? 'compact' : undefined}
       data-avatar
       className={`relative inline-flex flex-shrink-0 ${onClick ? 'cursor-pointer' : ''} ${className}`}
-      style={{ width: outerSize, height: outerSize }}
+      style={{ width: outerSize, height: outerSize, '--avatar-outer': `${outerSize}px`, '--avatar-dot-inset': `${dotInset}px` } as React.CSSProperties}
       onClick={onClick}
     >
       {/* Inner masked circle — ring background + avatar content */}
       <div
-        className="w-full h-full rounded-full"
+        className="avatar-core w-full h-full rounded-full"
         style={{
           padding: ringWidth,
           backgroundColor: ring?.color,
@@ -129,7 +130,7 @@ export function Avatar({ src, name, size = 40, status, className = '', onClick, 
       {/* Status dot — outside the masked div so it isn't clipped */}
       {status && (
         <div
-          className={`absolute rounded-full ${statusColors[status] ?? 'bg-status-offline'}`}
+          className={`avatar-status-dot absolute rounded-full ${statusColors[status] ?? 'bg-status-offline'}`}
           style={{
             width: dotDiameter,
             height: dotDiameter,

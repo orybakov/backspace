@@ -84,6 +84,19 @@
 :is([data-ornament=void], [data-ornament=inferno], [data-ornament=obsidian], [data-ornament=lunar], [data-ornament=glitch], [data-ornament=midnight], [data-ornament=bloodmoon])[data-ornament-size=full] { isolation: isolate; }
 :is([data-ornament=void], [data-ornament=inferno], [data-ornament=obsidian], [data-ornament=lunar], [data-ornament=glitch], [data-ornament=midnight], [data-ornament=bloodmoon])[data-ornament-size=full]::before { content: ''; position: absolute; z-index: -1; inset: -14%; border-radius: 50%; background: radial-gradient(closest-side, transparent 62%, color-mix(in srgb, var(--cosmetic-glow) 55%, transparent) 78%, transparent); pointer-events: none; }
 
+/* Compact rows (member list, user panel): the painted frame keeps to 1.4x the slot and the picture
+   shrinks inside it, so the ring still meets its edge without covering names or leaving the panel. */
+[data-ornament=void] { --ornament-fit: 0.836; }
+[data-ornament=inferno] { --ornament-fit: 0.784; }
+[data-ornament=obsidian] { --ornament-fit: 0.698; }
+[data-ornament=lunar] { --ornament-fit: 0.814; }
+[data-ornament=glitch] { --ornament-fit: 0.927; }
+[data-ornament=midnight] { --ornament-fit: 0.95; }
+[data-ornament=bloodmoon] { --ornament-fit: 0.756; }
+[data-ornament][data-ornament-fit=compact]::after { inset: calc(var(--avatar-outer) * -0.2); }
+:is([data-ornament=void], [data-ornament=inferno], [data-ornament=obsidian], [data-ornament=lunar], [data-ornament=glitch], [data-ornament=midnight], [data-ornament=bloodmoon])[data-ornament-fit=compact] > .avatar-core { transform: scale(var(--ornament-fit)); }
+:is([data-ornament=void], [data-ornament=inferno], [data-ornament=obsidian], [data-ornament=lunar], [data-ornament=glitch], [data-ornament=midnight], [data-ornament=bloodmoon])[data-ornament-fit=compact] > .avatar-status-dot { z-index: 2; translate: calc((var(--ornament-fit) - 1) * (var(--avatar-outer) / 2 - var(--avatar-dot-inset))) calc((var(--ornament-fit) - 1) * (var(--avatar-outer) / 2 - var(--avatar-dot-inset))); }
+
 /* Large painted frames need room inside cards: drop the avatar a little and keep the name clear of pendants. */
 .profile-surface :is([data-ornament=void], [data-ornament=inferno], [data-ornament=obsidian], [data-ornament=lunar], [data-ornament=glitch], [data-ornament=midnight], [data-ornament=bloodmoon])[data-ornament-size=full] { margin-top: -30px; margin-bottom: 30px; margin-inline-start: 14px; }
 
