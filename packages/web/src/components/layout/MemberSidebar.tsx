@@ -83,7 +83,7 @@ function MemberSidebarRow({
       />
       <div className="flex-1 min-w-0">
         <span data-cosmetic-name={colorStyle ? undefined : canonical.cosmetics?.name}
-          className={`text-[13.5px] leading-[1.2] font-medium truncate ${colorStyle ? (isOffline ? 'opacity-60' : '') : (isOffline ? 'text-txt-tertiary' : 'text-txt-primary')}`}
+          className={`block text-[13.5px] leading-[1.2] font-medium truncate ${colorStyle ? (isOffline ? 'opacity-60' : '') : (isOffline ? 'text-txt-tertiary' : 'text-txt-primary')}`}
           style={colorStyle}
         >
           {displayName}

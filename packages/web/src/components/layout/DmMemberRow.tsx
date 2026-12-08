@@ -201,7 +201,7 @@ export function DmMemberRow({
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5 min-w-0">
           <span data-cosmetic-name={canonical.cosmetics?.name}
-            className={`text-[13.5px] leading-[1.2] font-medium truncate ${
+            className={`min-w-0 text-[13.5px] leading-[1.2] font-medium truncate ${
               isOffline ? 'text-txt-tertiary' : 'text-txt-primary'
             }`}
           >
