@@ -10,6 +10,19 @@ import { selectVoiceStateSound } from '../../utils/voiceSoundTransitions';
 import { getSfxVolume } from '../../utils/sfx';
 import { alertsAllowed, messageAlertsUser, playAlertSound } from '../../utils/alerts';
 import type { ParticipantInfo } from '../../hooks/useLiveKit';
+import { readCosmetics } from '@backspace/shared';
+
+/** The join sound a person picked in Collectibles, or the default one. */
+export function joinSoundFor(userId: string, cachedUser?: { cosmetics?: unknown } | null): string {
+  const me = useAuthStore.getState().user;
+  const { members, dmChannels } = useSpaceStore.getState();
+  const user = (me?.id === userId ? me : null)
+    ?? cachedUser
+    ?? members.find(m => m.userId === userId)?.user
+    ?? dmChannels.flatMap(dm => dm.members ?? []).find(m => m.id === userId);
+  const sound = readCosmetics(user?.cosmetics)?.sound;
+  return sound ? `join_${sound}` : 'user_join';
+}
 
 /**
  * Replicates the `useLiveKit` effective-mute formula on demand. Returns whether
@@ -183,7 +196,7 @@ export function SoundController() {
         audioManager.playSound('disconnect', sfxOpts);
       }
       if (justConnected) {
-        audioManager.playSound('user_join', sfxOpts);
+        audioManager.playSound(joinSoundFor(useAuthStore.getState().user?.id ?? ''), sfxOpts);
       }
       prev.current.inRoom = inRoom;
 
@@ -213,7 +226,7 @@ export function SoundController() {
         // user_join (others)
         state.participants.forEach((p) => {
           if (!prev.current.participantIds.has(p.userId) && !isSelf(p.userId)) {
-            audioManager.playSound('user_join', sfxOpts);
+            audioManager.playSound(joinSoundFor(p.userId, p.cachedUser), sfxOpts);
           }
         });
         // user_leave (others)

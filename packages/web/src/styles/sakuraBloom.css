@@ -1,0 +1,29 @@
+/* Sakura Bloom spring event: a light layer over the user's own theme. Decorative only, never takes clicks. */
+.sakura-atmosphere { display: none; }
+html[data-event="sakura-spring"] .sakura-atmosphere {
+  display: block; position: fixed; inset: 0; z-index: 40; overflow: hidden; pointer-events: none;
+}
+.sakura-atmosphere i {
+  position: absolute; top: -24px; border-radius: 80% 0 80% 0;
+  background: radial-gradient(circle at 30% 30%, #ffe4ee, #f7a8c4 60%, #e77fa6);
+  opacity: .55; filter: drop-shadow(0 1px 2px #0004);
+  animation: sakura-fall linear infinite;
+}
+@keyframes sakura-fall {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(var(--petal-drift), calc(var(--app-vh) * 50), 0) rotate(200deg); }
+  100% { transform: translate3d(calc(var(--petal-drift) * -0.5), calc(var(--app-vh) * 105), 0) rotate(400deg); }
+}
+html[data-event="sakura-spring"][data-animations="off"] .sakura-atmosphere { display: none; }
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  html[data-event="sakura-spring"] .sakura-atmosphere { display: none; }
+}
+html[data-event="sakura-spring"] .visual-content-header {
+  background-image: linear-gradient(180deg, #f7a8c41f, transparent);
+}
+html[data-event="sakura-spring"] .visual-member-list {
+  background-image: radial-gradient(120% 30% at 100% 0%, #f7a8c426, transparent 70%);
+}
+html[data-event="sakura-spring"] .visual-channel-intro {
+  box-shadow: inset 0 0 0 1px #f7a8c440, 0 0 24px -8px #f7a8c455;
+}

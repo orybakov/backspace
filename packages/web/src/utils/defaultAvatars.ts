@@ -16,3 +16,13 @@ export function defaultAvatarFor(userId?: string | null): string | null {
   if (!userId || DEFAULT_AVATARS.length === 0) return null;
   return DEFAULT_AVATARS[hashString(userId) % DEFAULT_AVATARS.length]!.url;
 }
+
+const bannerFiles = import.meta.glob<string>('../assets/banners/anime/*.webp', { eager: true, query: '?url', import: 'default' });
+const DEFAULT_BANNERS = Object.keys(bannerFiles).sort().map(path => bannerFiles[path]!);
+
+/** A built-in scenery banner for profiles that have no upload, accent colour or profile background. */
+export function defaultBannerFor(userId?: string | null): string | null {
+  if (!userId || DEFAULT_BANNERS.length === 0) return null;
+  // Offset so the banner does not move in lockstep with the default avatar.
+  return `center / cover no-repeat url("${DEFAULT_BANNERS[hashString(`banner:${userId}`) % DEFAULT_BANNERS.length]}")`;
+}

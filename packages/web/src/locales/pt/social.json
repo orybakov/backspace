@@ -74,7 +74,14 @@
     "sendMessage": "Enviar mensagem",
     "editRoles": "Editar cargos",
     "viewFull": "Ver perfil completo",
-    "addFriend": "Adicionar amigo"
+    "addFriend": "Adicionar amigo",
+    "badges": {
+      "label": "Insígnias",
+      "admin": "Administrador",
+      "since": "Com a gente desde {{year}}",
+      "frost": "Midnight Frost 2026",
+      "collector": "Colecionador"
+    }
   },
   "activity": {
     "title": "Ativos agora",

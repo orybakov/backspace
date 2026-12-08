@@ -63,7 +63,13 @@ export const COSMETIC_COLLECTIONS = [
   } },
 ] as const;
 type Collection = typeof COSMETIC_COLLECTIONS[number];
-export type Cosmetics = { [K in CosmeticSlot]?: Collection['items'][K] };
+/** Built-in sounds others hear when this person joins a voice channel. Played from `/sounds/join_<id>.ogg`. */
+export const JOIN_SOUNDS = ['chime', 'bell', 'pop', 'sparkle', 'arcade', 'harp', 'snow', 'warp'] as const;
+export type JoinSound = typeof JOIN_SOUNDS[number];
+export function isJoinSound(value: unknown): value is JoinSound {
+  return typeof value === 'string' && (JOIN_SOUNDS as readonly string[]).includes(value);
+}
+export type Cosmetics = { [K in CosmeticSlot]?: Collection['items'][K] } & { sound?: JoinSound };
 export const COSMETIC_SLOTS = Object.keys(NEON_REVENANT) as CosmeticSlot[];
 
 export function cosmeticTheme(slot: CosmeticSlot, id: unknown) {
@@ -76,7 +82,9 @@ export function isPremiumCosmetic(slot: CosmeticSlot, id: unknown) {
 
 export function isCosmetics(value: unknown): value is Cosmetics {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  return Object.entries(value).every(([key, id]) => Object.hasOwn(NEON_REVENANT, key) && cosmeticTheme(key as CosmeticSlot, id) !== undefined);
+  return Object.entries(value).every(([key, id]) => key === 'sound'
+    ? isJoinSound(id)
+    : Object.hasOwn(NEON_REVENANT, key) && cosmeticTheme(key as CosmeticSlot, id) !== undefined);
 }
 
 /** Ignore unsupported peer items independently, retaining known slots. */
@@ -87,7 +95,8 @@ export function readCosmetics(raw: unknown): Cosmetics | null {
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const record = raw as Record<string, unknown>;
-  const entries = COSMETIC_SLOTS.filter(key => cosmeticTheme(key, record[key])).map(key => [key, record[key]]);
+  const entries: [string, unknown][] = COSMETIC_SLOTS.filter(key => cosmeticTheme(key, record[key])).map(key => [key, record[key]]);
+  if (isJoinSound(record.sound)) entries.push(['sound', record.sound]);
   return entries.length ? Object.fromEntries(entries) as Cosmetics : null;
 }
 

@@ -14,6 +14,7 @@ import { openDirectMessage } from '../../utils/openDirectMessage';
 import { describeError } from '../../i18n/errors';
 import { useUIStore, type ProfileMemberContext } from '../../stores/uiStore';
 import { getAvatarGradient, adjustColor, mutedGradient } from '../../utils/gradients';
+import { defaultBannerFor } from '../../utils/defaultAvatars';
 import { isMine, parseFederatedUsername } from '../../utils/identity';
 import { useCanonicalUserView } from '../../utils/userViewLookup';
 import { loadFederatedMutuals } from '../../utils/mutuals';
@@ -23,6 +24,7 @@ import { useProfileMemberRoles } from '../../hooks/useProfileMember';
 import { useShownStatus } from '../../hooks/useShownStatus';
 import { viewerCanEditMemberRoles } from '../../utils/roleHierarchy';
 import { ProfileRoles } from './ProfileRoles';
+import { ProfileBadges } from './ProfileBadges';
 import { ProfileSpaceNickname } from './ProfileSpaceNickname';
 
 /** Gap between the card and the element it was opened from. */
@@ -146,7 +148,7 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
     : null;
   const bannerFallback = user.accentColor
     ? mutedGradient(user.accentColor, adjustColor(user.accentColor, -40))
-    : (() => {
+    : defaultBannerFor(user.homeUserId ?? user.id) ?? (() => {
         const g = getAvatarGradient(user.homeUserId ?? user.id, displayName, user.avatarColor);
         return mutedGradient(g.from, g.to);
       })();
@@ -167,6 +169,7 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
       {/* Banner */}
       <div
         className="neon-banner h-[80px] rounded-t-[12px]"
+        data-default-banner={(!bannerSrc && !presentation.banner && !user.accentColor) || undefined}
         style={bannerSrc
           ? { backgroundImage: `url(${bannerSrc})`, backgroundSize: 'cover', backgroundPosition: 'center' }
           : { background: presentation.banner ?? bannerFallback }
@@ -204,6 +207,7 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
               {replaceEmojiShortcodes(user.customStatus)}
             </div>
           )}
+          <ProfileBadges user={user} className="mt-2" />
         </div>
 
         {/* Bio */}

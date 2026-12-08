@@ -3,13 +3,17 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
 import { startPendingMessageOrchestrator } from './stores/pendingMessageRehydrate';
+import { startSeasonClock } from './platform/season';
 import i18n, { initI18n } from './i18n';
 import './styles/globals.css';
 import './styles/appearance.css';
 import './styles/profileStudio.css';
 import './styles/visualFidelity.css';
 import './styles/winterLights.css';
+import './styles/sakuraBloom.css';
 import { WinterAtmosphere } from './components/ui/WinterAtmosphere';
+import { SakuraAtmosphere } from './components/ui/SakuraAtmosphere';
+import { WhatsNew } from './components/ui/WhatsNew';
 import { initializeInterfaceScale } from './platform/interfaceScale';
 import { waitForEmojiShortcodeNames } from './utils/emojiShortcodes';
 import { initializeAppearance } from './platform/appearance';
@@ -128,6 +132,7 @@ const root = document.getElementById('root');
 if (!root) throw new Error('Root element not found');
 
 startPendingMessageOrchestrator();
+startSeasonClock();
 
 function render(): void {
   ReactDOM.createRoot(root!).render(
@@ -136,6 +141,8 @@ function render(): void {
         <BrowserRouter>
           <App />
           <WinterAtmosphere />
+          <SakuraAtmosphere />
+          <WhatsNew />
         </BrowserRouter>
       </ErrorBoundary>
     </React.StrictMode>

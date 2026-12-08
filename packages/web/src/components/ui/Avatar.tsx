@@ -64,6 +64,56 @@ function getDotMetrics(avatarSize: number, ringWidth: number = 0) {
   return { dot, gap, inset: avatarInset + ringWidth };
 }
 
+/** Motion is allowed by the OS setting and by the in-app animations switch. */
+function motionAllowed(): boolean {
+  return document.documentElement.dataset.animations !== 'off'
+    && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+
+/**
+ * Animated avatars rest on a captured first frame; the GIF itself is only mounted
+ * while the pointer is over it and motion is allowed, so idle lists decode nothing.
+ */
+function AnimatedPicture({ src, name }: { src: string; name: string }) {
+  const still = React.useRef<HTMLCanvasElement>(null);
+  const [ready, setReady] = React.useState(false);
+  const [failed, setFailed] = React.useState(false);
+  const [playing, setPlaying] = React.useState(false);
+  if (failed) return null;
+  const showLive = !ready || playing;
+  return (
+    <span className="avatar-anim relative block w-full h-full rounded-full overflow-hidden"
+      onPointerEnter={() => { if (ready && motionAllowed()) setPlaying(true); }}
+      onPointerLeave={() => setPlaying(false)}>
+      <canvas ref={still} role="img" aria-label={name} className="absolute inset-0 w-full h-full rounded-full" />
+      {showLive && (
+        <img
+          src={src}
+          alt={ready ? '' : name}
+          loading="lazy"
+          // Until the first frame is captured the GIF stays invisible, so motion never leaks.
+          className={`relative w-full h-full rounded-full object-cover ${ready ? '' : 'opacity-0'}`}
+          onLoad={(e) => {
+            if (ready) return;
+            const img = e.currentTarget; const canvas = still.current;
+            const ctx = canvas?.getContext('2d');
+            if (!canvas || !ctx) return;
+            const side = Math.min(img.naturalWidth, img.naturalHeight) || 1;
+            canvas.width = Math.min(side, 256); canvas.height = canvas.width;
+            ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, canvas.width, canvas.height);
+            setReady(true);
+          }}
+          onError={(e) => {
+            const fallback = e.currentTarget.closest('[data-avatar]')?.querySelector('.avatar-fallback') as HTMLElement | null;
+            if (fallback) fallback.style.display = 'flex';
+            setFailed(true);
+          }}
+        />
+      )}
+    </span>
+  );
+}
+
 export function Avatar({ src, name, size = 40, status, className = '', onClick, user, userId, ring, avatarColor, profileFrame, palette = 'user' }: AvatarProps) {
   const initials = name.charAt(0).toUpperCase();
   const fontPx = Math.round(size * 0.4);
@@ -102,7 +152,9 @@ export function Avatar({ src, name, size = 40, status, className = '', onClick, 
           ...maskStyle,
         }}
       >
-        {src ? (
+        {src && /\.gif(?:$|\?)/i.test(src) ? (
+          <AnimatedPicture key={src} src={(src.startsWith('http') || src.startsWith('/')) ? src : `/api/uploads/${src}`} name={name} />
+        ) : src ? (
           <img
             src={(src.startsWith('http') || src.startsWith('blob:') || src.startsWith('data:') || src.startsWith('/'))
               ? src : `/api/uploads/${src}`}

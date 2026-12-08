@@ -17,7 +17,20 @@
     "premium": "Collector series",
     "preview": "Fitting room",
     "previewBio": "This is how other members will see your card.",
-    "sendMessage": "Message"
+    "sendMessage": "Message",
+    "joinSound": {
+      "title": "Voice join sound",
+      "hint": "Everyone in the channel hears it when you join. Click to listen and choose.",
+      "default": "Standard",
+      "chime": "Chime",
+      "bell": "Bell",
+      "pop": "Pop",
+      "sparkle": "Sparkle",
+      "arcade": "Arcade",
+      "harp": "Harp",
+      "snow": "Snowfall",
+      "warp": "Warp"
+    }
   },
   "profileStudio": {
     "title": "Profile Studio",
@@ -69,7 +82,7 @@
     "animations": "Interface animations",
     "motionHint": "Your system’s reduced-motion preference always takes priority.",
     "seasonal": "Seasonal decorations",
-    "seasonalHint": "Midnight Frost art, snowfall, the sleigh and fireworks. Turn off to use your own theme on this device.",
+    "seasonalHint": "Event art and effects: Midnight Frost in winter, Sakura Bloom in spring. Turn off to use your own theme on this device.",
     "reset": "Reset appearance",
     "preview": "Live preview",
     "live": "Live",
@@ -242,7 +255,8 @@
         "uploadFailed": "Failed to upload avatar",
         "cropTitle": "Crop Avatar",
         "presets": "Choose a ready-made one",
-        "presetItem": "Avatar {{n}}"
+        "presetItem": "Avatar {{n}}",
+        "gifTooLarge": "Animated GIF must be at most {{mb}} MB"
       },
       "banner": {
         "label": "Banner",

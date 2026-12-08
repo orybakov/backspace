@@ -142,5 +142,18 @@
     "season": "Ano Novo {{year}}",
     "title": "Midnight Frost",
     "countdown_many": "{{count}} de dias para o Ano Novo"
+  },
+  "whatsNew": {
+    "title": "Novidades",
+    "ok": "Entendi",
+    "items": {
+      "avatars": "Avatares de anime para quem não tem foto, e 48 prontos para escolher em Configurações → Conta.",
+      "banners": "Perfis sem banner ganham uma paisagem de anime.",
+      "badges": "Insígnias no perfil: administrador, membro desde, Midnight Frost 2026 e colecionador.",
+      "sounds": "Escolha seu próprio som de entrada na voz em Colecionáveis; todos no canal ouvem.",
+      "voice": "O fundo da sua coleção agora aparece nos canais de voz e nos blocos sem câmera.",
+      "animated": "Avatares GIF animados: a animação toca ao passar o mouse.",
+      "spring": "Sakura Bloom, o evento de primavera, começa em 20 de março."
+    }
   }
 }

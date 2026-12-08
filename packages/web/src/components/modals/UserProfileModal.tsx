@@ -17,6 +17,7 @@ import { api } from '../../api/client';
 import { useSocialStore } from '../../stores/socialStore';
 import { useSelfIdentity } from '../../stores/authStore';
 import { getAvatarGradient, getSpaceGradient, adjustColor, mutedGradient } from '../../utils/gradients';
+import { defaultBannerFor } from '../../utils/defaultAvatars';
 import { parseFederatedUsername, userKey } from '../../utils/identity';
 import { openDirectMessage } from '../../utils/openDirectMessage';
 import { normalizeUserAssets } from '../../utils/assetUrls';
@@ -27,6 +28,7 @@ import { replaceEmojiShortcodes, useEmojiShortcodeNames } from '../../utils/emoj
 import { getProfileMember, useProfileMemberRoles } from '../../hooks/useProfileMember';
 import { useShownStatus } from '../../hooks/useShownStatus';
 import { ProfileRoles } from '../ui/ProfileRoles';
+import { ProfileBadges } from '../ui/ProfileBadges';
 
 type Tab = 'about' | 'friends' | 'spaces';
 
@@ -177,7 +179,7 @@ export function UserProfileModal() {
     : null;
   const bannerFallback = user.accentColor
     ? mutedGradient(user.accentColor, adjustColor(user.accentColor, -40))
-    : (() => {
+    : defaultBannerFor(user.homeUserId ?? user.id) ?? (() => {
         const g = getAvatarGradient(user.homeUserId ?? user.id, displayName, user.avatarColor);
         return mutedGradient(g.from, g.to);
       })();
@@ -265,6 +267,7 @@ export function UserProfileModal() {
         {/* Banner */}
         <div
           className="neon-banner h-[100px] flex-shrink-0 relative"
+          data-default-banner={(!bannerSrc && !presentation.banner && !user.accentColor) || undefined}
           style={bannerSrc
             ? { backgroundImage: `url(${bannerSrc})`, backgroundSize: 'cover', backgroundPosition: 'center' }
             : { background: presentation.banner ?? bannerFallback }
@@ -306,6 +309,7 @@ export function UserProfileModal() {
                 {replaceEmojiShortcodes(user.customStatus)}
               </div>
             )}
+            <ProfileBadges user={user} className="mt-2" />
           </div>
         </div>
 

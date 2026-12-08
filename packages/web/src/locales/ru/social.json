@@ -76,7 +76,14 @@
     "sendMessage": "Написать сообщение",
     "editRoles": "Изменить роли",
     "viewFull": "Открыть полный профиль",
-    "addFriend": "Добавить в друзья"
+    "addFriend": "Добавить в друзья",
+    "badges": {
+      "label": "Значки",
+      "admin": "Администратор",
+      "since": "С нами с {{year}}",
+      "frost": "Midnight Frost 2026",
+      "collector": "Коллекционер"
+    }
   },
   "activity": {
     "title": "Сейчас активны",

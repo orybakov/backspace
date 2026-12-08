@@ -1,8 +1,9 @@
 <!DOCTYPE html>
-<!-- Seasonal release switch. Remove data-event to restore each device's chosen theme. -->
-<html lang="en" data-theme="aether-drift" data-event="winter-lights">
+<!-- Seasonal release: public/season.js sets data-event by date before first paint. -->
+<html lang="en" data-theme="aether-drift">
   <head>
     <meta charset="UTF-8" />
+    <script src="/season.js"></script>
     <meta name="color-scheme" content="dark" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <!-- Defence in depth only. The server sends the full policy as a header,

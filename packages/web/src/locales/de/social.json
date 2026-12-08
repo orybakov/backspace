@@ -72,7 +72,14 @@
     "sendMessage": "Nachricht senden",
     "editRoles": "Rollen bearbeiten",
     "viewFull": "Ganzes Profil ansehen",
-    "addFriend": "Freund hinzufügen"
+    "addFriend": "Freund hinzufügen",
+    "badges": {
+      "label": "Abzeichen",
+      "admin": "Administrator",
+      "since": "Dabei seit {{year}}",
+      "frost": "Midnight Frost 2026",
+      "collector": "Sammler"
+    }
   },
   "activity": {
     "title": "Jetzt aktiv",

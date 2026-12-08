@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { THEMES, useAppearanceStore } from '../../../stores/appearanceStore';
 import { THEME_ACCENTS } from '../../../platform/appearance';
-import { useWinterEvent, winterEventAvailable } from '../../../hooks/useWinterEvent';
+import { useWinterEvent, seasonalEventAvailable } from '../../../hooks/useWinterEvent';
 
 const STUDIO_NAME = 'Interface Studio';
 const PREVIEW_NAMES = ['Alex', 'Sam'] as const;
@@ -16,7 +16,7 @@ const THEME_SWATCHES = {
 export function InterfaceStudio() {
   const { t } = useTranslation(['settings', 'common']);
   const winter = useWinterEvent();
-  const seasonAvailable = winterEventAvailable();
+  const seasonAvailable = seasonalEventAvailable();
   const theme = useAppearanceStore(state => state.theme);
   const accent = useAppearanceStore(state => state.accent);
   const density = useAppearanceStore(state => state.density);

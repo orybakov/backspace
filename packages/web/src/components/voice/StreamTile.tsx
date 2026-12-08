@@ -440,7 +440,7 @@ export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = tr
           className="w-full h-full object-contain bg-black"
         />
       ) : (
-        <div data-testid="stream-tile-placeholder" className={`w-full h-full min-h-0 flex items-center justify-center bg-surface-channel ${large ? 'px-4 py-6' : 'px-4 pt-9 pb-3'}`}>
+        <div data-testid="stream-tile-placeholder" data-plate={user?.cosmetics?.plate} className={`voice-tile-plate w-full h-full min-h-0 flex items-center justify-center bg-surface-channel ${large ? 'px-4 py-6' : 'px-4 pt-9 pb-3'}`}>
           <div className={large ? 'flex flex-col items-center gap-3 min-w-0' : 'flex w-full max-w-[280px] min-w-0 items-center gap-3'}>
             <div className="relative flex-shrink-0">
               <Avatar src={avatar} name={displayName} size={large ? 80 : 44} userId={avatarUserId} user={user ?? undefined} />

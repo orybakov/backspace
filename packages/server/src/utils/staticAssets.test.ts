@@ -6,7 +6,7 @@ const req = (url: string, method = 'GET') => ({ method, url });
 describe('isStaticAssetRequest', () => {
   it('exempts build output', () => {
     for (const url of ['/assets/authStore-CH-jGGms.js', '/assets/a.css?v=1', '/fonts/x.woff2', '/icons/icon-192.png',
-      '/sounds/join.ogg', '/sw.js', '/sw-rollover.js', '/workbox-9c191d2f.js', '/manifest.webmanifest']) {
+      '/sounds/join.ogg', '/sw.js', '/sw-rollover.js', '/season.js', '/workbox-9c191d2f.js', '/manifest.webmanifest']) {
       expect(isStaticAssetRequest(req(url)), url).toBe(true);
     }
     expect(isStaticAssetRequest(req('/assets/a.js', 'HEAD'))).toBe(true);

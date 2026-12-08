@@ -17,7 +17,20 @@
     "premium": "Sammlerserie",
     "preview": "Anprobe",
     "previewBio": "So sehen andere Mitglieder deine Karte.",
-    "sendMessage": "Nachricht"
+    "sendMessage": "Nachricht",
+    "joinSound": {
+      "title": "Beitrittston im Sprachkanal",
+      "hint": "Alle im Kanal hören ihn, wenn du beitrittst. Zum Anhören und Auswählen klicken.",
+      "default": "Standardton",
+      "chime": "Glockenspiel",
+      "bell": "Glocke",
+      "pop": "Plopp",
+      "sparkle": "Funkeln",
+      "arcade": "Spielhalle",
+      "harp": "Harfe",
+      "snow": "Schneefall",
+      "warp": "Sprung"
+    }
   },
   "profileStudio": {
     "title": "Profil-Studio",
@@ -69,7 +82,7 @@
     "animations": "Oberflächenanimationen",
     "motionHint": "Die Systemeinstellung für reduzierte Bewegung hat immer Vorrang.",
     "seasonal": "Saisonale Dekoration",
-    "seasonalHint": "Midnight-Frost-Kunst, Schneefall, Schlitten und Feuerwerk. Ausschalten, um auf diesem Gerät dein eigenes Design zu nutzen.",
+    "seasonalHint": "Event-Grafik und Effekte: Midnight Frost im Winter, Sakura Bloom im Frühling. Ausschalten, um auf diesem Gerät dein eigenes Design zu nutzen.",
     "reset": "Darstellung zurücksetzen",
     "preview": "Live-Vorschau",
     "live": "Direkt",
@@ -242,7 +255,8 @@
         "uploadFailed": "Avatar konnte nicht hochgeladen werden",
         "cropTitle": "Avatar zuschneiden",
         "presets": "Fertigen auswählen",
-        "presetItem": "Avatar Nr. {{n}}"
+        "presetItem": "Avatar Nr. {{n}}",
+        "gifTooLarge": "Animiertes GIF darf höchstens {{mb}} MB groß sein"
       },
       "banner": {
         "label": "Banner",

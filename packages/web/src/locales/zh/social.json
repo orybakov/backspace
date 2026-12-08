@@ -70,7 +70,14 @@
     "sendMessage": "发送消息",
     "editRoles": "编辑身份组",
     "viewFull": "查看完整个人资料",
-    "addFriend": "添加好友"
+    "addFriend": "添加好友",
+    "badges": {
+      "label": "徽章",
+      "admin": "管理员",
+      "since": "自 {{year}} 年加入",
+      "frost": "Midnight Frost 2026",
+      "collector": "收藏家"
+    }
   },
   "activity": {
     "title": "当前活跃",

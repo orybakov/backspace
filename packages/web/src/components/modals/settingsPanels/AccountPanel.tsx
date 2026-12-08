@@ -5,7 +5,9 @@ import { useUIStore } from '../../../stores/uiStore';
 import { useInstanceStore } from '../../../stores/instanceStore';
 import { useSpaceStore } from '../../../stores/spaceStore';
 import { Avatar } from '../../ui/Avatar';
-import { DEFAULT_AVATARS } from '../../../utils/defaultAvatars';
+import { DEFAULT_AVATARS, defaultBannerFor } from '../../../utils/defaultAvatars';
+
+const ANIMATED_AVATAR_MAX_BYTES = 8 * 1024 * 1024;
 import { ImageCropModal } from '../../ui/ImageCropModal';
 import { DeleteAccountModal } from '../DeleteAccountModal';
 import { api } from '../../../api/client';
@@ -189,7 +191,7 @@ export function AccountPanel() {
   // Banner fallback: accent gradient or avatar gradient (alpha baked into gradient colors)
   const bannerFallback = effectiveAccent
     ? mutedGradient(effectiveAccent, adjustColor(effectiveAccent, -40))
-    : (() => {
+    : defaultBannerFor(user.homeUserId ?? user.id) ?? (() => {
         const g = getAvatarGradient(user.homeUserId ?? user.id, effectiveDisplayName, effectiveAvatarColor);
         return mutedGradient(g.from, g.to);
       })();
@@ -198,6 +200,13 @@ export function AccountPanel() {
   const handleAvatarSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    // Cropping re-encodes to a still image, so an animated GIF goes up as it is.
+    if (file.type === 'image/gif') {
+      if (avatarInputRef.current) avatarInputRef.current.value = '';
+      if (file.size > ANIMATED_AVATAR_MAX_BYTES) { setError(t('settings:account.profile.avatar.gifTooLarge', { mb: ANIMATED_AVATAR_MAX_BYTES / 1024 / 1024 })); return; }
+      void runAvatarOp(async () => file);
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => setAvatarCropSrc(reader.result as string);
     reader.readAsDataURL(file);
@@ -215,7 +224,7 @@ export function AccountPanel() {
 
   // ── Crop complete handlers ──
   const uploadAvatarBlob = async (blob: Blob, op: number) => {
-    const file = new File([blob], 'avatar.webp', { type: blob.type || 'image/webp' });
+    const file = new File([blob], blob.type === 'image/gif' ? 'avatar.gif' : 'avatar.webp', { type: blob.type || 'image/webp' });
     const tid = await useTransferStore.getState().startUpload(file, { tray: false });
     const { filename } = await waitForTransferAttachment(tid);
     if (op !== avatarOpRef.current) return false;

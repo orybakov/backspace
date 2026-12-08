@@ -1,8 +1,11 @@
 import { useTranslation } from 'react-i18next';
+import type { User } from '@backspace/shared';
 import { Avatar } from '../ui/Avatar';
 
 export interface VoiceUserRowProps {
   userId: string;
+  /** Carries the person's collection frame onto the avatar. */
+  user?: User;
   displayName: string;
   avatar: string | null;
   avatarColor?: string;
@@ -23,6 +26,7 @@ export interface VoiceUserRowProps {
 
 export function VoiceUserRow({
   userId,
+  user,
   displayName,
   avatar,
   avatarColor,
@@ -58,6 +62,7 @@ export function VoiceUserRow({
         name={displayName}
         size={avatarSize}
         userId={userId}
+        user={user}
         avatarColor={avatarColor}
         className={isSpeaking ? 'rounded-full ring-2 ring-status-online' : ''}
       />

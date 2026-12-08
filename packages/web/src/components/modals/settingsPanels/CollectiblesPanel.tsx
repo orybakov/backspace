@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { COSMETIC_COLLECTIONS, COSMETIC_SLOTS, encodeCosmetics, readCosmetics, type CosmeticSlot, type Cosmetics, type User } from '@backspace/shared';
+import { COSMETIC_COLLECTIONS, COSMETIC_SLOTS, JOIN_SOUNDS, encodeCosmetics, readCosmetics, type JoinSound, type CosmeticSlot, type Cosmetics, type User } from '@backspace/shared';
 import { useAuthStore } from '../../../stores/authStore';
 import { describeError } from '../../../i18n/errors';
 import { profilePresentation } from '../../../utils/profilePresentation';
@@ -26,7 +26,8 @@ export function CollectiblesPanel({ user }: { user: User }) {
   const saved = readCosmetics(user.cosmetics);
   const equipped = readCosmetics({ ...saved, ...choices }) ?? {};
   const clearRequested = COSMETIC_SLOTS.every(slot => choices[slot] === null);
-  const hasSavedItems = !!user.cosmetics && Object.keys(user.cosmetics).length > 0;
+  // The join sound is saved by its own picker; the outfit controls cover the visual slots only.
+  const hasSavedItems = COSMETIC_SLOTS.some(slot => saved?.[slot]);
   const dirty = (clearRequested && hasSavedItems) || encodeCosmetics(equipped) !== encodeCosmetics(user.cosmetics ?? null);
   const preview = { ...user, cosmetics: equipped };
   const name = user.displayName || user.username;
@@ -86,10 +87,49 @@ export function CollectiblesPanel({ user }: { user: User }) {
         <div className="flex flex-wrap gap-2">
           <button type="button" disabled={busy || !dirty} onClick={apply}>{t('collectibles.apply')}</button>
           <button type="button" disabled={busy || !dirty} onClick={() => choose(undefined)}>{t('collectibles.cancel')}</button>
-          <button type="button" disabled={busy || clearRequested || (!Object.keys(equipped).length && !hasSavedItems)} onClick={() => choose({})}>{t('collectibles.clear')}</button>
+          <button type="button" disabled={busy || clearRequested || (!COSMETIC_SLOTS.some(slot => equipped[slot]) && !hasSavedItems)} onClick={() => choose({})}>{t('collectibles.clear')}</button>
         </div>
         <p role="status" className="text-sm">{feedback}</p>
+        <JoinSoundPicker user={user} busy={busy} setBusy={setBusy} />
       </aside>
     </div>
   </section>;
+}
+
+/** Saved straight away and kept apart from the fitting room, so trying sounds never touches the outfit draft. */
+function JoinSoundPicker({ user, busy, setBusy }: { user: User; busy: boolean; setBusy: (busy: boolean) => void }) {
+  const { t } = useTranslation('settings');
+  const save = useAuthStore(state => state.updateProfile);
+  const [error, setError] = useState('');
+  const current = readCosmetics(user.cosmetics)?.sound ?? null;
+  const preview = (sound: JoinSound | null) => {
+    // Loaded on demand: the voice stack is heavy and needs AudioWorklet support.
+    void Promise.all([import('../../../audio/AudioManager'), import('../../../utils/sfx')]).then(([{ AudioManager }, { getSfxVolume }]) =>
+      AudioManager.getInstance().playSound(sound ? `join_${sound}` : 'user_join', { volume: getSfxVolume() }))
+      .catch(() => { /* preview is optional; saving still works without audio */ });
+  };
+  async function pick(sound: JoinSound | null) {
+    preview(sound);
+    if (sound === current) return;
+    setBusy(true); setError('');
+    // Merge with the latest saved outfit, not the props snapshot.
+    const rest = { ...readCosmetics(useAuthStore.getState().user?.cosmetics ?? user.cosmetics) };
+    delete rest.sound;
+    try { await save({ cosmetics: readCosmetics(sound ? { ...rest, sound } : rest) }); }
+    catch (err) { setError(describeError(err)); }
+    finally { setBusy(false); }
+  }
+  return <fieldset className="join-sounds space-y-2 rounded-lg border border-white/[0.06] p-3">
+    <legend className="px-1 text-sm font-semibold">{t('collectibles.joinSound.title')}</legend>
+    <p className="text-xs text-txt-tertiary">{t('collectibles.joinSound.hint')}</p>
+    <div className="flex flex-wrap gap-1.5">
+      {([null, ...JOIN_SOUNDS] as (JoinSound | null)[]).map(sound => <button key={sound ?? 'default'} type="button" disabled={busy}
+        aria-pressed={current === sound}
+        onClick={() => void pick(sound)}
+        className={`rounded-full px-2.5 py-1 text-xs border transition-colors ${current === sound ? 'border-accent-primary bg-accent-primary/15 text-txt-primary' : 'border-white/10 text-txt-secondary hover:border-white/25'}`}>
+        {t(`collectibles.joinSound.${sound ?? 'default'}`)}
+      </button>)}
+    </div>
+    {error && <p role="alert" className="text-xs text-txt-danger">{error}</p>}
+  </fieldset>;
 }

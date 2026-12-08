@@ -141,5 +141,18 @@
   "devices": {
     "newAudioInput": "{{label}} erkannt. Wähle es in den Sprach-Einstellungen aus, um zu wechseln.",
     "unnamedAudioInput": "Neues Audiogerät"
+  },
+  "whatsNew": {
+    "title": "Neuigkeiten",
+    "ok": "Verstanden",
+    "items": {
+      "avatars": "Anime-Avatare für alle ohne eigenes Bild und 48 fertige zur Auswahl unter Einstellungen → Konto.",
+      "banners": "Profile ohne Banner erhalten eine Anime-Landschaft.",
+      "badges": "Profilabzeichen: Administrator, Dabei seit, Midnight Frost 2026 und Sammler.",
+      "sounds": "Wähle in Sammlerstücke deinen eigenen Beitrittston; alle im Kanal hören ihn.",
+      "voice": "Dein Sammlungshintergrund erscheint jetzt in Sprachkanälen und auf Kacheln ohne Kamera.",
+      "animated": "Animierte GIF-Avatare: Sie spielen ab, wenn du mit der Maus darüberfährst.",
+      "spring": "Am 20. März startet das Frühlingsevent Sakura Bloom."
+    }
   }
 }

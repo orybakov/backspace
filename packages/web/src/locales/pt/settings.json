@@ -159,7 +159,8 @@
         "uploadFailed": "Falha ao enviar o avatar",
         "cropTitle": "Recortar avatar",
         "presets": "Escolher um pronto",
-        "presetItem": "Avatar n.º {{n}}"
+        "presetItem": "Avatar n.º {{n}}",
+        "gifTooLarge": "O GIF animado deve ter no máximo {{mb}} MB"
       },
       "banner": {
         "label": "Banner",
@@ -454,7 +455,20 @@
     "search": "Encontrar um item",
     "sendMessage": "Mensagem",
     "title": "Loja de cosméticos",
-    "trySet": "Provar conjunto"
+    "trySet": "Provar conjunto",
+    "joinSound": {
+      "title": "Som de entrada na voz",
+      "hint": "Todos no canal ouvem quando você entra. Clique para ouvir e escolher.",
+      "default": "Padrão",
+      "chime": "Carrilhão",
+      "bell": "Sino",
+      "pop": "Estalo",
+      "sparkle": "Brilho",
+      "arcade": "Fliperama",
+      "harp": "Harpa",
+      "snow": "Nevasca",
+      "warp": "Dobra"
+    }
   },
   "profileStudio": {
     "groups": {
@@ -513,7 +527,7 @@
     "previewVoice": "Voz conectada",
     "reset": "Redefinir aparência",
     "seasonal": "Decorações sazonais",
-    "seasonalHint": "Arte do Midnight Frost, neve, o trenó e fogos de artifício. Desative para usar seu próprio tema neste dispositivo.",
+    "seasonalHint": "Arte e efeitos dos eventos: Midnight Frost no inverno, Sakura Bloom na primavera. Desative para usar seu próprio tema neste dispositivo.",
     "storageWarning": "Seu navegador não consegue salvar as configurações. As alterações valem só para esta sessão.",
     "theme": "Tema",
     "themeAccent": "Usar o destaque do tema",

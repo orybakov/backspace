@@ -11,3 +11,8 @@ export function useWinterEvent(): boolean {
 export function winterEventAvailable(): boolean {
   return seasonalEvent() === 'winter-lights';
 }
+
+/** Any release event (Midnight Frost or Sakura Bloom) is scheduled right now. */
+export function seasonalEventAvailable(): boolean {
+  return seasonalEvent() !== undefined;
+}

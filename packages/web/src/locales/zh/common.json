@@ -140,5 +140,18 @@
   "devices": {
     "newAudioInput": "检测到 {{label}}。可在语音设置中选择切换。",
     "unnamedAudioInput": "新的音频设备"
+  },
+  "whatsNew": {
+    "title": "新功能",
+    "ok": "知道了",
+    "items": {
+      "avatars": "没有头像的用户都会获得动漫头像，并可在“设置 → 账户”中从 48 个现成头像中选择。",
+      "banners": "没有横幅的个人资料会显示动漫风景横幅。",
+      "badges": "个人资料徽章：管理员、加入年份、Midnight Frost 2026 和收藏家。",
+      "sounds": "在“收藏品”中选择你的语音加入音效，频道里的所有人都能听到。",
+      "voice": "你的收藏背景现在会显示在语音频道和未开摄像头的画面中。",
+      "animated": "GIF 动态头像：鼠标悬停时播放。",
+      "spring": "春季活动 Sakura Bloom 将于 3 月 20 日开始。"
+    }
   }
 }

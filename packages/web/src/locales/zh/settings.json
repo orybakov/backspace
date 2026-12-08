@@ -17,7 +17,20 @@
     "premium": "典藏系列",
     "preview": "试衣间",
     "previewBio": "其他成员将这样看到你的卡片。",
-    "sendMessage": "发消息"
+    "sendMessage": "发消息",
+    "joinSound": {
+      "title": "语音频道加入音效",
+      "hint": "你加入时频道里的所有人都会听到。点击试听并选择。",
+      "default": "标准",
+      "chime": "风铃",
+      "bell": "铃声",
+      "pop": "啵",
+      "sparkle": "闪光",
+      "arcade": "街机",
+      "harp": "竖琴",
+      "snow": "飘雪",
+      "warp": "跃迁"
+    }
   },
   "profileStudio": {
     "title": "个人资料工坊",
@@ -69,7 +82,7 @@
     "animations": "界面动画",
     "motionHint": "系统的减少动态效果设置始终优先。",
     "seasonal": "节日装饰",
-    "seasonalHint": "Midnight Frost 插画、飘雪、雪橇与烟花。关闭后，此设备将使用你自己的主题。",
+    "seasonalHint": "活动美术与特效：冬季 Midnight Frost，春季 Sakura Bloom。关闭后此设备使用你自己的主题。",
     "reset": "重置外观",
     "preview": "实时预览",
     "live": "实时",
@@ -242,7 +255,8 @@
         "uploadFailed": "上传头像失败",
         "cropTitle": "裁剪头像",
         "presets": "选择现成头像",
-        "presetItem": "头像 {{n}}"
+        "presetItem": "头像 {{n}}",
+        "gifTooLarge": "动态 GIF 不能超过 {{mb}} MB"
       },
       "banner": {
         "label": "横幅",

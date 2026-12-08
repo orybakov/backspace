@@ -57,7 +57,7 @@
 /* Background: the painting fills the whole card; a scrim keeps the text column readable. */
 .profile-surface.premium-plate { background: linear-gradient(180deg, transparent 0 14%, rgb(7 6 12 / .5) 34%, rgb(7 6 12 / .74) 62%, rgb(7 6 12 / .55) 100%), linear-gradient(90deg, rgb(7 6 12 / .55), transparent 75%), var(--cosmetic-backdrop) center top / cover no-repeat, #09080f !important; }
 /* A banner the member uploaded stays visible; only generated fallbacks give way to the painting. */
-.profile-surface.premium-plate .neon-banner:not([style*="url("]) { background: transparent !important; }
+.profile-surface.premium-plate .neon-banner:is(:not([style*="url("]), [data-default-banner]) { background: transparent !important; }
 .profile-surface.premium-plate .neon-banner::before { display: none; }
 :is([data-plate=event-horizon], [data-plate=burning-sky], [data-plate=obsidian-hall], [data-plate=moonlit-lake], [data-plate=wire-city], [data-plate=frost-panorama], [data-plate=crimson-shrine]) { background-size: auto, cover; background-position: right, center 18%; }
 

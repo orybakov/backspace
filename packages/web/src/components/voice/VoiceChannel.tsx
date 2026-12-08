@@ -246,7 +246,8 @@ export function VoiceChannel({ channelId, channelName, onClick, locked, canManag
             return (
               <div
                 key={userId}
-                className={`px-[10px] py-1 rounded-[6px] hover:bg-interactive-hover transition-colors ${
+                data-plate={member?.user.cosmetics?.plate}
+                className={`voice-row-plate px-[10px] py-1 rounded-[6px] hover:bg-interactive-hover transition-colors ${
                   isDraggable ? 'cursor-grab active:cursor-grabbing' : ''
                 } ${isBeingDragged ? 'opacity-50' : ''}`}
                 draggable={isDraggable}
@@ -256,6 +257,7 @@ export function VoiceChannel({ channelId, channelName, onClick, locked, canManag
               >
                 <VoiceUserRow
                   userId={member?.user.homeUserId ?? userId}
+                  user={member?.user}
                   displayName={displayName}
                   avatar={avatar}
                   avatarColor={avatarColor ?? undefined}
