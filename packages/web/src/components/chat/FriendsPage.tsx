@@ -14,6 +14,7 @@ import { Avatar } from '../ui/Avatar';
 import { MemberListToggleButton } from '../layout/MemberListToggleButton';
 import { LoadingSpinner } from '../ui/LoadingSpinner';
 import { getAvatarGradient } from '../../utils/gradients';
+import { defaultAvatarFor } from '../../utils/defaultAvatars';
 import { Mascot } from '../ui/Mascot';
 import { useActivityStore, activitiesFor } from '../../stores/activityStore';
 import { ActivityCard, hasRichActivity, getActivityAccentClass } from '../ui/ActivityCard';
@@ -696,7 +697,7 @@ function UserDiscoverCard({
 
   const avatarUrl = user.avatar
     ? (user.avatar.startsWith('http') || user.avatar.startsWith('/') ? user.avatar : `/api/uploads/${user.avatar}`)
-    : null;
+    : defaultAvatarFor(user.homeUserId ?? user.id);
   const bannerUrl = user.banner
     ? (user.banner.startsWith('http') || user.banner.startsWith('/') ? user.banner : `/api/uploads/${user.banner}`)
     : null;

@@ -240,7 +240,9 @@
         "alt": "Dein Avatar",
         "change": "Avatar ändern",
         "uploadFailed": "Avatar konnte nicht hochgeladen werden",
-        "cropTitle": "Avatar zuschneiden"
+        "cropTitle": "Avatar zuschneiden",
+        "presets": "Fertigen auswählen",
+        "presetItem": "Avatar Nr. {{n}}"
       },
       "banner": {
         "label": "Banner",

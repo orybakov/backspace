@@ -3,6 +3,7 @@ import '../../styles/collectibles.css';
 import '../../styles/collectiblesPremium.css';
 import { cosmeticTheme, type User, type ProfileStyle } from '@backspace/shared';
 import { getAvatarGradient, getSpaceGradient } from '../../utils/gradients';
+import { defaultAvatarFor } from '../../utils/defaultAvatars';
 
 interface AvatarProps {
   src?: string | null;
@@ -69,6 +70,7 @@ export function Avatar({ src, name, size = 40, status, className = '', onClick, 
   const gradient = palette === 'space'
     ? getSpaceGradient(userId, name, avatarColor)
     : getAvatarGradient(userId ?? user?.homeUserId ?? user?.id, name, avatarColor ?? user?.avatarColor);
+  const defaultPicture = palette === 'user' ? defaultAvatarFor(userId ?? user?.homeUserId ?? user?.id) : null;
 
   const ringWidth = ring?.width ?? 0;
   const outerSize = size + ringWidth * 2;
@@ -119,9 +121,10 @@ export function Avatar({ src, name, size = 40, status, className = '', onClick, 
         ) : null}
         <div
           className={`avatar-fallback w-full h-full rounded-full flex items-center justify-center font-bold text-white ${src ? 'hidden' : 'flex'}`}
-          style={{ background: gradient.gradient, fontSize: fontPx, ...(src ? { display: 'none' } : {}) }}
+          data-default-avatar={defaultPicture ? '' : undefined}
+          style={{ background: defaultPicture ? `center / cover no-repeat url("${defaultPicture}"), ${gradient.gradient}` : gradient.gradient, fontSize: fontPx, ...(src ? { display: 'none' } : {}) }}
         >
-          {initials}
+          {defaultPicture ? null : initials}
         </div>
       </div>
       {profileFrame && profileFrame !== 'none' && (

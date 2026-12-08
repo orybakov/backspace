@@ -223,7 +223,7 @@ export function UserSettingsModal() {
               src={user?.avatar}
               name={user?.displayName || user?.username || ''}
               size={36}
-              userId={user?.id}
+              userId={user?.homeUserId ?? user?.id}
               avatarColor={user?.avatarColor}
             />
             <div className="min-w-0">
@@ -263,7 +263,7 @@ export function UserSettingsModal() {
                 src={user?.avatar}
                 name={user?.displayName || user?.username || ''}
                 size={36}
-                userId={user?.id}
+                userId={user?.homeUserId ?? user?.id}
                 avatarColor={user?.avatarColor}
               />
               <div className="min-w-0">

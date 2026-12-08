@@ -240,7 +240,9 @@
         "alt": "您的头像",
         "change": "更改头像",
         "uploadFailed": "上传头像失败",
-        "cropTitle": "裁剪头像"
+        "cropTitle": "裁剪头像",
+        "presets": "选择现成头像",
+        "presetItem": "头像 {{n}}"
       },
       "banner": {
         "label": "横幅",

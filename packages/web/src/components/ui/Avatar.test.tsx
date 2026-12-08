@@ -6,6 +6,7 @@ import type { User } from '@backspace/shared';
 import { Avatar } from './Avatar';
 import { getAvatarGradient, getSpaceGradient } from '../../utils/gradients';
 import { useUIStore } from '../../stores/uiStore';
+import { DEFAULT_AVATARS, defaultAvatarFor } from '../../utils/defaultAvatars';
 
 function makeUser(): User {
   return {
@@ -89,7 +90,29 @@ describe('Avatar palette (#328)', () => {
   });
 
   it('keeps the user palette by default', () => {
-    const { container } = render(<Avatar src={null} name="Ada" userId="u-1" avatarColor="rose" />);
-    expect(fallbackBackground(container)).toBe(asRendered(getAvatarGradient('u-1', 'Ada', 'rose').gradient));
+    const { container } = render(<Avatar src={null} name="Ada" avatarColor="rose" />);
+    expect(fallbackBackground(container)).toBe(asRendered(getAvatarGradient(undefined, 'Ada', 'rose').gradient));
+    expect(container.textContent).toBe('A');
+  });
+});
+
+describe('Avatar default picture', () => {
+  it('gives a person without an upload a built-in picture chosen by their id', () => {
+    const { container } = render(<Avatar src={null} name="Ada" userId="u-1" />);
+    const fallback = container.querySelector<HTMLElement>('.avatar-fallback')!;
+    expect(fallback.hasAttribute('data-default-avatar')).toBe(true);
+    expect(fallback.style.background).toContain(defaultAvatarFor('u-1')!);
+    expect(container.textContent).toBe('');
+  });
+
+  it('picks the same picture for the same id every time', () => {
+    expect(defaultAvatarFor('u-1')).toBe(defaultAvatarFor('u-1'));
+    expect(DEFAULT_AVATARS.length).toBe(48);
+  });
+
+  it('leaves space icons with their letter', () => {
+    const { container } = render(<Avatar src={null} name="Tidepool" palette="space" userId="space-7" />);
+    expect(container.querySelector('[data-default-avatar]')).toBeNull();
+    expect(container.textContent).toBe('T');
   });
 });

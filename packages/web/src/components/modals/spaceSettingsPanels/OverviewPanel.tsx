@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { ImageCropModal } from '../../ui/ImageCropModal';
 import { getSpaceGradient, SPACE_GRADIENT_MAP } from '../../../utils/gradients';
+import { defaultAvatarFor } from '../../../utils/defaultAvatars';
 import { AVATAR_COLORS } from '@backspace/shared';
 import type { AvatarColor } from '@backspace/shared';
 import { useSpaceStore } from '../../../stores/spaceStore';
@@ -532,7 +533,7 @@ export function OverviewPanel({ spaceId }: OverviewPanelProps) {
                           transferCandidates.map((member) => {
                             const avatarUrl = member.user.avatar
                               ? (member.user.avatar.startsWith('http') || member.user.avatar.startsWith('/') ? member.user.avatar : `/api/uploads/${member.user.avatar}`)
-                              : null;
+                              : defaultAvatarFor(member.user.homeUserId ?? member.userId);
                             return (
                               <button
                                 key={member.userId}

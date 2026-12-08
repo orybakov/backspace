@@ -157,7 +157,9 @@
         "alt": "Seu avatar",
         "change": "Alterar avatar",
         "uploadFailed": "Falha ao enviar o avatar",
-        "cropTitle": "Recortar avatar"
+        "cropTitle": "Recortar avatar",
+        "presets": "Escolher um pronto",
+        "presetItem": "Avatar n.º {{n}}"
       },
       "banner": {
         "label": "Banner",

@@ -5,6 +5,7 @@ import { useUIStore } from '../../../stores/uiStore';
 import { useInstanceStore } from '../../../stores/instanceStore';
 import { useSpaceStore } from '../../../stores/spaceStore';
 import { Avatar } from '../../ui/Avatar';
+import { DEFAULT_AVATARS } from '../../../utils/defaultAvatars';
 import { ImageCropModal } from '../../ui/ImageCropModal';
 import { DeleteAccountModal } from '../DeleteAccountModal';
 import { api } from '../../../api/client';
@@ -44,6 +45,9 @@ export function AccountPanel() {
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [avatarCropSrc, setAvatarCropSrc] = useState<string | null>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
+  const [presetsOpen, setPresetsOpen] = useState(false);
+  // Bumped whenever the avatar draft is replaced or discarded, so a slower upload cannot land on top.
+  const avatarOpRef = useRef(0);
 
   // Banner upload state
   const [bannerPreview, setBannerPreview] = useState<string | null>(null);
@@ -74,6 +78,7 @@ export function AccountPanel() {
     setProfileStyle(draft => changedAccount || sameProfileStyle(draft, previous?.profileStyle) ? user.profileStyle ?? null : draft);
     // Clear uploads only on account switch or confirmation of our own save.
     // An unrelated user_updated never cancels a crop/upload preview.
+    if (changedAccount) { avatarOpRef.current++; setUploadingAvatar(false); setPresetsOpen(false); }
     if (changedAccount || (avatarFilename !== null && (avatarFilename || null) === user.avatar)) {
       if (avatarPreview) URL.revokeObjectURL(avatarPreview);
       setAvatarPreview(null); setAvatarFilename(null);
@@ -209,24 +214,42 @@ export function AccountPanel() {
   };
 
   // ── Crop complete handlers ──
-  const handleAvatarCropComplete = async (blob: Blob) => {
-    if (avatarPreview) URL.revokeObjectURL(avatarPreview);
-    const previewUrl = URL.createObjectURL(blob);
-    setAvatarPreview(previewUrl);
-    setAvatarCropSrc(null);
+  const uploadAvatarBlob = async (blob: Blob, op: number) => {
     const file = new File([blob], 'avatar.webp', { type: blob.type || 'image/webp' });
+    const tid = await useTransferStore.getState().startUpload(file, { tray: false });
+    const { filename } = await waitForTransferAttachment(tid);
+    if (op !== avatarOpRef.current) return false;
+    const previewUrl = URL.createObjectURL(blob);
+    setAvatarPreview(previous => { if (previous) URL.revokeObjectURL(previous); return previewUrl; });
+    setAvatarFilename(filename);
+    return true;
+  };
+
+  const runAvatarOp = async (load: () => Promise<Blob>) => {
+    const op = ++avatarOpRef.current;
     setUploadingAvatar(true);
     try {
-      const tid = await useTransferStore.getState().startUpload(file, { tray: false });
-      const { filename } = await waitForTransferAttachment(tid);
-      setAvatarFilename(filename);
+      return await uploadAvatarBlob(await load(), op);
     } catch {
-      setError(t('settings:account.profile.avatar.uploadFailed'));
-      setAvatarPreview(null);
-      URL.revokeObjectURL(previewUrl);
+      if (op === avatarOpRef.current) setError(t('settings:account.profile.avatar.uploadFailed'));
+      return false;
     } finally {
-      setUploadingAvatar(false);
+      if (op === avatarOpRef.current) setUploadingAvatar(false);
     }
+  };
+
+  const handleAvatarCropComplete = async (blob: Blob) => {
+    setAvatarCropSrc(null);
+    await runAvatarOp(async () => blob);
+  };
+
+  const handlePresetSelect = async (url: string) => {
+    const done = await runAvatarOp(async () => {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`preset ${response.status}`);
+      return response.blob();
+    });
+    if (done) setPresetsOpen(false);
   };
 
   const handleBannerCropComplete = async (blob: Blob) => {
@@ -250,6 +273,8 @@ export function AccountPanel() {
   };
 
   const handleRemoveAvatar = () => {
+    avatarOpRef.current++;
+    setUploadingAvatar(false);
     if (avatarPreview) URL.revokeObjectURL(avatarPreview);
     setAvatarPreview(null);
     setAvatarFilename('');
@@ -330,6 +355,8 @@ export function AccountPanel() {
     setCustomHex(user.accentColor ?? '');
     if (avatarPreview) URL.revokeObjectURL(avatarPreview);
     if (bannerPreview) URL.revokeObjectURL(bannerPreview);
+    avatarOpRef.current++;
+    setUploadingAvatar(false);
     setAvatarPreview(null);
     setAvatarFilename(null);
     setBannerPreview(null);
@@ -388,6 +415,7 @@ export function AccountPanel() {
                 type="button"
                 onClick={() => avatarInputRef.current?.click()}
                 disabled={uploadingAvatar}
+                aria-label={t('settings:account.profile.avatar.change')}
                 className="relative group"
               >
                 <div className="w-[64px] h-[64px] rounded-full overflow-hidden">
@@ -427,6 +455,15 @@ export function AccountPanel() {
                 >
                   {t('settings:account.profile.avatar.change')}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setPresetsOpen(open => !open)}
+                  disabled={uploadingAvatar}
+                  aria-expanded={presetsOpen}
+                  className="text-xs text-accent-primary hover:underline text-left"
+                >
+                  {t('settings:account.profile.avatar.presets')}
+                </button>
                 {(displayAvatarSrc || user.avatar) && avatarFilename !== '' && (
                   <button
                     type="button"
@@ -438,6 +475,22 @@ export function AccountPanel() {
                 )}
               </div>
             </div>
+            {presetsOpen && (
+              <div role="group" aria-label={t('settings:account.profile.avatar.presets')} className="mt-3 grid grid-cols-8 gap-2 max-h-[208px] overflow-y-auto p-1">
+                {DEFAULT_AVATARS.map(({ id, url }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => void handlePresetSelect(url)}
+                    disabled={uploadingAvatar}
+                    aria-label={t('settings:account.profile.avatar.presetItem', { n: Number(id.slice(1)) })}
+                    className="aspect-square rounded-full overflow-hidden ring-1 ring-white/10 hover:ring-2 hover:ring-accent-primary focus-visible:ring-2 focus-visible:ring-accent-primary transition-shadow"
+                  >
+                    <img src={url} alt="" loading="lazy" className="w-full h-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            )}
             <input
               ref={avatarInputRef}
               type="file"

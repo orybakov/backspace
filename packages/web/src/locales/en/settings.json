@@ -240,7 +240,9 @@
         "alt": "Your avatar",
         "change": "Change Avatar",
         "uploadFailed": "Failed to upload avatar",
-        "cropTitle": "Crop Avatar"
+        "cropTitle": "Crop Avatar",
+        "presets": "Choose a ready-made one",
+        "presetItem": "Avatar {{n}}"
       },
       "banner": {
         "label": "Banner",
