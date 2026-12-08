@@ -194,6 +194,8 @@ export const config = {
     url: envOptional('LIVEKIT_URL'),
     apiKey: envOptional('LIVEKIT_API_KEY'),
     apiSecret: envOptional('LIVEKIT_API_SECRET'),
+    /** Prepended to every room name, so a staging instance sharing a LiveKit server with production never joins its rooms. */
+    roomPrefix: envOptional('LIVEKIT_ROOM_PREFIX') ?? '',
   },
 
   federation: {

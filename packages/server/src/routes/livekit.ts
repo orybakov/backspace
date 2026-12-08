@@ -8,6 +8,10 @@ import type { LiveKitTokenRequest, LiveKitTokenResponse } from '@backspace/share
 import { getDb, schema } from '../db/index.js';
 import { eq } from 'drizzle-orm';
 
+export function livekitRoomName(roomName: string): string {
+  return `${config.livekit.roomPrefix}${roomName}`;
+}
+
 /**
  * Generate a LiveKit token for a federated call participant.
  * Uses homeUserId as identity (stable across instances).
@@ -24,7 +28,7 @@ export async function generateFederatedCallToken(
   });
 
   token.addGrant({
-    room: roomName,
+    room: livekitRoomName(roomName),
     roomJoin: true,
     canPublish: true,
     canPublishSources: [
@@ -108,7 +112,7 @@ export async function livekitRoutes(app: FastifyInstance): Promise<void> {
     }
 
     token.addGrant({
-      room: roomName,
+      room: livekitRoomName(roomName),
       roomJoin: true,
       canPublish: canSpeak || canStream,
       canPublishSources,
