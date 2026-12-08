@@ -43,7 +43,6 @@ if args.custom:
         'packages/web/src/styles/profileStudio.css',
         'packages/web/src/utils/profilePresentation.ts',
         'packages/web/src/utils/profilePresentation.test.ts',
-        'docs/backspace-custom.md',
         'scripts/add-studio-locales.py',
         'packages/web/src/components/modals/settingsPanels/InterfaceStudio.tsx',
         'packages/web/src/components/modals/settingsPanels/InterfaceStudio.test.tsx',

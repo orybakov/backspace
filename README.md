@@ -34,6 +34,18 @@ commercial license is available if the AGPL doesn't fit your use. See
 > Backspace 1.x. Stable, self-hostable, and actively developed. The release
 > badge above tracks the current version.
 
+## About this fork
+
+This is **Backspace Custom**, a fork of [TheZwiss/backspace](https://github.com/TheZwiss/backspace) running at [voice.shwift.ru](https://voice.shwift.ru). It tracks upstream releases (currently **v1.12.0**) and adds:
+
+- **Interface Studio and Profile Studio**: device-local themes, accent and density, and server-saved profile presets (background, avatar frame, name, status and decoration).
+- **Collectibles**: free cosmetic collections (avatar frames, profile effects, card borders, backgrounds and name colours). No currency, payments or progression.
+- **Midnight Frost**: a seasonal New Year theme with layered decorations that never capture clicks, can be switched off per device and respect `prefers-reduced-motion`.
+- **Own desktop builds**: the Electron app points at the fork's instance and updates from it, with a public `/download` page.
+- **Screen-share auto-start** in the browser picker.
+
+Fork-only migrations come after upstream's (`0032_profile_studio`, `0033_neon_collectibles`). Federation accepts profile style and cosmetics only from a user's verified home instance. Licensed under AGPL-3.0-only like upstream; the running instance serves its matching source at `/source/backspace-custom.tar.gz`.
+
 ## What makes Backspace different
 
 Self-hosted chat usually forces a trade-off: gaming-grade voice and video, *or* a

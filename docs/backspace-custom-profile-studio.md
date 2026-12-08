@@ -12,7 +12,7 @@ Draft changes are private until Save. Cancel (existing Reset action) restores th
 
 [Shared codec](../packages/shared/src/profileStyle.ts) accepts exactly six keys: `version: 1`, `background`, `frame`, `name`, `status`, `decoration`, each from fixed enums. No user CSS, HTML, JS, SVG, URLs, classes or font imports. Extra keys/unsupported version/invalid enums fail closed at request and render boundaries. SQL stores canonical JSON or NULL; all-default objects collapse to NULL. Invalid/legacy stored data renders ordinary Backspace defaults.
 
-[Migration0018](../packages/server/drizzle/0018_profile_studio.sql) only adds nullable `users.profile_style` TEXT. Omitted PATCH/protocol field preserves existing state; explicit null clears it. Native/detached self-service retains existing ownership rules, live replicas403. User deletion clears style. Existing profiles/auth/activity/presence are not replaced.
+[Migration 0032](../packages/server/drizzle/0032_profile_studio.sql) only adds nullable `users.profile_style` TEXT. Omitted PATCH/protocol field preserves existing state; explicit null clears it. Native/detached self-service retains existing ownership rules, live replicas403. User deletion clears style. Existing profiles/auth/activity/presence are not replaced.
 
 ## Federation and concurrency
 

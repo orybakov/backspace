@@ -330,7 +330,6 @@ the amber-means-update rule above, not a bug.
 - Profile preview height is measured once/on ResizeObserver or existing scale-resize events, converted from visual to layout pixels, and observers/listeners are cleaned up. Sticky admission reserves240 layout pixels for usable controls; oversized/high-scale previews become ordinary flow. Mobile sticky mats use the real `--bg-channel` token, and only pinned previews contribute measured scroll margins.
 - New feedback is finite160ms transform motion; no frame loop, new blur or infinite animation. Existing animation-off/reduced-motion rules have priority. Embedded composer focus is represented by its surrounding card, with an explicit system Highlight outline in forced-colors mode. Profile preset focus also overrides the legacy global outline reset. Reduced-transparency fallback replaces card gradient shorthand with opaque surfaces.
 
-Real browser evidence, independent-review findings/fixes, screenshot paths and remaining staging/media limits: [Visual Fidelity report](../backspace-custom-visual-fidelity.md). Test success alone does not constitute visual acceptance.
 
 ## Layout
 
