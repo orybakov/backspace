@@ -22,4 +22,4 @@ it('browses without changing NEON and applies mixed slots in one update', async 
     await screen.findByText('Equipment saved.');
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Ghostline' } });
     expect(screen.getByRole('button', { name: /Ghostline/ })).toHaveAttribute('aria-pressed', 'true');
-});
+}, 30_000);

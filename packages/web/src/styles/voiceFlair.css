@@ -1,0 +1,40 @@
+/* Voice presence in the colour of a person's collection: speaking ring and a one-shot glow on joining. */
+[data-voice-theme] { --voice-rgb: var(--status-online); }
+[data-voice-theme='midnight'] { --voice-rgb: 150 200 255; }
+[data-voice-theme='void'] { --voice-rgb: 168 120 255; }
+[data-voice-theme='inferno'] { --voice-rgb: 255 128 56; }
+[data-voice-theme='obsidian'] { --voice-rgb: 232 192 96; }
+[data-voice-theme='lunar'] { --voice-rgb: 206 216 240; }
+[data-voice-theme='glitch'] { --voice-rgb: 0 240 220; }
+[data-voice-theme='bloodmoon'] { --voice-rgb: 236 64 72; }
+[data-voice-theme='neon'] { --voice-rgb: 255 64 200; }
+[data-voice-theme='sakura'] { --voice-rgb: 255 150 200; }
+[data-voice-theme='frost'] { --voice-rgb: 120 220 255; }
+[data-voice-theme='dragon'] { --voice-rgb: 255 96 40; }
+[data-voice-theme='abyss'] { --voice-rgb: 40 180 220; }
+[data-voice-theme='pixel'] { --voice-rgb: 120 230 90; }
+[data-voice-theme='clockwork'] { --voice-rgb: 210 160 90; }
+[data-voice-theme='aurora'] { --voice-rgb: 110 240 180; }
+[data-voice-theme='hollow'] { --voice-rgb: 255 140 40; }
+[data-voice-theme='dynasty'] { --voice-rgb: 245 200 80; }
+[data-voice-theme='cosmocat'] { --voice-rgb: 190 140 255; }
+[data-voice-theme='grove'] { --voice-rgb: 140 210 110; }
+
+.voice-speak-ring { border-radius: 9999px; box-shadow: 0 0 0 2px rgb(var(--voice-rgb, var(--status-online))); }
+[data-voice-theme] .voice-speak-ring { box-shadow: 0 0 0 2px rgb(var(--voice-rgb)), 0 0 8px rgb(var(--voice-rgb) / 0.55); }
+.voice-speak-tile { box-shadow: 0 0 0 3px rgb(var(--voice-rgb, var(--status-online))), 0 0 12px rgb(var(--voice-rgb, var(--status-online)) / 0.3); }
+.voice-speak-halo { box-shadow: 0 0 0 3px rgb(var(--voice-rgb, var(--status-online))); }
+
+[data-just-joined] { position: relative; isolation: isolate; }
+[data-just-joined]::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;
+  background: linear-gradient(90deg, rgb(var(--voice-rgb, var(--status-online)) / 0.45), transparent 85%);
+  animation: voice-join-flash 1.6s ease-out forwards;
+}
+@keyframes voice-join-flash {
+  0% { opacity: 0; transform: scaleX(0.4); transform-origin: left; }
+  20% { opacity: 1; transform: scaleX(1); }
+  100% { opacity: 0; transform: scaleX(1); }
+}
+html[data-animations='off'] [data-just-joined]::after { animation: none; display: none; }
+@media (prefers-reduced-motion: reduce) { [data-just-joined]::after { animation: none; display: none; } }

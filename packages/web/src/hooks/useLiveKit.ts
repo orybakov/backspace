@@ -499,6 +499,13 @@ export function useLiveKit() {
         const { userId } = parseIdentity(participant.identity);
         useVoiceStore.getState().setUserDeafened(userId, msg.deafened === true);
         updateParticipants();
+      } else if (msg.type === 'soundboard' && participant) {
+        const { userId } = parseIdentity(participant.identity);
+        // Someone this listener muted locally stays silent here too.
+        if (useVoiceStore.getState().participantMutes.get(userId)) return;
+        void import('../utils/soundboard').then(({ isBoardSound, acceptSoundboard, playBoardSound }) => {
+          if (isBoardSound(msg.sound) && acceptSoundboard(participant.identity)) playBoardSound(msg.sound, { remote: true });
+        });
       }
     } catch { }
   }, [updateParticipants]);

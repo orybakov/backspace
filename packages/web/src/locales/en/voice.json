@@ -270,5 +270,20 @@
     "stillDenied": "Microphone access is still denied. Allow it for this site in your browser or device settings.",
     "notFound": "No microphone detected.",
     "failed": "Could not access the microphone."
+  },
+  "soundboard": {
+    "title": "Soundboard",
+    "noPermission": "You cannot play sounds in this channel right now.",
+    "mute": "Don't play other people's sounds for me",
+    "sounds": {
+      "tada": "Ta-da",
+      "drum": "Ba-dum-tss",
+      "applause": "Applause",
+      "airhorn": "Air horn",
+      "sad": "Sad trombone",
+      "ding": "Ding",
+      "whoosh": "Whoosh",
+      "boing": "Boing"
+    }
   }
 }

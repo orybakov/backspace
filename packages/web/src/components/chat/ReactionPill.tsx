@@ -86,6 +86,15 @@ export function ReactionPill({ emoji, reactions, origin, onToggle }: ReactionPil
   const names = sentence.text.slice(sentence.namesStart, sentence.namesStart + sentence.namesLength);
   const after = sentence.text.slice(sentence.namesStart + sentence.namesLength);
 
+  // Adding a reaction sends a copy of it floating up from the pill.
+  const [burst, setBurst] = useState(0);
+  const handleClick = () => {
+    const still = document.documentElement.dataset.animations === 'off'
+      || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!mine && !still) setBurst(n => n + 1);
+    onToggle();
+  };
+
   const show = () => {
     clearTimeout(showTimerRef.current);
     setPending(true);
@@ -124,7 +133,7 @@ export function ReactionPill({ emoji, reactions, origin, onToggle }: ReactionPil
       <button
         ref={anchorRef}
         type="button"
-        onClick={onToggle}
+        onClick={handleClick}
         onContextMenu={handleContextMenu}
         onMouseEnter={show}
         onMouseLeave={hide}
@@ -134,7 +143,7 @@ export function ReactionPill({ emoji, reactions, origin, onToggle }: ReactionPil
         onBlur={hide}
         aria-pressed={mine}
         aria-describedby={descriptionId}
-        className={`glass-pill flex items-center gap-1 rounded-[6px] cursor-pointer transition-all duration-[120ms] ease-out focus-visible:ring-2 focus-visible:ring-accent-primary/60 ${
+        className={`glass-pill relative flex items-center gap-1 rounded-[6px] cursor-pointer transition-all duration-[120ms] ease-out focus-visible:ring-2 focus-visible:ring-accent-primary/60 ${
           mine ? 'glass-pill-mine' : ''
         }`}
         style={{ padding: '2px 8px', fontSize: '13px', lineHeight: 1 }}
@@ -144,6 +153,11 @@ export function ReactionPill({ emoji, reactions, origin, onToggle }: ReactionPil
         <span className={`font-semibold ${mine ? 'text-accent-mint' : 'text-txt-secondary'}`} style={{ fontSize: '12px' }}>
           {fmt.formatNumber(reactions.length)}
         </span>
+        {burst > 0 && (
+          <span key={burst} aria-hidden="true" className="reaction-burst" onAnimationEnd={() => setBurst(0)}>
+            {imageUrl ? <img src={imageUrl} alt="" className="w-6 h-6 object-contain" /> : emoji}
+          </span>
+        )}
       </button>
       <span id={descriptionId} className="sr-only">{sentence.text}</span>
       {tooltipOpen && createPortal(

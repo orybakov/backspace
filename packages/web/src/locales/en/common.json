@@ -146,13 +146,12 @@
     "title": "What's new",
     "ok": "Got it",
     "items": {
-      "avatars": "Anime avatars for everyone without a picture, and 48 ready-made ones to pick in Settings → Account.",
-      "banners": "Profiles without a banner get an anime scenery banner.",
-      "badges": "Profile badges: administrator, member since, Midnight Frost 2026 and collector.",
-      "sounds": "Pick your own voice join sound in Collectibles; everyone in the channel hears it.",
-      "voice": "Your collection background now shows in voice channels and on camera-off tiles.",
-      "animated": "Animated GIF avatars: they play when you hover over them.",
-      "spring": "Sakura Bloom, a spring event, arrives on 20 March."
+      "soundboard": "Soundboard in voice calls: eight short sounds everyone hears. You can turn other people's sounds off for yourself.",
+      "speaking": "The speaking ring and the join glow now take the colour of your collection.",
+      "hats": "During events every avatar gets a seasonal accessory: a Santa hat now, sakura in spring, a witch hat at Halloween.",
+      "reactions": "A reaction you add briefly floats up.",
+      "founder": "Founder badge for everyone who joined in 2026.",
+      "events": "Two new events: Summer Neon (July to August) and Halloween (20 October to 3 November)."
     }
   }
 }

@@ -147,13 +147,12 @@
     "title": "Novidades",
     "ok": "Entendi",
     "items": {
-      "avatars": "Avatares de anime para quem não tem foto, e 48 prontos para escolher em Configurações → Conta.",
-      "banners": "Perfis sem banner ganham uma paisagem de anime.",
-      "badges": "Insígnias no perfil: administrador, membro desde, Midnight Frost 2026 e colecionador.",
-      "sounds": "Escolha seu próprio som de entrada na voz em Colecionáveis; todos no canal ouvem.",
-      "voice": "O fundo da sua coleção agora aparece nos canais de voz e nos blocos sem câmera.",
-      "animated": "Avatares GIF animados: a animação toca ao passar o mouse.",
-      "spring": "Sakura Bloom, o evento de primavera, começa em 20 de março."
+      "soundboard": "Mesa de sons nas chamadas de voz: oito sons curtos que todos ouvem. Você pode desligar os sons dos outros só para você.",
+      "speaking": "O anel de quem fala e o brilho ao entrar agora usam a cor da sua coleção.",
+      "hats": "Durante eventos todo avatar ganha um acessório sazonal: gorro de Papai Noel agora, sakura na primavera, chapéu de bruxa no Halloween.",
+      "reactions": "A reação que você adiciona sobe flutuando por um instante.",
+      "founder": "Selo de Fundador para todos que chegaram em 2026.",
+      "events": "Dois novos eventos: Summer Neon (julho e agosto) e Halloween (20 de outubro a 3 de novembro)."
     }
   }
 }

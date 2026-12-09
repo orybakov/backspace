@@ -139,6 +139,7 @@ export function Avatar({ src, name, size = 40, status, className = '', onClick, 
       data-ornament-size={size <= 40 ? 'small' : 'full'}
       data-ornament-fit={size <= 34 ? 'compact' : undefined}
       data-avatar
+      data-season-hat={palette === 'user' && size >= 24 && !cosmeticTheme('avatar', user?.cosmetics?.avatar) ? '' : undefined}
       className={`relative inline-flex flex-shrink-0 ${onClick ? 'cursor-pointer' : ''} ${className}`}
       style={{ width: outerSize, height: outerSize, '--avatar-outer': `${outerSize}px`, '--avatar-dot-inset': `${dotInset}px` } as React.CSSProperties}
       onClick={onClick}

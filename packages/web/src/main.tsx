@@ -11,8 +11,13 @@ import './styles/profileStudio.css';
 import './styles/visualFidelity.css';
 import './styles/winterLights.css';
 import './styles/sakuraBloom.css';
+import './styles/voiceFlair.css';
+import './styles/reactions.css';
+import './styles/seasonHats.css';
+import './styles/seasonEvents.css';
 import { WinterAtmosphere } from './components/ui/WinterAtmosphere';
 import { SakuraAtmosphere } from './components/ui/SakuraAtmosphere';
+import { SeasonAtmospheres } from './components/ui/SeasonAtmospheres';
 import { WhatsNew } from './components/ui/WhatsNew';
 import { initializeInterfaceScale } from './platform/interfaceScale';
 import { waitForEmojiShortcodeNames } from './utils/emojiShortcodes';
@@ -142,6 +147,7 @@ function render(): void {
           <App />
           <WinterAtmosphere />
           <SakuraAtmosphere />
+          <SeasonAtmospheres />
           <WhatsNew />
         </BrowserRouter>
       </ErrorBoundary>

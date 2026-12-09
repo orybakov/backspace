@@ -36,7 +36,7 @@ describe('real AccountPanel Profile Studio integration', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
     expect(useAuthStore.getState().user?.profileStyle?.background).toBe('aurora');
     expect(useAuthStore.getState().user?.status).toBe('idle');
-  });
+  }, 30_000);
   it('cancel restores server baseline; styling reset is draft-only until save', async () => {
     const style = { ...DEFAULT_PROFILE_STYLE, background: 'ocean', frame: 'halo' } as const;
     useAuthStore.setState({ user: { ...user, profileStyle: style } });

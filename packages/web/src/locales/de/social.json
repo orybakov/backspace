@@ -76,6 +76,7 @@
     "badges": {
       "label": "Abzeichen",
       "admin": "Administrator",
+      "founder": "Gründer",
       "since": "Dabei seit {{year}}",
       "frost": "Midnight Frost 2026",
       "collector": "Sammler"

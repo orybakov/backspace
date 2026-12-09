@@ -268,5 +268,20 @@
     "stillDenied": "麦克风访问仍被拒绝。请在浏览器或设备设置中允许此网站使用麦克风。",
     "notFound": "未检测到麦克风。",
     "failed": "无法访问麦克风。"
+  },
+  "soundboard": {
+    "title": "音效板",
+    "noPermission": "你现在无法在此频道播放音效。",
+    "mute": "不为我播放其他人的音效",
+    "sounds": {
+      "tada": "登登",
+      "drum": "咚哒嚓",
+      "applause": "掌声",
+      "airhorn": "气笛",
+      "sad": "悲伤长号",
+      "ding": "叮",
+      "whoosh": "嗖",
+      "boing": "嘣"
+    }
   }
 }

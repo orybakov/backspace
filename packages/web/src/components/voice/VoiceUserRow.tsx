@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { User } from '@backspace/shared';
 import { Avatar } from '../ui/Avatar';
+import { voiceTheme } from '../../utils/voiceFlair';
 
 export interface VoiceUserRowProps {
   userId: string;
@@ -56,7 +57,7 @@ export function VoiceUserRow({
   const showSelfDeafIcon = !isServerDeafened && isDeafened;
 
   return (
-    <div className={`flex items-center gap-2 ${className}`}>
+    <div data-voice-theme={voiceTheme(user)} className={`flex items-center gap-2 ${className}`}>
       <Avatar
         src={avatar}
         name={displayName}
@@ -64,7 +65,7 @@ export function VoiceUserRow({
         userId={userId}
         user={user}
         avatarColor={avatarColor}
-        className={isSpeaking ? 'rounded-full ring-2 ring-status-online' : ''}
+        className={isSpeaking ? 'voice-speak-ring' : ''}
       />
       <span className="text-[13px] text-txt-secondary truncate flex-1 min-w-0">
         {displayName}

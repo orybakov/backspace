@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../../stores/authStore';
 
 /** Bump with each user-facing release; every signed-in device shows the card once per id. */
-export const RELEASE_ID = '2026-12-08';
-const ITEMS = ['avatars', 'banners', 'badges', 'sounds', 'voice', 'animated', 'spring'] as const;
+export const RELEASE_ID = '2026-12-09';
+const ITEMS = ['soundboard', 'speaking', 'hats', 'reactions', 'founder', 'events'] as const;
 const STORAGE_KEY = 'backspace.seenRelease';
 
 function seen(): boolean {

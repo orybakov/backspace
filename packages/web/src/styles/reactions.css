@@ -1,0 +1,14 @@
+/* A reaction you add floats up out of its pill once. Decorative only. */
+.reaction-burst {
+  position: absolute; left: 8px; bottom: 50%; font-size: 18px; line-height: 1;
+  pointer-events: none; z-index: 5;
+  animation: reaction-burst 0.9s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+@keyframes reaction-burst {
+  0% { opacity: 0; transform: translateY(6px) scale(0.6); }
+  25% { opacity: 1; transform: translateY(-8px) scale(1.35) rotate(-8deg); }
+  60% { opacity: 1; transform: translateY(-22px) scale(1.1) rotate(6deg); }
+  100% { opacity: 0; transform: translateY(-34px) scale(0.9) rotate(0); }
+}
+html[data-animations='off'] .reaction-burst { display: none; }
+@media (prefers-reduced-motion: reduce) { .reaction-burst { display: none; } }

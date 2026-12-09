@@ -1,13 +1,16 @@
 import { useAppearanceStore } from '../stores/appearanceStore';
 
-export type SeasonalEvent = 'winter-lights' | 'sakura-spring';
+export type SeasonalEvent = 'winter-lights' | 'sakura-spring' | 'summer-neon' | 'halloween';
+const EVENTS: readonly string[] = ['winter-lights', 'sakura-spring', 'summer-neon', 'halloween'];
 
 /** Mirrors public/season.js, which applies the same schedule before first paint. */
 export function scheduledEvent(now = new Date(), preview?: string | null): SeasonalEvent | null {
-  if (preview === 'winter-lights' || preview === 'sakura-spring') return preview;
+  if (preview && EVENTS.includes(preview)) return preview as SeasonalEvent;
   const month = now.getMonth() + 1, day = now.getDate();
   if (month === 12 || (month === 1 && day <= 20)) return 'winter-lights';
   if ((month === 3 && day >= 20) || month === 4) return 'sakura-spring';
+  if (month === 7 || month === 8) return 'summer-neon';
+  if ((month === 10 && day >= 20) || (month === 11 && day <= 3)) return 'halloween';
   return null;
 }
 

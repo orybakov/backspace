@@ -78,6 +78,7 @@
     "badges": {
       "label": "Insígnias",
       "admin": "Administrador",
+      "founder": "Fundador",
       "since": "Com a gente desde {{year}}",
       "frost": "Midnight Frost 2026",
       "collector": "Colecionador"

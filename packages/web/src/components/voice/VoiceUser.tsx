@@ -8,6 +8,7 @@ import { useSpaceStore } from '../../stores/spaceStore';
 import { useVoiceParticipantMeta } from '../../hooks/useVoiceParticipantMeta';
 import { getActiveRoom, setCameraSubscription } from '../../hooks/useLiveKit';
 import type { UserTile } from '../../hooks/useLiveKit';
+import { voiceTheme } from '../../utils/voiceFlair';
 
 interface VoiceUserProps {
   tile: UserTile;
@@ -146,12 +147,13 @@ export function VoiceUser({ tile, large, edgeToEdge = false, chromeVisible = tru
   return (
     <div
       data-context-menu
+      data-voice-theme={voiceTheme(user)}
       className={`relative overflow-hidden flex items-center justify-center group transition-all duration-200 ${
         edgeToEdge
           ? 'bg-black rounded-none ring-0'
           : `bg-surface-base rounded-xl ${
               isSpeaking
-                ? 'ring-[3px] ring-status-online shadow-[0_0_12px_rgba(134,239,172,0.25)]'
+                ? 'voice-speak-tile'
                 : 'ring-1 ring-white/[0.06] hover:ring-white/10'
             }`
       } h-full w-full`}
@@ -177,7 +179,7 @@ export function VoiceUser({ tile, large, edgeToEdge = false, chromeVisible = tru
               origin={userOrigin}
             />
             {isSpeaking && (
-              <div className="absolute -inset-1.5 rounded-full ring-[3px] ring-status-online animate-pulse" />
+              <div className="voice-speak-halo absolute -inset-1.5 rounded-full animate-pulse" />
             )}
           </div>
         </div>

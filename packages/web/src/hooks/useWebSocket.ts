@@ -139,6 +139,7 @@ function buildWsUrl(origin: string): string {
 
 import { buildCallUndeliverableToast } from '../utils/callUndeliverableToast';
 import { peerRejectedToast } from '../utils/peerRejectedToast';
+import { forgetVoiceJoin, markVoiceJoin } from '../utils/voiceJoins';
 
 export { buildCallUndeliverableToast };
 
@@ -755,11 +756,13 @@ function handleEvent(origin: string, event: ServerEvent, readyAlreadyDelivered =
 
     case 'voice_state_update':
       if (event.action === 'join') {
+        markVoiceJoin(event.channelId, event.userId);
         addVoiceUser(event.channelId, event.userId);
         if (event.channelElapsedSeconds !== undefined) {
           setVoiceChannelElapsedSeconds(event.channelId, event.channelElapsedSeconds);
         }
       } else {
+        forgetVoiceJoin(event.channelId, event.userId);
         removeVoiceUser(event.channelId, event.userId);
         clearVoiceUserStatus(event.userId);
       }

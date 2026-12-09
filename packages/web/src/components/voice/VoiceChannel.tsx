@@ -8,6 +8,8 @@ import { VoiceUserRow } from './VoiceUserRow';
 import { useTranslation } from 'react-i18next';
 import { useFormatters } from '../../i18n/formatters';
 import { useSharedSecondBeat } from '../../hooks/useSharedSecondBeat';
+import { voiceTheme } from '../../utils/voiceFlair';
+import { justJoined } from '../../utils/voiceJoins';
 
 const EMPTY_VOICE_USERS: string[] = [];
 
@@ -247,6 +249,8 @@ export function VoiceChannel({ channelId, channelName, onClick, locked, canManag
               <div
                 key={userId}
                 data-plate={member?.user.cosmetics?.plate}
+                data-voice-theme={voiceTheme(member?.user)}
+                data-just-joined={justJoined(channelId, userId) ? '' : undefined}
                 className={`voice-row-plate px-[10px] py-1 rounded-[6px] hover:bg-interactive-hover transition-colors ${
                   isDraggable ? 'cursor-grab active:cursor-grabbing' : ''
                 } ${isBeingDragged ? 'opacity-50' : ''}`}
