@@ -14,6 +14,7 @@ import { useUIStore } from '../../stores/uiStore';
 import { useInstanceStore } from '../../stores/instanceStore';
 import { useContextMenuStore, type ContextMenuItem } from '../../stores/contextMenuStore';
 import { Tooltip } from '../ui/Tooltip';
+import { NewBadge, useNewFeature } from '../ui/NewBadge';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { TransferOwnershipModal } from '../modals/TransferOwnershipModal';
 import { NotificationSettingsModal, type NotificationSettingsModalTarget } from '../notifications/NotificationSettingsModal';
@@ -21,6 +22,7 @@ import type { SpaceLayoutItem, SpaceFolder } from '@backspace/shared';
 
 import { getSpaceGradient } from '../../utils/gradients';
 import { isElectron } from '../../platform/platform';
+import { hasDesktopBuild } from '../../platform/desktopDownload';
 import { useFloatingPosition } from '../../hooks/useFloatingPosition';
 import { describeCodedError } from '../../i18n/errors';
 
@@ -50,8 +52,10 @@ interface SidebarItemProps {
   onClick: () => void;
   onContextMenu?: (e: React.MouseEvent) => void;
   type?: 'space' | 'dm' | 'action';
-  actionType?: 'add' | 'join' | 'explore';
+  actionType?: 'add' | 'join' | 'explore' | 'download';
   hasUnread?: boolean;
+  /** Shows the "NEW" pill until the feature is first used. */
+  isNew?: boolean;
   dimmed?: boolean;
   federationBadge?: boolean;
   federationDisconnected?: boolean;
@@ -65,7 +69,7 @@ interface SidebarItemProps {
   dropIndicator?: 'before' | 'after' | 'merge' | null;
 }
 
-function SidebarItem({ id, name, icon, avatarColor, active, onClick, onContextMenu, type = 'space', actionType, hasUnread, dimmed, federationBadge, federationDisconnected, tooltipText, draggable, onDragStart, onDragOver, onDragEnd, onDrop, isDragging, dropIndicator }: SidebarItemProps) {
+function SidebarItem({ id, name, icon, avatarColor, active, onClick, onContextMenu, type = 'space', actionType, hasUnread, isNew, dimmed, federationBadge, federationDisconnected, tooltipText, draggable, onDragStart, onDragOver, onDragEnd, onDrop, isDragging, dropIndicator }: SidebarItemProps) {
   const { t } = useTranslation(['spaces', 'common']);
   const [isHovered, setIsHovered] = useState(false);
   const firstLetter = name.charAt(0).toUpperCase();
@@ -123,6 +127,10 @@ function SidebarItem({ id, name, icon, avatarColor, active, onClick, onContextMe
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
             <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11h-4v4h-2v-4H7v-2h4V7h2v4h4v2z" />
           </svg>
+        ) : actionType === 'download' ? (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z" />
+          </svg>
         ) : actionType === 'explore' ? (
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
             <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-5.5-2.5l7.51-3.49L17.5 6.5 9.99 9.99 6.5 17.5zm5.5-6.6c.61 0 1.1.49 1.1 1.1s-.49 1.1-1.1 1.1-1.1-.49-1.1-1.1.49-1.1 1.1-1.1z" />
@@ -149,6 +157,7 @@ function SidebarItem({ id, name, icon, avatarColor, active, onClick, onContextMe
       {buttonContent}
       {type === 'space' && <SpaceUnreadBadge spaceId={id} />}
       {type === 'dm' && <DmUnreadBadge />}
+      {isNew && <NewBadge className="-bottom-1 left-1/2 -translate-x-1/2" />}
       {federationBadge && (
         <div className="absolute -bottom-0.5 -right-0.5 w-[14px] h-[14px] rounded-full bg-surface-base flex items-center justify-center">
           {federationDisconnected ? (
@@ -600,6 +609,7 @@ function FolderSlot({
 
 export function SpaceSidebar() {
   const { t } = useTranslation(['spaces', 'common']);
+  const [downloadIsNew, markDownloadSeen] = useNewFeature('desktop-download');
   const spaces = useSpaceStore((s) => s.spaces);
   const currentSpaceId = useSpaceStore((s) => s.currentSpaceId);
   const setCurrentSpace = useSpaceStore((s) => s.setCurrentSpace);
@@ -1244,6 +1254,18 @@ export function SpaceSidebar() {
         type="action"
         actionType="explore"
       />
+
+      {!isElectron() && hasDesktopBuild(navigator) && (
+        <SidebarItem
+          id="download-app"
+          name={t('spaces:sidebar.downloadApp')}
+          active={false}
+          onClick={() => { markDownloadSeen(); window.open('/download', '_blank', 'noopener'); }}
+          type="action"
+          actionType="download"
+          isNew={downloadIsNew}
+        />
+      )}
 
       {transferModalSpaceId && (
         <TransferOwnershipModal

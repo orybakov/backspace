@@ -153,5 +153,12 @@
       "founder": "Gründer-Abzeichen für alle, die 2026 dazugekommen sind.",
       "events": "Zwei neue Events: Summer Neon (Juli bis August) und Halloween (20. Oktober bis 3. November)."
     }
-  }
+  },
+  "desktopPromo": {
+    "title": "Backspace für deinen Computer",
+    "body": "Push-to-Talk in jedem Fenster, Systembenachrichtigungen, ein eigenes Fenster in der Taskleiste und automatische Updates.",
+    "download": "Herunterladen",
+    "later": "Nicht jetzt"
+  },
+  "newBadge": "Neu"
 }

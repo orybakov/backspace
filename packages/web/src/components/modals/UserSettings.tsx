@@ -21,6 +21,7 @@ import {
   SettingsPanelSuspense,
 } from './lazySettingsPanels';
 import { isElectron } from '../../platform/platform';
+import { TAB_FEATURES, TabNewBadge, markFeatureSeen } from '../ui/NewBadge';
 import { useInstanceUpdateBadge } from '../../hooks/useInstanceUpdateBadge';
 import { SettingsSectionsProvider, useSettingsSectionsContext } from './SettingsSectionsContext';
 import { HiButton } from '../telemetry/answers/HiButton';
@@ -44,6 +45,7 @@ const USER_SETTINGS_TABS = [
 ] as const;
 
 export type UserSettingsTab = (typeof USER_SETTINGS_TABS)[number]['id'];
+
 type TabGroup = (typeof USER_SETTINGS_TABS)[number]['group'];
 
 const GROUP_HEADINGS = {
@@ -161,6 +163,8 @@ export function UserSettingsModal() {
     }`;
 
   const handleTabClick = (target: UserSettingsTab) => {
+    const feature = TAB_FEATURES[target];
+    if (feature) markFeatureSeen(feature);
     setTab(target);
     if (isMobile) setMobileView('content');
   };
@@ -187,10 +191,11 @@ export function UserSettingsModal() {
             <button
               key={entry.id}
               onClick={() => handleTabClick(entry.id)}
-              className={tabClass(entry.id)}
+              className={`${tabClass(entry.id)} flex items-center`}
               aria-current={tab === entry.id ? 'page' : undefined}
             >
-              {t(entry.label)}
+              <span className="min-w-0 truncate">{t(entry.label)}</span>
+              <span className="shrink-0"><TabNewBadge tab={entry.id} /></span>
             </button>
           )
         ))}

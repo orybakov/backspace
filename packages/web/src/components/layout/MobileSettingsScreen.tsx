@@ -18,6 +18,7 @@ import {
 import { MobileScreenHeader } from './MobileScreenHeader';
 import { TransferIndicator } from './TransferIndicator';
 import { isElectron } from '../../platform/platform';
+import { TAB_FEATURES, TabNewBadge, markFeatureSeen } from '../ui/NewBadge';
 import { useInstanceUpdateBadge } from '../../hooks/useInstanceUpdateBadge';
 
 interface MobileSettingsScreenProps {
@@ -168,11 +169,15 @@ export function MobileSettingsScreen({ initialPanel }: MobileSettingsScreenProps
         {sections.map((section) => (
           <button
             key={section.id}
-            onClick={() => pushMobileScreen(`settings-${section.id}`)}
+            onClick={() => {
+              const feature = TAB_FEATURES[section.id];
+              if (feature) markFeatureSeen(feature);
+              pushMobileScreen(`settings-${section.id}`);
+            }}
             className="w-full flex items-center gap-3 px-4 py-3.5 hover:bg-interactive-hover text-left transition-colors"
           >
             {sectionIcons[section.id]}
-            <span className="text-sm text-txt-primary flex-1">{section.label}</span>
+            <span className="text-sm text-txt-primary flex-1">{section.label}<TabNewBadge tab={section.id} /></span>
             {section.dot && <span className="w-1.5 h-1.5 rounded-full bg-accent-amber" />}
             <svg className="w-4 h-4 text-txt-tertiary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />

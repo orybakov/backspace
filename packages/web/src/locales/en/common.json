@@ -153,5 +153,12 @@
       "founder": "Founder badge for everyone who joined in 2026.",
       "events": "Two new events: Summer Neon (July to August) and Halloween (20 October to 3 November)."
     }
-  }
+  },
+  "desktopPromo": {
+    "title": "Backspace for your computer",
+    "body": "Push-to-talk that works in any window, system notifications, its own window in the taskbar and automatic updates.",
+    "download": "Download",
+    "later": "Not now"
+  },
+  "newBadge": "New"
 }

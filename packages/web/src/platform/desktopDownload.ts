@@ -135,6 +135,11 @@ function detectOs(nav: NavigatorLike): DesktopOs {
   return os;
 }
 
+/** Synchronous: true when this browser runs on an OS the desktop app is built for. */
+export function hasDesktopBuild(nav: NavigatorLike): boolean {
+  return detectOs(nav) !== 'other';
+}
+
 async function archFromClientHints(nav: NavigatorLike): Promise<DesktopArch | null> {
   const uaData = nav.userAgentData;
   if (!uaData?.getHighEntropyValues) return null;

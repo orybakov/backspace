@@ -19,6 +19,7 @@ import { PASSWORD_MIN_LENGTH } from '@backspace/shared/src/constants';
 import type { User, ChosenUserStatus, AvatarColor } from '@backspace/shared';
 import { ProfileStudio } from './ProfileStudio';
 import { describeError } from '../../../i18n/errors';
+import { NewBadge, useNewFeature } from '../../ui/NewBadge';
 
 const BIO_MAX_LENGTH = 190;
 
@@ -48,6 +49,7 @@ export function AccountPanel() {
   const [avatarCropSrc, setAvatarCropSrc] = useState<string | null>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const [presetsOpen, setPresetsOpen] = useState(false);
+  const [presetsIsNew, markPresetsSeen] = useNewFeature('avatar-presets');
   // Bumped whenever the avatar draft is replaced or discarded, so a slower upload cannot land on top.
   const avatarOpRef = useRef(0);
 
@@ -466,12 +468,13 @@ export function AccountPanel() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPresetsOpen(open => !open)}
+                  onClick={() => { markPresetsSeen(); setPresetsOpen(open => !open); }}
                   disabled={uploadingAvatar}
                   aria-expanded={presetsOpen}
                   className="text-xs text-accent-primary hover:underline text-left"
                 >
                   {t('settings:account.profile.avatar.presets')}
+                  {presetsIsNew && <NewBadge inline className="ml-1.5" />}
                 </button>
                 {(displayAvatarSrc || user.avatar) && avatarFilename !== '' && (
                   <button
