@@ -55,3 +55,30 @@ it('applies skin tone in search and navigates cells by keyboard', async () => {
   fireEvent.keyDown(document.activeElement!, { key: 'Enter' });
   expect(onSelect).toHaveBeenLastCalledWith('🎉');
 });
+
+it('filters unavailable frequent items before limiting and restores a visible tab stop', async () => {
+  recordEmojiUse('👋');
+  for (let i = 0; i < 20; i++) recordEmojiUse(`missing${i}`);
+  render(<ExpressionPicker onSelect={vi.fn()} />);
+  const heading = await screen.findByRole('button', { name: 'Frequently used', expanded: true });
+  expect(heading.closest('section')?.querySelector('[data-emoji-cell]')).toHaveAttribute('tabindex', '0');
+  fireEvent.click(heading);
+  expect(screen.getByRole('button', { name: 'party' })).toHaveAttribute('tabindex', '0');
+});
+
+it('estimates mobile section height from observed width and batches scroll measurements', async () => {
+  let resize!: () => void;
+  vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { resize = callback; } observe() {} disconnect() {} });
+  try {
+    const { container } = render(<ExpressionPicker mobile onSelect={vi.fn()} />);
+    const cell = await screen.findByRole('button', { name: 'tada' });
+    const scroll = container.querySelector('[data-emoji-scroll]')!;
+    Object.defineProperty(scroll, 'clientWidth', { value: 104 });
+    await import('@testing-library/react').then(({ act }) => act(() => resize()));
+    expect(cell.closest('section')?.style.containIntrinsicSize).toBe('auto 80px');
+    const raf = vi.spyOn(window, 'requestAnimationFrame');
+    fireEvent.scroll(scroll); fireEvent.scroll(scroll);
+    expect(raf).toHaveBeenCalledTimes(1);
+    raf.mockRestore();
+  } finally { vi.unstubAllGlobals(); }
+});

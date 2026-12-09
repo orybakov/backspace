@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getFrequentEmojis, recordEmojiUse } from '../../../utils/frequentEmojis';
+import { usePickerEscapeClaim } from '../pickerEscape';
 import { Twemoji } from '../Twemoji';
 import { EmojiGrid, EmojiImage } from './EmojiGrid';
 import { searchItems, useEmojiSections, type EmojiSection, type PickerItem } from './useEmojiSections';
@@ -27,6 +28,8 @@ export function ExpressionPicker({ onSelect, onClose, mobile = false }: { onSele
   const [frequent] = useState(() => getFrequentEmojis());
   const [tone, setTone] = useState(() => { try { const value = Number(localStorage.getItem('backspace.emojiSkinTone.v1')); return Number.isInteger(value) && value >= 0 && value <= 5 ? value : 0; } catch { return 0; } });
   const [toneMenu, setToneMenu] = useState(false);
+  const toneButton = useRef<HTMLButtonElement>(null);
+  usePickerEscapeClaim(() => { setToneMenu(false); toneButton.current?.focus(); }, toneMenu);
   const [focused, setFocused] = useState('');
   const hands = ['✋', '✋🏻', '✋🏼', '✋🏽', '✋🏾', '✋🏿'];
   const sections = useEmojiSections(tone, frequent);
@@ -36,18 +39,33 @@ export function ExpressionPicker({ onSelect, onClose, mobile = false }: { onSele
   const [active, setActive] = useState('');
   const scroll = useRef<HTMLDivElement>(null);
   const refs = useRef(new Map<string, HTMLElement>());
+  const [columns, setColumns] = useState(1);
+  const size = mobile ? 48 : 40;
+  const frame = useRef<number | null>(null);
+  useEffect(() => {
+    const el = scroll.current;
+    if (!el) return;
+    const update = () => setColumns(Math.max(1, Math.floor((el.clientWidth - 8) / size)));
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [size]);
+  useEffect(() => () => { if (frame.current !== null) cancelAnimationFrame(frame.current); }, []);
   const searching = Boolean(query.trim());
-  const results = searching ? searchItems(sections, query) : [];
+  const results = useMemo(() => searching ? searchItems(sections, query) : [], [sections, query, searching]);
   const title = (section: EmojiSection) => section.kind === 'space' ? section.title : t(`expressionPicker.categories.${section.id as "frequent" | "people" | "nature" | "foods" | "activity" | "places" | "objects" | "symbols" | "flags"}`);
-  const select = (value: string, keepOpen: boolean) => { recordEmojiUse(value); if (keepOpen) onSelect(value, true); else onSelect(value); if (!keepOpen) onClose?.(); };
+  const select = useCallback((value: string, keepOpen: boolean) => { recordEmojiUse(value); if (keepOpen) onSelect(value, true); else onSelect(value); if (!keepOpen) onClose?.(); }, [onSelect, onClose]);
   const firstSection = sections.find(s => !collapsed.has(s.id) && s.items.length);
   const first = searching ? (results[0] ? `search:${results[0].key}` : '') : firstSection ? `${firstSection.id}:${firstSection.items[0]!.key}` : '';
-  const gridProps = { onSelect: select, onPreview: setPreview, size: mobile ? 48 : 40, focused: focused || first, onFocusItem: setFocused };
+  const visibleFocus = searching ? results.some(item => `search:${item.key}` === focused) : sections.some(section => !collapsed.has(section.id) && section.items.some(item => `${section.id}:${item.key}` === focused));
+  const gridProps = { onSelect: select, onPreview: setPreview, size, focused: visibleFocus ? focused : first, onFocusItem: setFocused };
   return <div className="flex h-full min-h-0 flex-1 flex-col text-txt-primary">
     <div className="m-2 flex shrink-0 items-center gap-2 rounded-md bg-interactive-hover px-3 py-2">
       <svg aria-hidden="true" className="h-4 w-4 text-txt-tertiary" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" /></svg>
       <input autoFocus aria-label={t('expressionPicker.search')} placeholder={t('expressionPicker.search')} value={query} onKeyDown={e => { if (e.key === 'ArrowDown') { e.preventDefault(); scroll.current?.querySelector<HTMLButtonElement>('[data-emoji-cell]')?.focus(); } }} onChange={e => { setQuery(e.target.value); setFocused(''); setPreview(null); if (scroll.current) scroll.current.scrollTop = 0; }} className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
-      <button type="button" aria-label={t('expressionPicker.skinTone')} aria-expanded={toneMenu} onClick={() => setToneMenu(v => !v)}><Twemoji emoji={hands[tone]!} size={24} /></button>
+      <button ref={toneButton} type="button" aria-label={t('expressionPicker.skinTone')} aria-expanded={toneMenu} onClick={() => setToneMenu(v => !v)}><Twemoji emoji={hands[tone]!} size={24} /></button>
     </div>
     {toneMenu && <div className="flex justify-end gap-1 px-2 pb-2">{hands.map((hand, index) => <button key={hand} type="button" aria-label={`${t('expressionPicker.skinTone')} ${index}`} aria-pressed={tone === index} className="rounded p-1 hover:bg-interactive-hover" onClick={() => { setTone(index); setPreview(null); setToneMenu(false); try { localStorage.setItem('backspace.emojiSkinTone.v1', String(index)); } catch { /* storage unavailable */ } }}><Twemoji emoji={hand} size={24} /></button>)}</div>}
     <div className="flex min-h-0 flex-1">
@@ -58,12 +76,16 @@ export function ExpressionPicker({ onSelect, onClose, mobile = false }: { onSele
         </div>)}
       </div>}
       <div data-emoji-scroll ref={scroll} className="min-w-0 flex-1 overflow-y-auto px-1" onScroll={() => {
+        if (frame.current !== null) return;
+        frame.current = requestAnimationFrame(() => {
+        frame.current = null;
         const top = scroll.current?.getBoundingClientRect().top ?? 0;
         let current = sections[0]?.id ?? '';
         for (const section of sections) { if ((refs.current.get(section.id)?.getBoundingClientRect().top ?? Infinity) <= top + 1) current = section.id; }
         setActive(current);
+        });
       }}>
-        {searching ? results.length ? <EmojiGrid items={results} section="search" {...gridProps} /> : <p className="p-4 text-center text-sm text-txt-tertiary">{t('expressionPicker.empty')}</p> : sections.map(section => <section key={section.id} ref={el => { if (el) refs.current.set(section.id, el); else refs.current.delete(section.id); }} style={{ contentVisibility: 'auto', containIntrinsicSize: `auto ${collapsed.has(section.id) ? 32 : 32 + Math.ceil(section.items.length / 10) * 40}px` }}>
+        {searching ? results.length ? <EmojiGrid items={results} section="search" {...gridProps} /> : <p className="p-4 text-center text-sm text-txt-tertiary">{t('expressionPicker.empty')}</p> : sections.map(section => <section key={section.id} ref={el => { if (el) refs.current.set(section.id, el); else refs.current.delete(section.id); }} style={{ contentVisibility: 'auto', containIntrinsicSize: `auto ${collapsed.has(section.id) ? 32 : 32 + Math.ceil(section.items.length / columns) * size}px` }}>
           <button type="button" aria-expanded={!collapsed.has(section.id)} className="sticky top-0 z-10 flex h-8 w-full items-center gap-2 bg-surface-elevated px-2 text-xs font-semibold uppercase text-txt-secondary" onClick={() => (setFocused(''), setCollapsed(old => { const next = new Set(old); if (next.has(section.id)) next.delete(section.id); else next.add(section.id); return next; }))}>
             <SectionIcon section={section} /><span className="flex-1 truncate text-left">{title(section)}</span><svg aria-hidden="true" className={`h-4 w-4 ${collapsed.has(section.id) ? '-rotate-90' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
           </button>

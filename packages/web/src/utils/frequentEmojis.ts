@@ -17,6 +17,6 @@ export function recordEmojiUse(value: string) {
   const now = Date.now();
   try { localStorage.setItem(KEY, JSON.stringify(ranked([...entries.filter(e => e.value !== value), { value, count: (prior?.count ?? 0) + 1, lastUsed: now }], now).slice(0, 100))); } catch { /* storage unavailable */ }
 }
-export function getFrequentEmojis(limit = 18): string[] {
+export function getFrequentEmojis(limit = Infinity): string[] {
   return ranked(read()).slice(0, limit).map(e => e.value);
 }

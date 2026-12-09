@@ -1,3 +1,4 @@
+import { selectionToPlainText, copyEmojiSelection } from '../../utils/selectionText';
 import { composerMentions } from './composerMentions';
 import { isStickerMessage } from '../../utils/stickerMessages';
 import { StickerMessage } from './StickerMessage';
@@ -342,7 +343,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
     }
     e.preventDefault();
     e.stopPropagation();
-    const selectedText = window.getSelection()?.toString() ?? '';
+    const selectedText = selectionToPlainText(window.getSelection());
 
     // Detect if the right-click target is a content image (not an avatar or embed thumbnail)
     const imgEl = (e.target as HTMLElement).closest('img') as HTMLImageElement | null;
@@ -889,7 +890,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   );
 
   return (
-    <div data-context-menu onContextMenu={handleContextMenu}>
+    <div data-context-menu onCopy={copyEmojiSelection} onContextMenu={handleContextMenu}>
       {content}
     </div>
   );

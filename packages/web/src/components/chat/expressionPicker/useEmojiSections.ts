@@ -48,7 +48,7 @@ export function useEmojiSections(tone = 0, frequent: string[] = []): EmojiSectio
         const value = (emoji?.skins[tone] ?? emoji?.skins[0])?.native;
         return emoji && value ? [{ key: id, kind: 'native', value, name: id, keywords: [emoji.name, ...emoji.keywords] }] : [];
       }),
-    }));
+    })).filter(section => section.items.length);
     const byValue = new Map(custom.flatMap(s => s.items).map(item => [item.value, item]));
     for (const item of categories.flatMap(s => s.items)) {
       for (const skin of data?.emojis[item.key]?.skins ?? []) {
@@ -58,7 +58,7 @@ export function useEmojiSections(tone = 0, frequent: string[] = []): EmojiSectio
     const recent = frequent.flatMap(value => {
       const item = byValue.get(value);
       return item ? [{ ...item, key: value }] : [];
-    });
+    }).slice(0, 18);
     return [...(recent.length ? [{ id: 'frequent', kind: 'category' as const, title: 'frequent', items: recent }] : []), ...custom, ...categories];
   }, [spaces, bySpace, data, tone, frequent]);
 }

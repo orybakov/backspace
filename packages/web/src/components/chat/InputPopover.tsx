@@ -14,7 +14,7 @@ export type InputPopoverTab = 'emoji' | 'gif' | 'sticker';
 interface InputPopoverProps {
   activeTab: InputPopoverTab;
   onClose: () => void;
-  onEmojiSelect: (emoji: { native: string }) => void;
+  onEmojiSelect: (emoji: { native: string }, keepOpen?: boolean) => void;
   /** Sends already-hosted media content: a GIF URL or a sticker token. */
   onGifSelect: (content: string) => void;
   anchorRef: React.RefObject<HTMLElement | null>;
@@ -40,6 +40,7 @@ function TabBar({ activeTab, availableTabs, onTabChange }: SharedTabProps) {
             onClick={() => onTabChange(t.key)}
             title={t.label}
             aria-label={t.label}
+            aria-pressed={activeTab === t.key}
             className={`flex items-center justify-center rounded-md font-medium transition-colors px-3 py-1 text-[13px] ${
               activeTab === t.key
                 ? 'bg-interactive-selected text-txt-primary'

@@ -3,7 +3,7 @@ import { splitUnicodeEmoji, twemojiUrl } from '../../utils/twemoji';
 
 export function Twemoji({ emoji, size = 22 }: { emoji: string; size?: number }) {
   const [failed, setFailed] = useState<string>();
-  return failed === emoji ? <>{emoji}</> : <img src={twemojiUrl(emoji)} alt={emoji} draggable={false} loading="lazy" className="emoji inline-block object-contain align-middle" style={{ width: size, height: size }} onError={() => setFailed(emoji)} />;
+  return failed === emoji ? <>{emoji}</> : <img data-emoji-text={emoji} src={twemojiUrl(emoji)} alt={emoji} draggable={false} loading="lazy" className="emoji inline-block object-contain align-middle" style={{ width: size, height: size }} onError={() => setFailed(emoji)} />;
 }
 
 export function UnicodeEmojiText({ text, size }: { text: string; size?: number }) {

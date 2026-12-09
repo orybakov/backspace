@@ -493,7 +493,7 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
   };
 
   const handleEmojiSelect = useCallback(
-    (emoji: { native: string }) => {
+    (emoji: { native: string }, keepOpen?: boolean) => {
       const textarea = textareaRef.current;
       if (!textarea) {
         setDraft(channelId, draftText + emoji.native);
@@ -509,10 +509,13 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
 
       // Restore cursor position after the emoji
       const newCursorPos = modelFor(newContent).toDisplay(wireCursor);
-      requestAnimationFrame(() => {
+      if (keepOpen) {
+        // React commits the controlled value before the next discrete key event.
+        textarea.value = modelFor(newContent).text;
+        textarea.setSelectionRange(newCursorPos, newCursorPos);
+      } else requestAnimationFrame(() => {
         textarea.focus();
-        textarea.selectionStart = newCursorPos;
-        textarea.selectionEnd = newCursorPos;
+        textarea.setSelectionRange(newCursorPos, newCursorPos);
       });
     },
     [draftText, setDraft, channelId, mentionModel, modelFor],
