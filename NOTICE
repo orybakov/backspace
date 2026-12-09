@@ -77,9 +77,9 @@ To regenerate the full, current dependency license inventory, run:
 Emoji
 ================================================================================
 
-Emoji selection is provided by @emoji-mart/data and @emoji-mart/react (MIT).
+Emoji data is provided by @emoji-mart/data (MIT).
 Message and reaction emoji graphics use Twemoji, © Twitter, Inc and other
 contributors, licensed under Creative Commons Attribution 4.0 International
 (https://creativecommons.org/licenses/by/4.0/).
 Source: https://github.com/jdecked/twemoji
-Unmodified SVG graphics are distributed via @twemoji/svg.
+The @twemoji/svg graphics are distributed rasterized to WebP, otherwise unmodified.

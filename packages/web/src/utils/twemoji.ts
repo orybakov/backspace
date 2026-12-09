@@ -8,7 +8,7 @@ export function emojiToCodepoints(emoji: string): string {
 }
 
 export function twemojiUrl(emoji: string): string {
-  return `/twemoji/${emojiToCodepoints(emoji)}.svg`;
+  return `/twemoji/${emojiToCodepoints(emoji)}.webp`;
 }
 
 // emoji-regex matches a pair of regional indicators (a flag) but not a lone

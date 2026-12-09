@@ -191,7 +191,7 @@ These items were considered and rejected for the 2026-04-25 work; they live here
 
 ### Emoji rendering
 
-Unicode emoji in message text and reactions render as self-hosted Twemoji SVGs
-(`/twemoji/<codepoints>.svg`), with native text fallback if an asset is missing.
+Unicode emoji in message text and reactions render as self-hosted Twemoji images
+(`/twemoji/<codepoints>.webp`, rasterized at build time from `@twemoji/svg`: one SVG document per `<img>` costs Chrome far more memory than a bitmap), with native text fallback if an asset is missing.
 Code and URL text remain literal. Emoji-only messages use the same 48px sizing
 as custom emoji; inline emoji are 22px. Stored content remains Unicode.

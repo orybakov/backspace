@@ -3,29 +3,48 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
 import { devCspPreamble } from './src/build/devCsp';
 import { preloadStartupChunks } from './src/build/startupChunks';
 import { PRECACHE_GLOB_PATTERNS, PRECACHE_MAX_FILE_BYTES } from './src/build/precache';
 
 const svgDir = path.resolve(import.meta.dirname, 'node_modules/@twemoji/svg');
+// Twemoji is served as small raster images: Chrome keeps a whole SVG document per
+// <img>, and the emoji picker's ~1900 SVGs took the tab to over 1 GB.
+const TWEMOJI_SIZE = 96;
+const twemojiCache = path.resolve(import.meta.dirname, `node_modules/.cache/twemoji-webp-${TWEMOJI_SIZE}`);
+async function twemojiWebp(name: string): Promise<Buffer | null> {
+  const svg = path.join(svgDir, `${name}.svg`);
+  if (!existsSync(svg)) return null;
+  const cached = path.join(twemojiCache, `${name}.webp`);
+  if (existsSync(cached)) return readFileSync(cached);
+  const { default: sharp } = await import('sharp');
+  const webp = await sharp(svg, { density: 72 * TWEMOJI_SIZE / 36 }).resize(TWEMOJI_SIZE, TWEMOJI_SIZE).webp({ quality: 90, alphaQuality: 100 }).toBuffer();
+  mkdirSync(twemojiCache, { recursive: true });
+  writeFileSync(cached, webp);
+  return webp;
+}
 function twemojiAssets(): Plugin {
   return {
     name: 'self-hosted-twemoji',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const match = /^\/twemoji\/([a-f0-9-]+\.svg)(?:\?|$)/.exec(req.url ?? '');
+        const match = /^\/twemoji\/([a-f0-9-]+)\.webp(?:\?|$)/.exec(req.url ?? '');
         if (!match) return next();
-        const file = path.join(svgDir, match[1]!);
-        if (!existsSync(file)) { res.statusCode = 404; res.end(); return; }
-        res.setHeader('Content-Type', 'image/svg+xml');
-        res.end(readFileSync(file));
+        twemojiWebp(match[1]!).then(webp => {
+          if (!webp) { res.statusCode = 404; res.end(); return; }
+          res.setHeader('Content-Type', 'image/webp');
+          res.end(webp);
+        }, next);
       });
     },
-    generateBundle() {
-      for (const file of readdirSync(svgDir).filter(file => file.endsWith('.svg'))) {
-        this.emitFile({ type: 'asset', fileName: `twemoji/${file}`, source: readFileSync(path.join(svgDir, file)) });
+    async generateBundle() {
+      const names = readdirSync(svgDir).filter(file => file.endsWith('.svg')).map(file => file.slice(0, -4));
+      for (let i = 0; i < names.length; i += 16) {
+        await Promise.all(names.slice(i, i + 16).map(async name => {
+          this.emitFile({ type: 'asset', fileName: `twemoji/${name}.webp`, source: (await twemojiWebp(name))! });
+        }));
       }
     },
   };

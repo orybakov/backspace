@@ -13,13 +13,13 @@ describe('Twemoji filenames', () => {
     ['🇦\u200b', '1f1e6'],
   ])('%s → %s', (emoji, code) => {
     expect(emojiToCodepoints(emoji)).toBe(code);
-    expect(twemojiUrl(emoji)).toBe(`/twemoji/${code}.svg`);
+    expect(twemojiUrl(emoji)).toBe(`/twemoji/${code}.webp`);
   });
 });
 
 describe('splitUnicodeEmoji', () => {
   it('splits out lone regional indicator letters as well as flags', () => {
     expect(splitUnicodeEmoji('a 🇦\u200b🇧 🇷🇺')).toEqual(['a ', '🇦', '\u200b', '🇧', ' ', '🇷🇺', '']);
-    expect(twemojiUrl('🇦')).toBe('/twemoji/1f1e6.svg');
+    expect(twemojiUrl('🇦')).toBe('/twemoji/1f1e6.webp');
   });
 });
