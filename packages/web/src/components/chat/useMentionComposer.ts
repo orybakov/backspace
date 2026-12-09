@@ -8,7 +8,7 @@ import {
   type ChannelUser,
 } from '../../utils/channelUser';
 import { spaceMemberName } from '../../utils/identity';
-import { composerMentions, mentionInsertion, type ComposerMentions } from './composerMentions';
+import { composerMentions, EmojiPlaceholders, mentionInsertion, type ComposerMentions } from './composerMentions';
 
 import { useEmojiStore } from '../../stores/emojiStore';
 import { emojiTrigger, exactEmoji, emojiMatches, type EmojiCandidate } from './composerEmojis';
@@ -56,6 +56,7 @@ export function useMentionComposer({ channelId, draftText, textareaRef }: Option
   // resolves them in the sent message; a DM has none.
   const spaceId = useSpaceStore((s) => s.channelToSpaceMap.get(channelId));
   const roles = useSpaceStore((s) => s.roles);
+  const [placeholders] = useState(() => new EmojiPlaceholders());
   const modelFor = useCallback(
     (value: string): ComposerMentions =>
       composerMentions(
@@ -70,9 +71,9 @@ export function useMentionComposer({ channelId, draftText, textareaRef }: Option
           const role = spaceId === undefined ? undefined : roles.find((r) => r.id === roleId && r.spaceId === spaceId);
           return role ? role.name.replace(/^@/, '') : null;
         },
-        true,
+        true, placeholders,
       ),
-    [resolveUser, spaceId, roles],
+    [resolveUser, spaceId, roles, placeholders],
   );
   const mentionModel = useMemo(() => modelFor(draftText), [modelFor, draftText]);
   // The popover's rows; keyboard navigation indexes the same list.

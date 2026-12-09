@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMOJI_PLACEHOLDER, appendMention, composerMentions, mentionInsertion } from './composerMentions';
+import { EMOJI_PLACEHOLDER, EmojiPlaceholders, appendMention, composerMentions, mentionInsertion } from './composerMentions';
 
 // Two people with the same shown name, as two members of one space can be.
 const names = new Map([['123', 'Alice'], ['456', 'Alice']]);
@@ -88,7 +88,7 @@ it('maps custom emoji insertion and editing to wire text', () => {
   const edited = composerMentions(inserted.value, () => null, () => null, true);
   expect(edited.text).toBe('hi ' + EMOJI_PLACEHOLDER);
   expect(edited.parts[1]!.emoji).toEqual({ name: 'party', url: `https://chat.test/api/emojis/assets/${'a'.repeat(64)}.webp` });
-  expect(edited.toDisplay(inserted.wireCursor)).toBe(5);
+  expect(edited.toDisplay(inserted.wireCursor)).toBe(4);
   expect(edited.update('hi ' + EMOJI_PLACEHOLDER + '!').value).toBe('hi ' + token + '!');
   expect(edited.update('hi ', 3).value).toBe('hi ');
   expect(edited.copyText(1, 5)).toBe('i ' + token);
@@ -108,4 +108,48 @@ it('keeps literal emoji tokens editable in code and after odd backslashes', () =
     expect(composerMentions(prefix + token, () => null).text).toBe(prefix + ':party:');
     expect(composerMentions(prefix + token, () => null, () => null, true).text).toBe(prefix + EMOJI_PLACEHOLDER);
   }
+});
+
+
+describe('persistent custom emoji placeholders', () => {
+  const a = `<:alpha:https://chat.test/api/emojis/assets/${'a'.repeat(64)}.webp>`;
+  const b = `<:beta:https://chat.test/api/emojis/assets/${'b'.repeat(64)}.webp>`;
+  const setup = () => {
+    const table = new EmojiPlaceholders();
+    return (value: string) => composerMentions(value, () => null, () => null, true, table);
+  };
+  it('distinguishes adjacent tokens and deletes either boundary', () => {
+    const build = setup();
+    const draft = build(a + b);
+    const [x, y] = draft.text;
+    expect(x).not.toBe(y);
+    expect(draft.update(y!, 0).value).toBe(b);
+    expect(draft.update(x!, 1).value).toBe(a);
+    expect(draft.copyText(0, 2)).toBe(a + b);
+    expect(draft.update('🙂').value).toBe('🙂');
+  });
+  it.each(['🙂', '😀'])('replaces a token with %s', emoji => {
+    expect(setup()(a).update(emoji).value).toBe(emoji);
+  });
+  it('does not split surrogate pairs or confuse ordinary smileys', () => {
+    const build = setup();
+    expect(build('🙂').update('😀').value).toBe('😀');
+    expect(build(a + '🙂').update('🙂').value).toBe('🙂');
+    expect(build('🙂' + a).update('🙂').value).toBe('🙂');
+  });
+  it('restores deleted tokens on undo and supports wire paste', () => {
+    const build = setup();
+    const display = build(a + b).text;
+    const empty = build(build(a + b).update('').value);
+    expect(empty.update(display).value).toBe(a + b);
+    expect(build(empty.update(a).value).text).toBe(display[0]);
+    expect(build(a + b).update('').value).toBe('');
+  });
+  it('reserves literal PUA characters', () => {
+    const build = setup();
+    const draft = build('\uE000' + a);
+    expect(draft.text[0]).toBe('\uE000');
+    expect(draft.text[1]).not.toBe('\uE000');
+    expect(draft.update('\uE000').value).toBe('\uE000');
+  });
 });

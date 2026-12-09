@@ -2,12 +2,38 @@ import { parseCustomEmojiTokens } from '@backspace/shared/src/emojis';
 import { markdownCodeRanges, isMarkdownCode, isEscaped } from '../../utils/markdownCodeRanges';
 import { splitMentions } from '../../utils/mentionTokens';
 
-/**
- * What the textarea holds for a custom emoji: one emoji glyph, so the caret
- * advances by the width the mirror's image takes. The textarea's text is
- * transparent, so the glyph itself is never seen.
- */
-export const EMOJI_PLACEHOLDER = '\u{1F642}';
+/** First available placeholder; each distinct token gets its own BMP glyph. */
+export const EMOJI_PLACEHOLDER = '\uE000';
+
+/** Retain assignments for the lifetime of the textarea, including undo history. */
+export class EmojiPlaceholders {
+  private readonly tokens = new Map<string, string>();
+  private readonly glyphs = new Map<string, string>();
+  private readonly reserved = new Set<string>();
+  private next = 0xe000;
+
+  reserve(value: string) {
+    for (const glyph of value) {
+      if (glyph >= '\uE000' && glyph <= '\uF8FF' && !this.glyphs.has(glyph)) this.reserved.add(glyph);
+    }
+  }
+
+  glyph(token: string): string | undefined {
+    const existing = this.tokens.get(token);
+    if (existing) return existing;
+    while (this.next <= 0xf8ff) {
+      const glyph = String.fromCharCode(this.next++);
+      if (this.reserved.has(glyph)) continue;
+      this.tokens.set(token, glyph);
+      this.glyphs.set(glyph, token);
+      return glyph;
+    }
+  }
+
+  decode(text: string): string {
+    return Array.from(text, glyph => this.glyphs.get(glyph) ?? glyph).join('');
+  }
+}
 
 /** One run of the draft, as stored (`wire`) and as shown (`text`), with where each starts. */
 interface ComposerPart {
@@ -49,7 +75,9 @@ export function composerMentions(
   nameOf: (userId: string) => string | null,
   roleNameOf: (roleId: string) => string | null = () => null,
   emojiImages = false,
+  placeholders = new EmojiPlaceholders(),
 ) {
+  if (emojiImages) placeholders.reserve(value);
   const parts: ComposerPart[] = [];
   let wireEnd = 0;
   let displayEnd = 0;
@@ -66,7 +94,11 @@ export function composerMentions(
           const literal = isMarkdownCode(codeRanges, wireEnd) || isEscaped(value, wireEnd);
           if (literal) append(emoji.raw, emoji.raw, false);
           else if (!emojiImages) append(emoji.raw, `:${emoji.name}:`, true, false);
-          else append(emoji.raw, EMOJI_PLACEHOLDER, true, false, { name: emoji.name, url: emoji.url });
+          else {
+            const glyph = placeholders.glyph(emoji.raw);
+            if (glyph) append(emoji.raw, glyph, true, false, { name: emoji.name, url: emoji.url });
+            else append(emoji.raw, `:${emoji.name}:`, true, false);
+          }
         }
         else append(emoji.text, emoji.text, false);
       }
@@ -121,15 +153,28 @@ export function composerMentions(
    * selection all come down to one `replace`.
    */
   const update = (next: string, cursor = next.length): { value: string; wireCursor: number } => {
+    const before = Array.from(text);
+    const after = Array.from(next);
+    let prefix = 0;
     let start = 0;
-    while (start < text.length && start < cursor && start < next.length && text[start] === next[start]) start++;
-    let end = text.length;
-    let nextEnd = next.length;
-    while (end > start && nextEnd > start && text[end - 1] === next[nextEnd - 1]) {
+    while (prefix < before.length && prefix < after.length && before[prefix] === after[prefix]
+        && start + before[prefix]!.length <= cursor) {
+      start += before[prefix++]!.length;
+    }
+    let end = before.length;
+    let nextEnd = after.length;
+    while (end > prefix && nextEnd > prefix && before[end - 1] === after[nextEnd - 1]) {
       end--;
       nextEnd--;
     }
-    return replace({ start, end, text: next.slice(start, nextEnd) });
+    const inserted = after.slice(prefix, nextEnd).join('');
+    const change = replace({ start, end: before.slice(0, end).join('').length,
+      text: emojiImages ? placeholders.decode(inserted) : inserted });
+    // History operations can restore a caret away from the changed span.
+    if (emojiImages && !parts.some(p => p.mention && !p.emoji)) {
+      change.wireCursor = placeholders.decode(next.slice(0, cursor)).length;
+    }
+    return change;
   };
 
   /** Shown range `start..end` as copied: each custom emoji as its token, so pasting it back restores the emoji. */

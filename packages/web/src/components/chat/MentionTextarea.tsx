@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ClipboardEvent, type RefObject, type TextareaHTMLAttributes } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type RefObject, type TextareaHTMLAttributes } from 'react';
 import type { ComposerMentions } from './composerMentions';
 
 interface Props extends TextareaHTMLAttributes<HTMLTextAreaElement> {
@@ -17,8 +17,21 @@ function copyDraft(event: ClipboardEvent<HTMLTextAreaElement>, model: ComposerMe
   if (cut) document.execCommand('delete');
 }
 
+/** Keep the native glyph's advance; paint within that exact inline box. */
+function EmojiOverlay({ emoji, children }: { emoji: { name: string; url: string }; children: React.ReactNode }) {
+  const [failed, setFailed] = useState(false);
+  return <span className="relative text-transparent" title={`:${emoji.name}:`}>{children}
+    {failed ? <span className="absolute inset-0 text-txt-primary text-center">✕</span> :
+      <img src={emoji.url} alt="" draggable={false} referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-[1.375em] object-contain" />}
+  </span>;
+}
+
 /** A native textarea retains IME, selection and paste behavior; its mirror paints mentions. */
 export function MentionTextarea({ model, textareaRef, mentionAnchorRef, mentionStart, ...props }: Props) {
+  const descriptionId = useId();
+  const emojiNames = model.parts.flatMap(part => part.emoji ? [`:${part.emoji.name}:`] : []);
   const mirrorRef = useRef<HTMLDivElement>(null);
   const anchor = mentionStart === undefined ? -1 : model.toDisplay(mentionStart);
   const marker = (
@@ -52,10 +65,7 @@ export function MentionTextarea({ model, textareaRef, mentionAnchorRef, mentionS
           const content = offset >= 0 && offset < part.text.length
             ? <>{part.text.slice(0, offset)}{marker}{part.text.slice(offset)}</> : part.text;
           if (part.emoji) {
-            return <span key={index} className="relative text-transparent">{content}
-              <img src={part.emoji.url} alt="" draggable={false} referrerPolicy="no-referrer"
-                className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-[1.375em] object-contain" />
-            </span>;
+            return <EmojiOverlay key={`${index}:${part.wire}`} emoji={part.emoji}>{content}</EmojiOverlay>;
           }
           return <span key={index} className={part.painted ? 'rounded bg-accent-primary/15 text-accent-primary' : undefined}>{content}</span>;
         })}
@@ -64,7 +74,8 @@ export function MentionTextarea({ model, textareaRef, mentionAnchorRef, mentionS
     </div>
     {/* The mirror paints the text; the textarea keeps only its caret,
         selection and placeholder. */}
-    <textarea {...props} ref={textareaRef} value={model.text}
+    {emojiNames.length > 0 && <span id={descriptionId} className="sr-only">{emojiNames.join(' ')}</span>}
+    <textarea {...props} aria-describedby={[props['aria-describedby'], emojiNames.length ? descriptionId : undefined].filter(Boolean).join(' ') || undefined} ref={textareaRef} value={model.text}
       onCopy={event => { copyDraft(event, model, false); props.onCopy?.(event); }}
       onCut={event => { copyDraft(event, model, true); props.onCut?.(event); }}
       className={`${props.className ?? ''} text-transparent caret-txt-primary`}

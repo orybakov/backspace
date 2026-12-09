@@ -1,10 +1,10 @@
 import { selectionToPlainText, copyEmojiSelection } from '../../utils/selectionText';
-import { composerMentions } from './composerMentions';
+import { composerMentions, EmojiPlaceholders } from './composerMentions';
 import { MentionTextarea } from './MentionTextarea';
 import { isStickerMessage } from '../../utils/stickerMessages';
 import { StickerMessage } from './StickerMessage';
 import { useAuthorMenu } from './useAuthorMenu';
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { formatters, useFormatters } from '../../i18n/formatters';
@@ -164,7 +164,8 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   const { t } = useTranslation(['chat', 'common']);
   const fmt = useFormatters();
   const [editContent, setEditContent] = useState(message.content ?? '');
-  const editModel = composerMentions(editContent, () => null, () => null, true);
+  const editPlaceholders = useRef<EmojiPlaceholders>();
+  const editCaretFrame = useRef<number>();
   const editAnchorRef = useRef<HTMLSpanElement>(null);
   const [isHovered, setIsHovered] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -191,17 +192,28 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   const showInteractions = !pending;
   const isEditing = !pending && editingMessageId === message.id;
 
+  const editModel = useMemo(() => {
+    if (!isEditing) return null;
+    editPlaceholders.current ??= new EmojiPlaceholders();
+    return composerMentions(editContent, () => null, () => null, true, editPlaceholders.current);
+  }, [isEditing, editContent]);
   useEffect(() => {
-    if (!isEditing) return;
+    if (!isEditing) {
+      editPlaceholders.current = undefined;
+      return;
+    }
     const content = message.content ?? '';
     setEditContent(content);
     const frame = requestAnimationFrame(() => {
       const textarea = editTextareaRef.current;
       if (!textarea) return;
       textarea.focus();
-      textarea.setSelectionRange(content.length, content.length);
+      textarea.setSelectionRange(textarea.value.length, textarea.value.length);
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      if (editCaretFrame.current !== undefined) cancelAnimationFrame(editCaretFrame.current);
+    };
   }, [isEditing, message.content]);
 
   const transfersForRow = useTransferStore((s) => s.transfers);
@@ -619,12 +631,19 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
             <MentionTextarea
               textareaRef={editTextareaRef}
               mentionAnchorRef={editAnchorRef}
-              model={editModel}
+              model={editModel!}
               onChange={(e) => {
-                const { value, wireCursor } = editModel.update(e.target.value, e.target.selectionStart);
+                if (editCaretFrame.current !== undefined) cancelAnimationFrame(editCaretFrame.current);
+                const { value, wireCursor } = editModel!.update(e.target.value, e.target.selectionStart);
                 setEditContent(value);
-                const caret = composerMentions(value, () => null, () => null, true).toDisplay(wireCursor);
-                requestAnimationFrame(() => editTextareaRef.current?.setSelectionRange(caret, caret));
+                const shown = composerMentions(value, () => null, () => null, true, editPlaceholders.current);
+                if (shown.text !== e.target.value && !(e.nativeEvent as InputEvent).isComposing) {
+                  const caret = shown.toDisplay(wireCursor);
+                  editCaretFrame.current = requestAnimationFrame(() => {
+                    const textarea = editTextareaRef.current;
+                    if (textarea?.value === shown.text) textarea.setSelectionRange(caret, caret);
+                  });
+                }
               }}
               onKeyDown={handleEditSubmit}
               className="input-embedded relative block w-full p-3 resize-none text-[15px] leading-[1.5]"
