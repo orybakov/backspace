@@ -84,3 +84,12 @@ describe('space emojis', () => {
     expect(result.json()).toMatchObject({ code: 'emoji_limit_reached', details: { max: MAX_SPACE_EMOJIS } });
   });
 });
+
+it('rejects an animation with more than 300 frames', async () => {
+  const frames = Buffer.alloc(301 * 3);
+  for (let i = 0; i < 301; i++) frames[i * 3] = i % 2 ? 255 : 0;
+  const image = await sharp(frames, { raw: { width: 1, height: 301, channels: 3, pageHeight: 1 } }).gif({ delay: 100 }).toBuffer();
+  expect((await sharp(image, { animated: true }).metadata()).pages).toBe(301);
+  const response = await app.inject({ method: 'POST', url, headers: { authorization: 'alice' }, payload: { name: 'Happy', image: image.toString('base64') } });
+  expect(response.json().code).toBe('emoji_invalid_image');
+});

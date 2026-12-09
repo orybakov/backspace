@@ -1,9 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DmChannel, MessageWithUser, User } from '@backspace/shared';
 import { useAuthStore } from '../../stores/authStore';
 import { useSpaceStore } from '../../stores/spaceStore';
 import { Message } from './Message';
+import { useChatStore } from '../../stores/chatStore';
 
 vi.mock('../../hooks/useWebSocket', () => ({ wsSend: vi.fn() }));
 vi.mock('../../audio/AudioManager', () => ({
@@ -105,4 +106,22 @@ describe('Message mention highlight (#332)', () => {
     render(<Message message={message} isCompact={false} isFirstInGroup previousMessageId={null} />);
     expect(rowOf(message).className).not.toContain('border-l-accent-amber');
   });
+});
+
+it('edits custom emoji as a short name while saving the original wire token', async () => {
+  const token = `<:Happy:https://orbit.example/api/emojis/assets/${'a'.repeat(64)}.webp>`;
+  const message = { ...dmMessage(`hi ${token}`), userId: meOnOrbit.id, user: meOnOrbit };
+  const original = useChatStore.getState().editMessage;
+  const editMessage = vi.fn().mockResolvedValue(undefined);
+  useChatStore.setState({ editingMessageId: message.id, editMessage });
+  try {
+    render(<Message message={message} isCompact={false} isFirstInGroup previousMessageId={null} />);
+    const editor = screen.getByRole('textbox');
+    expect(editor).toHaveValue('hi :Happy:');
+    fireEvent.change(editor, { target: { value: 'hi :Happy: again', selectionStart: 16 } });
+    fireEvent.keyDown(editor, { key: 'Enter' });
+    await waitFor(() => expect(editMessage).toHaveBeenCalledWith(message.id, `hi ${token} again`, remoteDm.id));
+  } finally {
+    useChatStore.setState({ editingMessageId: null, editMessage: original });
+  }
 });

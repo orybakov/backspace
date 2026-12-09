@@ -314,6 +314,8 @@ describe('error codes on the admin routes', () => {
 
   it('refuses to delete a space owner with user_owns_spaces and still lists the spaces', async () => {
     testDb.insert(schema.spaces).values({ id: 'space-1', name: 'Owned', ownerId: USER_ID, createdAt: Date.now() }).run();
+    testDb.insert(schema.emojiAssets).values({ id: 'asset', createdAt: 1 }).run();
+    testDb.insert(schema.spaceEmojis).values({ id: 'emoji', spaceId: 'space-1', assetId: 'asset', name: 'Happy', createdAt: 1 }).run();
     const res = await app.inject({
       method: 'DELETE',
       url: `/api/admin/users/${USER_ID}`,
@@ -325,6 +327,8 @@ describe('error codes on the admin routes', () => {
       statusCode: 400,
       ownedSpaces: [{ id: 'space-1', name: 'Owned' }],
     });
+    expect(testDb.select().from(schema.spaceEmojis).all()).toHaveLength(1);
+    expect(testDb.select().from(schema.emojiAssets).get()?.releasedAt).toBeNull();
   });
 
   it('rejects a bad maxAgeDays with cleanup_age_invalid', async () => {

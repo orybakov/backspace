@@ -14,7 +14,7 @@ let sqlite: Database.Database;
 vi.mock('../db/index.js', () => ({ getDb: () => db, schema }));
 vi.mock('./federationAuth.js', () => ({ getOurOrigin: () => 'https://chat.test' }));
 vi.mock('../config.js', () => ({ config: settings }));
-import { cleanupUnusedEmojiAssets, emojiAssetDir, emojiAssetPath, EMOJI_RELEASE_GRACE_MS } from './emojiAssets.js';
+import { cleanupUnusedEmojiAssets, emojiAssetDir, emojiAssetPath, EMOJI_RELEASE_GRACE_MS, releaseIfUnused } from './emojiAssets.js';
 
 const NOW = 10 * EMOJI_RELEASE_GRACE_MS;
 const OLD = NOW - EMOJI_RELEASE_GRACE_MS - 1;
@@ -85,4 +85,10 @@ describe('cleanupUnusedEmojiAssets', () => {
     expect(fs.existsSync(stale)).toBe(false);
     expect(fs.existsSync(fresh)).toBe(true);
   });
+});
+
+it('preserves the original release timestamp when released repeatedly', () => {
+  addAsset(idOf(1), OLD);
+  releaseIfUnused(idOf(1));
+  expect(db.select().from(schema.emojiAssets).get()?.releasedAt).toBe(OLD);
 });

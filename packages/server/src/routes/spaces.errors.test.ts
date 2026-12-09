@@ -173,3 +173,17 @@ describe('space routes send stable error codes', () => {
     expect(res.json<ErrorBody>().code).toBe('cannot_target_owner');
   });
 });
+
+it('releases a shared emoji asset only after the final space is deleted', async () => {
+  currentUserId = OWNER_ID;
+  testDb.insert(schema.spaces).values({ id: 'second', name: 'Second', ownerId: OWNER_ID, createdAt: now }).run();
+  testDb.insert(schema.emojiAssets).values({ id: 'asset', createdAt: now }).run();
+  for (const spaceId of [SPACE_ID, 'second']) {
+    testDb.insert(schema.spaceEmojis).values({ id: spaceId, spaceId, name: 'Happy', assetId: 'asset', createdAt: now }).run();
+  }
+  expect((await app.inject({ method: 'DELETE', url: `/api/spaces/${SPACE_ID}` })).statusCode).toBe(200);
+  expect(testDb.select().from(schema.emojiAssets).get()?.releasedAt).toBeNull();
+  expect((await app.inject({ method: 'DELETE', url: '/api/spaces/second' })).statusCode).toBe(200);
+  expect(testDb.select().from(schema.spaceEmojis).all()).toEqual([]);
+  expect(testDb.select().from(schema.emojiAssets).get()?.releasedAt).toEqual(expect.any(Number));
+});

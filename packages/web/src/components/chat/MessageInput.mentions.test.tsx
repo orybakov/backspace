@@ -198,7 +198,7 @@ describe('MessageInput mention labels in a space channel', () => {
   });
 });
 
-it('selects a custom emoji by keyboard and expands a closed shortcode', () => {
+it('selects a custom emoji by keyboard and expands a closed shortcode', async () => {
   const token = `<:party:https://example.com/api/emojis/assets/${'a'.repeat(64)}.webp>`;
   useSpaceStore.setState({ dmChannels: [dm], channelOriginMap: new Map([[dm.id, ORBIT]]) });
   const previousSpaces = useSpaceStore.getState().spaces;
@@ -208,10 +208,12 @@ it('selects a custom emoji by keyboard and expands a closed shortcode', () => {
     render(<MessageInput channelId={dm.id} channelName="@Kai" />);
     const textbox = typeInComposer(':pa');
     expect(screen.getByRole('button', { name: /Emoji space/ })).toBeInTheDocument();
-    fireEvent.keyDown(textbox, { key: 'Tab' });
-    expect(textbox.value).toBe(token + ' ');
-    typeInComposer(':party:');
-    expect(textbox.value).toBe(token);
+    await act(async () => { fireEvent.keyDown(textbox, { key: 'Tab' }); });
+    expect(textbox.value).toBe(':party: ');
+    expect(useComposerStore.getState().get(dm.id).draftText).toBe(token + ' ');
+    await act(async () => { typeInComposer(':party:'); });
+    expect(textbox.value).toBe(':party:');
+    expect(useComposerStore.getState().get(dm.id).draftText).toBe(token);
   } finally {
     useSpaceStore.setState({ spaces: previousSpaces });
     useEmojiStore.setState({ emojisBySpace: {} });

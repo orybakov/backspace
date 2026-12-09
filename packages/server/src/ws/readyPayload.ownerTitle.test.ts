@@ -88,3 +88,16 @@ describe('ready payload ownerTitle projection', () => {
     expect(plain?.ownerTitle).toBeNull();
   });
 });
+
+it('projects emoji tokens and an explicit empty list in ready', async () => {
+  const { buildReadyPayload } = await import('./handler.js');
+  const { emojiTokenFor } = await import('../utils/emojiAssets.js');
+  seedSpace('with-emoji', null);
+  seedSpace('empty', null);
+  const assetId = 'a'.repeat(64);
+  testDb.insert(schema.emojiAssets).values({ id: assetId, createdAt: now }).run();
+  testDb.insert(schema.spaceEmojis).values({ id: 'emoji', spaceId: 'with-emoji', name: 'Happy', assetId, createdAt: now }).run();
+  const ready = JSON.parse(JSON.stringify(buildReadyPayload(OWNER_ID))) as ReadyMessage;
+  expect(ready.spaces.find(s => s.id === 'with-emoji')?.emojis).toEqual([expect.objectContaining({ name: 'Happy', assetId, token: emojiTokenFor('Happy', assetId) })]);
+  expect(ready.spaces.find(s => s.id === 'empty')?.emojis).toEqual([]);
+});

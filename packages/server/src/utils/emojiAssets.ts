@@ -1,7 +1,7 @@
 import fs from 'fs';
 import { getOurOrigin } from './federationAuth.js';
 import path from 'path';
-import { eq, like, lte } from 'drizzle-orm';
+import { and, eq, isNull, like, lte } from 'drizzle-orm';
 import { customEmojiAssetIdsIn, customEmojiToken } from '@backspace/shared/src/emojis.js';
 import { config } from '../config.js';
 import { getDb, schema } from '../db/index.js';
@@ -116,7 +116,7 @@ export function emojiTokenFor(name: string, id: string): string {
 export function releaseIfUnused(assetId: string) {
   const db = getDb();
   if (!db.select().from(schema.spaceEmojis).where(eq(schema.spaceEmojis.assetId, assetId)).get()) {
-    db.update(schema.emojiAssets).set({ releasedAt: Date.now() }).where(eq(schema.emojiAssets.id, assetId)).run();
+    db.update(schema.emojiAssets).set({ releasedAt: Date.now() }).where(and(eq(schema.emojiAssets.id, assetId), isNull(schema.emojiAssets.releasedAt))).run();
   }
 }
 
