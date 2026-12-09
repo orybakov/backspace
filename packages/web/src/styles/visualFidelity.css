@@ -55,6 +55,7 @@ html[data-theme="oled"] {
 .profile-studio-preview-card { border-color: var(--studio-edge); border-radius: 20px; }
 .profile-studio-preview-card .profile-name { display: block; }
 html:is([data-theme="cyberpunk"], [data-theme="oled"]) .visual-composer :is(textarea, [contenteditable="true"]):focus-visible { outline: none !important; }
+html:is([data-theme="cyberpunk"], [data-theme="oled"]) :is(.picker-search input, .input-search):focus-visible { outline: none !important; }
 html[data-theme="aether"] .visual-voice-card button { margin-top: 32px; }
 .profile-surface:not(.profile-studio-sample)::before { opacity: .13; mask-image: linear-gradient(transparent, black 25%, transparent); }
 .profile-surface .text-txt-tertiary { color: rgb(var(--text-secondary)); }
@@ -108,5 +109,5 @@ html[data-viewport="mobile"] .visual-voice-card { padding: 28px 20px; }
   :is(.visual-channel-intro, .visual-voice-card, .studio-preview-card, .profile-studio-choice, .profile-studio-preview-card, .profile-surface[data-public-profile]) { border-color: CanvasText; background: Canvas; box-shadow: none; }
   .profile-studio-choice[aria-pressed="true"], [data-channel-row][aria-current="page"] { outline: 2px solid Highlight !important; }
   .profile-surface::before, .visual-voice-ambient { display: none; }
-  html:is([data-theme="cyberpunk"], [data-theme="oled"]) .visual-composer:focus-within { outline: 2px solid Highlight !important; outline-offset: 2px; }
+  html:is([data-theme="cyberpunk"], [data-theme="oled"]) :is(.visual-composer, .picker-search, .input-search):focus-within { outline: 2px solid Highlight !important; outline-offset: 2px; }
 }

@@ -62,7 +62,7 @@ export function ExpressionPicker({ onSelect, onClose, mobile = false }: { onSele
   const visibleFocus = searching ? results.some(item => `search:${item.key}` === focused) : sections.some(section => !collapsed.has(section.id) && section.items.some(item => `${section.id}:${item.key}` === focused));
   const gridProps = { onSelect: select, onPreview: setPreview, size, focused: visibleFocus ? focused : first, onFocusItem: setFocused };
   return <div className="flex h-full min-h-0 flex-1 flex-col text-txt-primary">
-    <div className="m-2 flex shrink-0 items-center gap-2 rounded-md bg-interactive-hover px-3 py-2">
+    <div className="picker-search m-2 flex shrink-0 items-center gap-2 rounded-md border border-transparent bg-interactive-hover px-3 py-2 focus-within:border-white/15">
       <svg aria-hidden="true" className="h-4 w-4 text-txt-tertiary" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" /></svg>
       <input autoFocus aria-label={t('expressionPicker.search')} placeholder={t('expressionPicker.search')} value={query} onKeyDown={e => { if (e.key === 'ArrowDown') { e.preventDefault(); scroll.current?.querySelector<HTMLButtonElement>('[data-emoji-cell]')?.focus(); } }} onChange={e => { setQuery(e.target.value); setFocused(''); setPreview(null); if (scroll.current) scroll.current.scrollTop = 0; }} className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
       <button ref={toneButton} type="button" aria-label={t('expressionPicker.skinTone')} aria-expanded={toneMenu} onClick={() => setToneMenu(v => !v)}><Twemoji emoji={hands[tone]!} size={24} /></button>
