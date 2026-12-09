@@ -4,8 +4,8 @@ import { useAuthStore } from '../../stores/authStore';
 import { Modal } from './Modal';
 
 /** Bump with each user-facing release; every signed-in device shows the dialog once per id. */
-export const RELEASE_ID = '2026-12-11';
-const ITEMS = ['mutualStack', 'cardMessage', 'statusShapes'] as const;
+export const RELEASE_ID = '2026-12-12';
+const ITEMS = ['softerSounds', 'plainJoin', 'nameEverywhere'] as const;
 const STORAGE_KEY = 'backspace.seenRelease';
 
 function seen(): boolean {

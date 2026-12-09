@@ -29,7 +29,8 @@
       "arcade": "街机",
       "harp": "竖琴",
       "snow": "飘雪",
-      "warp": "跃迁"
+      "warp": "跃迁",
+      "plainForOthers": "他人加入时播放标准提示音"
     }
   },
   "profileStudio": {

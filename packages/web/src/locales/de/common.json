@@ -148,9 +148,9 @@
     "title": "Neuigkeiten",
     "ok": "Verstanden",
     "items": {
-      "mutualStack": "Profilkarten zeigen die Gesichter gemeinsamer Freunde; ein Klick öffnet die ganze Liste.",
-      "cardMessage": "Schreib jemandem direkt aus seiner Profilkarte: tippen und Enter drücken.",
-      "statusShapes": "Der Status am Avatar hat jetzt Formen: Mond für abwesend, Balken für nicht stören, Ring für offline."
+      "softerSounds": "Soundboard- und Beitrittstöne sind deutlich leiser und weicher.",
+      "plainJoin": "Lieber für alle den Standard-Beitrittston? Der Schalter liegt neben der Auswahl deines eigenen Beitrittstons.",
+      "nameEverywhere": "Schrift und Effekt deines Namens erscheinen jetzt auch in der Mitgliederliste und im Chat."
     }
   },
   "desktopPromo": {

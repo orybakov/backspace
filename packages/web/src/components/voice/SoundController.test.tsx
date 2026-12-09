@@ -7,7 +7,8 @@ vi.mock('../../audio/AudioManager', () => ({
   AudioManager: { getInstance: () => ({ playSound }) },
 }));
 
-import { SoundController } from './SoundController';
+import { SoundController, joinSoundFor } from './SoundController';
+import { setPlainJoinSounds } from '../../utils/joinSoundPref';
 import { useAuthStore } from '../../stores/authStore';
 import { useChatStore } from '../../stores/chatStore';
 import { useSpaceStore } from '../../stores/spaceStore';
@@ -299,5 +300,19 @@ describe('SoundController across a LiveKit reconnect', () => {
     act(() => useVoiceStore.setState({ participants: [], voiceConnectionStatus: 'disconnected' }));
 
     expect(soundsPlayed()).toEqual(['disconnect']);
+  });
+});
+
+describe('joinSoundFor', () => {
+  afterEach(() => setPlainJoinSounds(false));
+
+  it('plays the sound a person picked, or the standard one when the listener asked for it', () => {
+    useAuthStore.setState({ user: { id: 'me', cosmetics: { sound: 'harp' } } as unknown as User });
+    const friend = { cosmetics: { sound: 'bell' } };
+    expect(joinSoundFor('friend', friend)).toBe('join_bell');
+    setPlainJoinSounds(true);
+    expect(joinSoundFor('friend', friend)).toBe('user_join');
+    // The listener's own pick still plays for themself.
+    expect(joinSoundFor('me')).toBe('join_harp');
   });
 });

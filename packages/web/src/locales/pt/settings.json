@@ -468,7 +468,8 @@
       "arcade": "Fliperama",
       "harp": "Harpa",
       "snow": "Nevasca",
-      "warp": "Dobra"
+      "warp": "Dobra",
+      "plainForOthers": "Ouvir o som padrão quando outros entram"
     }
   },
   "profileStudio": {

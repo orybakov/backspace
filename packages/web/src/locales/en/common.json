@@ -148,9 +148,9 @@
     "title": "What's new",
     "ok": "Got it",
     "items": {
-      "mutualStack": "Profile cards show the faces of your mutual friends; click them to see the whole list.",
-      "cardMessage": "Write to someone right from their profile card: type and press Enter.",
-      "statusShapes": "Status on avatars has shapes now: a moon for idle, a bar for do not disturb, a ring for offline."
+      "softerSounds": "Soundboard and join sounds are much quieter and softer.",
+      "plainJoin": "Prefer the standard join sound for everyone? The switch is next to your own join sound picker.",
+      "nameEverywhere": "Your name font and effect now show in the member list and chat, just like on your card."
     }
   },
   "desktopPromo": {

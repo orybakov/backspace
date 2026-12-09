@@ -29,7 +29,8 @@
       "arcade": "Arcade",
       "harp": "Harp",
       "snow": "Snowfall",
-      "warp": "Warp"
+      "warp": "Warp",
+      "plainForOthers": "Hear the standard sound when others join"
     }
   },
   "profileStudio": {

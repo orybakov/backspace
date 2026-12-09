@@ -29,7 +29,8 @@
       "arcade": "Spielhalle",
       "harp": "Harfe",
       "snow": "Schneefall",
-      "warp": "Sprung"
+      "warp": "Sprung",
+      "plainForOthers": "Bei anderen den Standardton hören"
     }
   },
   "profileStudio": {

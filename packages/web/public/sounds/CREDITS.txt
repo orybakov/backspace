@@ -1,3 +1,6 @@
 board_applause.ogg: excerpt of "277021 sandermotions applause-2.wav" by Sandermotions, CC0,
 https://commons.wikimedia.org/wiki/File:277021_sandermotions_applause-2.wav
+board_boing.ogg: excerpt of "Comic spring up or magic trick.ogg" by stephan (PDsounds.org), public domain,
+https://commons.wikimedia.org/wiki/File:Comic_spring_up_or_magic_trick.ogg
 All other sounds in this folder are synthesized for Backspace.
+Soundboard and join sounds are levelled to sit near the system sounds (loudest 200 ms window about -20/-22 dBFS).

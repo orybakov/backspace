@@ -4,6 +4,7 @@ import { COSMETIC_COLLECTIONS, COSMETIC_SLOTS, JOIN_SOUNDS, encodeCosmetics, rea
 import { useAuthStore } from '../../../stores/authStore';
 import { describeError } from '../../../i18n/errors';
 import { profilePresentation } from '../../../utils/profilePresentation';
+import { plainJoinSounds, setPlainJoinSounds } from '../../../utils/joinSoundPref';
 import { Avatar } from '../../ui/Avatar';
 
 function itemTitle(id: string) {
@@ -101,6 +102,7 @@ function JoinSoundPicker({ user, busy, setBusy }: { user: User; busy: boolean; s
   const { t } = useTranslation('settings');
   const save = useAuthStore(state => state.updateProfile);
   const [error, setError] = useState('');
+  const [plain, setPlain] = useState(plainJoinSounds);
   const current = readCosmetics(user.cosmetics)?.sound ?? null;
   const preview = (sound: JoinSound | null) => {
     // Loaded on demand: the voice stack is heavy and needs AudioWorklet support.
@@ -130,6 +132,11 @@ function JoinSoundPicker({ user, busy, setBusy }: { user: User; busy: boolean; s
         {t(`collectibles.joinSound.${sound ?? 'default'}`)}
       </button>)}
     </div>
+    <label className="flex items-center gap-2 text-xs text-txt-secondary cursor-pointer">
+      <input type="checkbox" checked={plain} className="accent-accent-primary"
+        onChange={event => { setPlain(event.target.checked); setPlainJoinSounds(event.target.checked); }} />
+      {t('collectibles.joinSound.plainForOthers')}
+    </label>
     {error && <p role="alert" className="text-xs text-txt-danger">{error}</p>}
   </fieldset>;
 }

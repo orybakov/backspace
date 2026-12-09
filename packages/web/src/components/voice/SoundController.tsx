@@ -11,10 +11,12 @@ import { getSfxVolume } from '../../utils/sfx';
 import { alertsAllowed, messageAlertsUser, playAlertSound } from '../../utils/alerts';
 import type { ParticipantInfo } from '../../hooks/useLiveKit';
 import { readCosmetics } from '@backspace/shared';
+import { plainJoinSounds } from '../../utils/joinSoundPref';
 
 /** The join sound a person picked in Collectibles, or the default one. */
 export function joinSoundFor(userId: string, cachedUser?: { cosmetics?: unknown } | null): string {
   const me = useAuthStore.getState().user;
+  if (me?.id !== userId && plainJoinSounds()) return 'user_join';
   const { members, dmChannels } = useSpaceStore.getState();
   const user = (me?.id === userId ? me : null)
     ?? cachedUser
