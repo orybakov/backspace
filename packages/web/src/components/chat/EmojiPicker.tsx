@@ -27,7 +27,7 @@ function HeartIcon({ className = 'w-4 h-4' }: { className?: string }) {
 export function EmojiPicker({ onEmojiSelect, mobile = false, stickers = true, onClose }: EmojiPickerProps) {
   const { t } = useTranslation('chat');
   const [showStickers, setShowStickers] = useState(false);
-  const wrapperClass = mobile ? 'flex flex-col flex-1 min-h-0 w-full overflow-hidden' : 'flex flex-col w-[480px] h-[440px] max-w-[calc(100vw-16px)] max-h-[calc(100*var(--app-dvh)-24px)] min-h-0';
+  const wrapperClass = mobile ? 'flex flex-col flex-1 min-h-0 w-full overflow-hidden' : 'flex flex-col w-[480px] h-[440px] max-w-[calc(100*var(--app-vw)-16px)] max-h-[calc(100*var(--app-dvh)-24px)] min-h-0';
 
   return (
     <div onKeyDown={e => e.stopPropagation()} className={wrapperClass}>
