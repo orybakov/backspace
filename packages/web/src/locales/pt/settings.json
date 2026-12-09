@@ -512,7 +512,7 @@
     "cardFrom": "Topo",
     "cardTo": "Base",
     "cardClear": "Redefinir cores",
-    "nameFxCollection": "Um nome de coleção está equipado, então o estilo dele aparece no lugar do efeito.",
+    "nameFxCollection": "Um nome de coleção está equipado. Escolha um efeito para substituir o estilo dele.",
     "fonts": {
       "default": "Padrão",
       "rounded": "Arredondada",

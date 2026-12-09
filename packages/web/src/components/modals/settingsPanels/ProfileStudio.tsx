@@ -144,7 +144,7 @@ export function ProfileStudio({ user, style, onChange, onReset, card, onCardChan
           </fieldset>
           <fieldset>
             <legend className="text-xs font-medium text-txt-secondary mb-2">{t('profileStudio.groups.nameFx')}</legend>
-            {collectionName && <p className="text-xs text-txt-tertiary mb-2">{t('profileStudio.nameFxCollection')}</p>}
+            {collectionName && !card.nameFx && <p className="text-xs text-txt-tertiary mb-2">{t('profileStudio.nameFxCollection')}</p>}
             <div className="profile-studio-choices">
               {NAME_EFFECTS.map((id) => (
                 <button type="button" key={id} className="profile-studio-choice" aria-pressed={(card.nameFx ?? 'none') === id}

@@ -73,7 +73,7 @@
     "cardFrom": "Oben",
     "cardTo": "Unten",
     "cardClear": "Farben zurücksetzen",
-    "nameFxCollection": "Ein Sammlungsname ist ausgerüstet, daher wird dessen Stil statt des Effekts gezeigt.",
+    "nameFxCollection": "Ein Sammlungsname ist ausgerüstet. Wähle einen Effekt, um dessen Stil zu ersetzen.",
     "fonts": {
       "default": "Standard",
       "rounded": "Rund",

@@ -14,6 +14,7 @@ import { getPrimaryActivity } from '@backspace/shared/src/activities.js';
 import { parseFederatedUsername, isFederationGlobeApplicable, spaceMemberName } from '../../utils/identity';
 import { useSpaceOrigin } from '../../hooks/useSpaceOrigin';
 import { useCanonicalUserView } from '../../utils/userViewLookup';
+import { nameStyleProps } from '../../utils/profilePresentation';
 import { useDelayedLoading } from '../../hooks/useDelayedLoading';
 import { groupMembers, memberNameColor, type MemberGroupKind } from '../../utils/memberGroups';
 
@@ -41,6 +42,7 @@ function MemberSidebarRow({
 }) {
   const origin = useSpaceOrigin(member.spaceId);
   const canonical = useCanonicalUserView(member.user, origin);
+  const nameProps = nameStyleProps(canonical, Boolean(colorStyle));
   const displayName = spaceMemberName(member, canonical);
 
   const rowClass = isRichActivity
@@ -82,9 +84,9 @@ function MemberSidebarRow({
         user={canonical}
       />
       <div className="flex-1 min-w-0">
-        <span data-cosmetic-name={colorStyle ? undefined : canonical.cosmetics?.name}
+        <span {...nameProps}
           className={`block text-[13.5px] leading-[1.2] font-medium truncate ${colorStyle ? (isOffline ? 'opacity-60' : '') : (isOffline ? 'text-txt-tertiary' : 'text-txt-primary')}`}
-          style={colorStyle}
+          style={{ ...nameProps.style, ...colorStyle }}
         >
           {displayName}
         </span>

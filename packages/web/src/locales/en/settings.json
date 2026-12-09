@@ -73,7 +73,7 @@
     "cardFrom": "Top",
     "cardTo": "Bottom",
     "cardClear": "Reset colours",
-    "nameFxCollection": "A collection name item is equipped, so its style is shown instead of the effect.",
+    "nameFxCollection": "A collection name item is equipped. Pick an effect to replace its style.",
     "fonts": {
       "default": "Standard",
       "rounded": "Rounded",
