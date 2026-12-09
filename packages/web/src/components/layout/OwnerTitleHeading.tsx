@@ -144,8 +144,8 @@ export function OwnerTitleHeading({ space, count, touch = false }: { space: Tagg
 
   return (
     <>
-      <div className="flex items-center gap-1 px-2 mb-1">
-        <h3 title={title} className={`min-w-0 truncate text-[10.5px] font-bold text-txt-tertiary tracking-[0.06em] ${ownerTitle === null ? 'uppercase' : ''}`}>
+      <div className="flex items-center gap-1 px-2 mb-1.5">
+        <h3 title={title} className={`min-w-0 truncate text-[12px] font-semibold text-txt-tertiary`}>
           {title} — {formatNumber(count)}
         </h3>
         {canEdit && (

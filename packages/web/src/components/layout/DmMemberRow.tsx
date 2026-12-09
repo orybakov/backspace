@@ -185,7 +185,7 @@ export function DmMemberRow({
       data-dm-member-row
       data-user-id={canonical.id}
       onContextMenu={handleContextMenu}
-      className="group flex items-center gap-2.5 px-2 py-1.5 rounded-[6px] hover:bg-interactive-hover transition-colors select-none"
+      className="group flex items-center gap-3 px-2 py-1.5 rounded-[6px] hover:bg-interactive-hover transition-colors select-none"
     >
       <div className="flex-shrink-0">
         <ProfileAvatar
@@ -202,7 +202,7 @@ export function DmMemberRow({
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5 min-w-0">
           <span {...nameStyleProps(canonical)}
-            className={`min-w-0 text-[13.5px] leading-[1.2] font-medium truncate ${
+            className={`min-w-0 text-[16px] leading-5 font-medium truncate ${
               isOffline ? 'text-txt-tertiary' : 'text-txt-primary'
             }`}
           >
@@ -225,13 +225,13 @@ export function DmMemberRow({
         </div>
 
         {showGlobe && domain && (
-          <div className="text-[10px] leading-[1.3] text-txt-tertiary truncate opacity-60">
+          <div className="text-[11px] leading-4 text-txt-tertiary truncate opacity-60">
             @{domain}
           </div>
         )}
 
         {!isOffline && canonical.customStatus && (
-          <div className="text-[11px] leading-[1.3] text-txt-tertiary truncate">
+          <div className="text-[12px] leading-4 text-txt-tertiary truncate">
             {replaceEmojiShortcodes(canonical.customStatus)}
           </div>
         )}

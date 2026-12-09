@@ -46,8 +46,8 @@ function MemberSidebarRow({
   const displayName = spaceMemberName(member, canonical);
 
   const rowClass = isRichActivity
-    ? `flex items-center gap-2.5 px-2.5 py-2 rounded-[10px] mb-1 cursor-pointer transition-colors glass-pill border-l-2 ${accentClass} ${ROW_FOCUS_CLASS}`
-    : `flex items-center gap-2.5 px-2 py-1.5 rounded-[4px] hover:bg-interactive-hover cursor-pointer group transition-colors ${ROW_FOCUS_CLASS}`;
+    ? `flex items-center gap-3 px-2.5 py-2 rounded-[10px] mb-0.5 cursor-pointer transition-colors glass-pill border-l-2 ${accentClass} ${ROW_FOCUS_CLASS}`
+    : `flex items-center gap-3 px-2 py-1.5 rounded-[6px] hover:bg-interactive-hover cursor-pointer group transition-colors ${ROW_FOCUS_CLASS}`;
 
   // The row is a control: Enter and Space open the profile like a click, and
   // the menu key or Shift+F10 open the member menu like a right click.
@@ -85,12 +85,12 @@ function MemberSidebarRow({
       />
       <div className="flex-1 min-w-0">
         <span {...nameProps}
-          className={`block text-[13.5px] leading-[1.2] font-medium truncate ${colorStyle || nameProps['data-name-fx'] ? (isOffline ? 'opacity-60' : '') : (isOffline ? 'text-txt-tertiary' : 'text-txt-primary')}`}
+          className={`block text-[16px] leading-5 font-medium truncate ${colorStyle || nameProps['data-name-fx'] ? (isOffline ? 'opacity-60' : '') : (isOffline ? 'text-txt-tertiary' : 'text-txt-primary')}`}
         >
           {displayName}
         </span>
         {!isOffline && isFederationGlobeApplicable(canonical) && (
-          <div className="text-[10px] leading-[1.3] text-txt-tertiary truncate opacity-60">@{parseFederatedUsername(canonical.username).domain}</div>
+          <div className="text-[11px] leading-4 text-txt-tertiary truncate opacity-60">@{parseFederatedUsername(canonical.username).domain}</div>
         )}
         {!isOffline && (
           <ActivityCard
@@ -171,7 +171,7 @@ export function MemberSidebar() {
   return (
     <>
     {memberMenu.dialogs}
-    <div className="visual-member-list w-60 bg-surface-members flex-shrink-0 overflow-y-auto select-none no-scrollbar hidden desktop:block border-l border-border-hard">
+    <div className="visual-member-list w-[264px] bg-surface-members flex-shrink-0 overflow-y-auto select-none no-scrollbar hidden desktop:block border-l border-border-hard">
       {showMemberSkeleton ? (
         <div className="px-3 pt-4" role="status" aria-label={t('spaces:members.loading')}>
           {/* Role group 1 */}
@@ -195,11 +195,11 @@ export function MemberSidebar() {
       <div className="p-3">
         {/* Role-based groups */}
         {roleGroups.map((group) => (
-          <div key={group.key} className="mb-4">
+          <div key={group.key} className="mb-5">
             {group.kind === 'owner' && space ? (
               <OwnerTitleHeading key={space.id} space={space} count={group.members.length} />
             ) : (
-              <h3 className="text-[10.5px] font-bold text-txt-tertiary uppercase tracking-[0.06em] px-2 mb-1">
+              <h3 className="text-[12px] font-semibold text-txt-tertiary px-2 mb-1.5">
                 {groupHeading(group.kind, group.label)} — {formatNumber(group.members.length)}
               </h3>
             )}
@@ -210,7 +210,7 @@ export function MemberSidebar() {
         {/* Offline */}
         {offlineMembers.length > 0 && (
           <div>
-            <h3 className="text-[10.5px] font-bold text-txt-tertiary uppercase tracking-[0.06em] px-2 mb-1">
+            <h3 className="text-[12px] font-semibold text-txt-tertiary px-2 mb-1.5">
               {t('common:states.offline')} — {formatNumber(offlineMembers.length)}
             </h3>
             {offlineMembers.map((m) => renderMember(m, true))}
