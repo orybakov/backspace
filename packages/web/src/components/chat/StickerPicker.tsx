@@ -4,6 +4,7 @@ import { MAX_PERSONAL_STICKERS, type PersonalSticker } from '@backspace/shared/s
 import { api } from '../../api/client';
 import { useSpaceStore } from '../../stores/spaceStore';
 import { useStickerStore } from '../../stores/stickerStore';
+import { spaceIconUrl } from './expressionPicker/useEmojiSections';
 import { useAuthStore } from '../../stores/authStore';
 import { StickerUploadForm } from './StickerUploadForm';
 import { StickerRenameForm } from './StickerRenameForm';
@@ -158,7 +159,7 @@ export function StickerPicker({ onSelect, mobile = false }: { onSelect: (token: 
         </div>}
         {error && <p role="alert" className="mx-4 mb-3 rounded-lg bg-accent-rose/10 px-3 py-2 text-xs text-txt-danger">{error}</p>}
         {notice && <p role="status" className="mx-4 mb-2 text-xs text-txt-positive">{notice}</p>}
-        {loading ? <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin px-3 pb-3">
+        {loading && sections.length === 0 ? <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin px-3 pb-3">
           <div role="status" aria-label={t('stickers.loading')} className="grid grid-cols-4 gap-2">
             {Array.from({ length: 12 }, (_, index) => <div key={index} className="aspect-square rounded-xl bg-interactive-hover animate-pulse" />)}
           </div>
@@ -174,13 +175,21 @@ export function StickerPicker({ onSelect, mobile = false }: { onSelect: (token: 
             <button type="button" onClick={startUpload} className="sticker-secondary-button">{t('stickers.chooseImage')}</button>
           </div>}
         </div> : <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin px-3">
+          {loading && <div role="status" aria-label={t('stickers.loading')} className="grid grid-cols-4 gap-2 pb-3">
+            {Array.from({ length: 4 }, (_, index) => <div key={index} className="aspect-square rounded-xl bg-interactive-hover animate-pulse" />)}
+          </div>}
           {visible.length > 0 && <StickerGrid embedded items={visible} noMatches={false} managing={managing} removing={removing}
             onSelect={onSelect} onRename={startRename} onRemove={id => void remove(id)} />}
           {!managing && sections.filter(section => section.items.length > 0).map(({ space, items }) => <section key={space.id}>
-            <h3 className="px-1 py-2 text-xs font-semibold text-txt-secondary">{space.name}</h3>
+            <h3 className="flex items-center gap-2 px-1 py-2 text-xs font-semibold text-txt-secondary">
+              {spaceIconUrl(space.icon, space._instanceOrigin)
+                ? <img src={spaceIconUrl(space.icon, space._instanceOrigin)} alt="" className="h-5 w-5 shrink-0 rounded-full object-cover" />
+                : <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-primary/20 text-[9px] text-accent-primary">{space.name.slice(0, 2).toUpperCase()}</span>}
+              <span className="truncate">{space.name}</span>
+            </h3>
             <StickerGrid embedded items={items} noMatches={false} managing={false} removing={null} onSelect={onSelect} onRename={() => {}} onRemove={() => {}} />
           </section>)}
-          {visible.length === 0 && (managing || !sections.some(section => section.items.length)) && <StickerGrid items={[]} noMatches managing={false} removing={null} onSelect={onSelect} onRename={() => {}} onRemove={() => {}} />}
+          {!loading && visible.length === 0 && (managing || !sections.some(section => section.items.length)) && <StickerGrid items={[]} noMatches managing={false} removing={null} onSelect={onSelect} onRename={() => {}} onRemove={() => {}} />}
         </div>}
         <div className="shrink-0 border-t border-border-soft px-4 py-2.5 text-[11px] text-txt-tertiary">{t('stickers.limits')}</div>
       </>}

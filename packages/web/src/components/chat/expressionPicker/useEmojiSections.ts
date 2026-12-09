@@ -36,7 +36,7 @@ const REGIONAL_INDICATORS: PickerItem[] = Array.from({ length: 26 }, (_, i) => {
   };
 });
 
-function spaceIconUrl(icon: string | null | undefined, origin: string | undefined): string | undefined {
+export function spaceIconUrl(icon: string | null | undefined, origin: string | undefined): string | undefined {
   if (!icon) return undefined;
   return icon.startsWith('http') || icon.startsWith('/') ? icon : getApiForOrigin(origin ?? '').uploads.url(icon);
 }
