@@ -1,3 +1,4 @@
+import { SpaceTagChip } from '../ui/SpaceTagChip';
 import { OwnerTitleHeading } from './OwnerTitleHeading';
 import { useMemberContextMenu } from './memberMenu/useMemberContextMenu';
 import { useContextMenuStore } from '../../stores/contextMenuStore';
@@ -84,11 +85,11 @@ function MemberSidebarRow({
         user={canonical}
       />
       <div className="flex-1 min-w-0">
-        <span {...nameProps}
+        <div className="flex items-center gap-1 min-w-0"><span {...nameProps}
           className={`block text-[13.5px] leading-[1.2] font-medium truncate ${colorStyle || nameProps['data-name-fx'] ? (isOffline ? 'opacity-60' : '') : (isOffline ? 'text-txt-tertiary' : 'text-txt-primary')}`}
         >
           {displayName}
-        </span>
+        </span><SpaceTagChip tag={canonical.cosmetics?.tag} /></div>
         {!isOffline && isFederationGlobeApplicable(canonical) && (
           <div className="text-[10px] leading-[1.3] text-txt-tertiary truncate opacity-60">@{parseFederatedUsername(canonical.username).domain}</div>
         )}

@@ -150,7 +150,8 @@
     "items": {
       "softerSounds": "Soundboard and join sounds are much quieter and softer.",
       "plainJoin": "Prefer the standard join sound for everyone? The switch is next to your own join sound picker.",
-      "nameEverywhere": "Your name font and effect now show in the member list and chat, just like on your card."
+      "nameEverywhere": "Your name font and effect now show in the member list and chat, just like on your card.",
+      "spaceTags": "Wear a space tag next to your name from Collectibles. Space owners can create their own tags."
     }
   },
   "desktopPromo": {
@@ -159,5 +160,40 @@
     "download": "Download",
     "later": "Not now"
   },
-  "newBadge": "New"
+  "newBadge": "New",
+  "spaceTag": {
+    "title": "Space tag",
+    "hint": "2–4 letters or digits. Members can wear this tag.",
+    "text": "Tag text",
+    "badge": "Badge",
+    "color": "Color",
+    "clear": "Remove tag",
+    "wear": "Wear",
+    "empty": "No space tags available on your home instance.",
+    "label": "Space tag: {{text}}",
+    "badges": {
+      "leaf": "Leaf",
+      "flame": "Flame",
+      "star": "Star",
+      "moon": "Moon",
+      "heart": "Heart",
+      "bolt": "Bolt",
+      "crown": "Crown",
+      "skull": "Skull",
+      "snowflake": "Snowflake",
+      "gem": "Gem",
+      "sword": "Sword",
+      "paw": "Paw"
+    },
+    "colors": {
+      "rose": "Rose",
+      "amber": "Amber",
+      "lime": "Lime",
+      "teal": "Teal",
+      "sky": "Sky",
+      "violet": "Violet",
+      "pink": "Pink",
+      "slate": "Slate"
+    }
+  }
 }

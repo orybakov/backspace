@@ -1,3 +1,4 @@
+import { SpaceTagChip } from '../ui/SpaceTagChip';
 import { selectionToPlainText, copyEmojiSelection } from '../../utils/selectionText';
 import { composerMentions, EmojiPlaceholders } from './composerMentions';
 import { MentionTextarea } from './MentionTextarea';
@@ -90,7 +91,7 @@ function PendingAttachmentTile({ transferId }: PendingAttachmentTileProps) {
  */
 function PersonName({ name, person, className, style, styled }: {
   name: string;
-  person: Pick<User, 'username'>;
+  person: Pick<User, 'username' | 'cosmetics'>;
   className: string;
   style?: React.CSSProperties;
   /** The author's own name font and effect, as on their profile card. */
@@ -101,6 +102,7 @@ function PersonName({ name, person, className, style, styled }: {
   return (
     <span className={`inline-flex items-center gap-0.5 ${className}`} style={own ? own.style : style}>
       {own ? <span data-name-font={own['data-name-font']} data-name-fx={own['data-name-fx']}>{name}</span> : name}
+      <SpaceTagChip tag={person.cosmetics?.tag} />
       {isFederationGlobeApplicable(person) && (
         <Tooltip content={person.username} position="top">
           <FederationGlobeIcon />

@@ -1,10 +1,11 @@
+import { SpaceTagChip } from '../../ui/SpaceTagChip';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { ImageCropModal } from '../../ui/ImageCropModal';
 import { getSpaceGradient, SPACE_GRADIENT_MAP } from '../../../utils/gradients';
 import { defaultAvatarFor } from '../../../utils/defaultAvatars';
-import { AVATAR_COLORS } from '@backspace/shared';
-import type { AvatarColor } from '@backspace/shared';
+import { SPACE_TAG_BADGES, SPACE_TAG_COLORS, readSpaceTag, AVATAR_COLORS } from '@backspace/shared';
+import type { SpaceTag, AvatarColor } from '@backspace/shared';
 import { useSpaceStore } from '../../../stores/spaceStore';
 import { useSelfIdentity } from '../../../stores/authStore';
 import { useSpaceOrigin } from '../../../hooks/useSpaceOrigin';
@@ -57,6 +58,8 @@ export function OverviewPanel({ spaceId }: OverviewPanelProps) {
 
   const [avatarColorState, setAvatarColorState] = useState<AvatarColor | null>(space?.avatarColor ?? null);
 
+  const [tag, setTag] = useState<SpaceTag | null>(space?.serverTag ?? null);
+  useEffect(() => setTag(space?.serverTag ?? null), [spaceId, space?.serverTag]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -113,7 +116,9 @@ export function OverviewPanel({ spaceId }: OverviewPanelProps) {
   const hasIconChange = iconFilename !== null;
   const hasBannerChange = bannerFilename !== null;
   const hasAvatarColorChange = avatarColorState !== (space.avatarColor ?? null);
-  const hasChanges = hasNameChange || hasIconChange || hasBannerChange || hasAvatarColorChange;
+  const hasTagChange = isOwner && JSON.stringify(tag) !== JSON.stringify(space.serverTag ?? null);
+  const validTag = readSpaceTag(tag);
+  const hasChanges = hasNameChange || hasIconChange || hasBannerChange || hasAvatarColorChange || hasTagChange;
 
   const currentIconUrl = space.icon
     ? (space.icon.startsWith('http') ? space.icon : api.uploads.url(space.icon))
@@ -211,7 +216,7 @@ export function OverviewPanel({ spaceId }: OverviewPanelProps) {
     setSaving(true);
     setSaveError('');
     try {
-      const updates: { name?: string; icon?: string; banner?: string; avatarColor?: string } = {};
+      const updates: { name?: string; icon?: string; banner?: string; avatarColor?: string; serverTag?: SpaceTag | null } = {};
       if (hasNameChange) updates.name = spaceName.trim();
       if (hasIconChange) {
         updates.icon = iconFilename === '' ? '' : iconFilename!;
@@ -222,6 +227,7 @@ export function OverviewPanel({ spaceId }: OverviewPanelProps) {
       if (hasAvatarColorChange) {
         updates.avatarColor = avatarColorState ?? '';
       }
+      if (hasTagChange) updates.serverTag = validTag;
       await updateSpace(spaceId, updates);
       setIconFilename(null);
       if (iconPreview) {
@@ -242,6 +248,7 @@ export function OverviewPanel({ spaceId }: OverviewPanelProps) {
   };
 
   const handleDiscard = () => {
+    setTag(space.serverTag ?? null);
     setSpaceName(space.name);
     setAvatarColorState(space.avatarColor ?? null);
     setIconFilename(null);
@@ -472,6 +479,17 @@ export function OverviewPanel({ spaceId }: OverviewPanelProps) {
           </div>
         </div>
 
+        {isOwner && <fieldset className="rounded-lg bg-white/[0.02] p-3.5 space-y-2">
+          <legend className="text-xs font-semibold">{t('common:spaceTag.title')}</legend>
+          <p className="text-xs text-txt-tertiary">{t('common:spaceTag.hint')}</p>
+          <label className="block text-xs">{t('common:spaceTag.text')}<input className="input-standard w-full" value={tag?.text ?? ''} onChange={e => setTag({ badge: 'star', color: 'slate', ...tag, text: e.target.value })} /></label>
+          {tag && <>
+            <label className="block text-xs">{t('common:spaceTag.badge')}<select className="input-standard w-full" value={tag.badge} onChange={e => setTag({ ...tag, badge: e.target.value as SpaceTag['badge'] })}>{SPACE_TAG_BADGES.map(badge => <option key={badge} value={badge}>{t(`common:spaceTag.badges.${badge}`)}</option>)}</select></label>
+            <label className="block text-xs">{t('common:spaceTag.color')}<select className="input-standard w-full" value={tag.color} onChange={e => setTag({ ...tag, color: e.target.value as SpaceTag['color'] })}>{SPACE_TAG_COLORS.map(color => <option key={color} value={color}>{t(`common:spaceTag.colors.${color}`)}</option>)}</select></label>
+            <SpaceTagChip tag={validTag} />
+            <button type="button" className="text-xs text-txt-danger" onClick={() => setTag(null)}>{t('common:spaceTag.clear')}</button>
+          </>}
+        </fieldset>}
         {/* Save / Discard */}
         {saveError && (
           <div className="p-2 bg-accent-rose/10 border border-accent-rose/30 rounded text-txt-danger text-sm">{saveError}</div>
@@ -599,7 +617,7 @@ export function OverviewPanel({ spaceId }: OverviewPanelProps) {
           </div>
         )}
 
-        {canManageSpace && hasChanges && (
+        {(canManageSpace || isOwner) && hasChanges && (
           <div className="sticky bottom-0 z-10 pointer-events-none">
             <div className="flex justify-center pt-3 pb-1">
               <div className="glass-bubble rounded-full px-4 py-2 flex items-center gap-2 animate-slide-up pointer-events-auto">
@@ -611,7 +629,7 @@ export function OverviewPanel({ spaceId }: OverviewPanelProps) {
                 </button>
                 <button
                   onClick={handleSave}
-                  disabled={saving || uploadingIcon || uploadingBanner || !spaceName.trim()}
+                  disabled={saving || uploadingIcon || uploadingBanner || !spaceName.trim() || (hasTagChange && tag !== null && !validTag)}
                   className="px-3 py-1.5 bg-accent-primary hover:bg-accent-primary/80 text-white text-sm font-medium rounded-full transition-colors disabled:opacity-50"
                 >
                   {saving ? t('common:states.saving') : t('common:actions.save')}

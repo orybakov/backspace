@@ -235,5 +235,7 @@
   "emoji_name_invalid": "Emoji-Namen müssen 2 bis 32 lateinische Buchstaben, Ziffern oder Unterstriche enthalten.",
   "emoji_name_taken": "Dieser Emoji-Name ist bereits vergeben.",
   "emoji_limit_reached": "Dieser Space hat das Limit von {{max}} Emojis erreicht.",
-  "emoji_not_found": "Dieses Emoji gibt es nicht mehr."
+  "emoji_not_found": "Dieses Emoji gibt es nicht mehr.",
+  "tag_invalid": "Du kannst nur das Tag eines Space tragen, in dem du Mitglied bist, und dieser Space muss ein Tag haben.",
+  "space_tag_invalid": "Ein Space-Tag besteht aus 2 bis 4 Buchstaben oder Ziffern mit Symbol und Farbe aus der Liste."
 }

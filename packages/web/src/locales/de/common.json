@@ -150,7 +150,8 @@
     "items": {
       "softerSounds": "Soundboard- und Beitrittstöne sind deutlich leiser und weicher.",
       "plainJoin": "Lieber für alle den Standard-Beitrittston? Der Schalter liegt neben der Auswahl deines eigenen Beitrittstons.",
-      "nameEverywhere": "Schrift und Effekt deines Namens erscheinen jetzt auch in der Mitgliederliste und im Chat."
+      "nameEverywhere": "Schrift und Effekt deines Namens erscheinen jetzt auch in der Mitgliederliste und im Chat.",
+      "spaceTags": "Trage ein Space-Tag neben deinem Namen aus deiner Sammlung. Besitzer können eigene Tags erstellen."
     }
   },
   "desktopPromo": {
@@ -159,5 +160,40 @@
     "download": "Herunterladen",
     "later": "Nicht jetzt"
   },
-  "newBadge": "Neu"
+  "newBadge": "Neu",
+  "spaceTag": {
+    "title": "Space-Tag",
+    "hint": "2–4 Buchstaben oder Ziffern. Mitglieder können dieses Tag tragen.",
+    "text": "Tag-Text",
+    "badge": "Symbol",
+    "color": "Farbe",
+    "clear": "Tag entfernen",
+    "wear": "Tragen",
+    "empty": "Keine Space-Tags auf deiner Heimatinstanz verfügbar.",
+    "label": "Space-Tag: {{text}}",
+    "badges": {
+      "leaf": "Blatt",
+      "flame": "Flamme",
+      "star": "Stern",
+      "moon": "Mond",
+      "heart": "Herz",
+      "bolt": "Blitz",
+      "crown": "Krone",
+      "skull": "Schädel",
+      "snowflake": "Schneeflocke",
+      "gem": "Edelstein",
+      "sword": "Schwert",
+      "paw": "Pfote"
+    },
+    "colors": {
+      "rose": "Rosé",
+      "amber": "Bernstein",
+      "lime": "Limette",
+      "teal": "Türkis",
+      "sky": "Himmel",
+      "violet": "Violett",
+      "pink": "Rosa",
+      "slate": "Schiefer"
+    }
+  }
 }

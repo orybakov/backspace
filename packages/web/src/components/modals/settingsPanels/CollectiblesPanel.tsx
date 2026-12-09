@@ -1,3 +1,6 @@
+import { SpaceTagChip } from '../../ui/SpaceTagChip';
+import { useSpaceStore } from '../../../stores/spaceStore';
+import { isIssuedByHome } from '../../../utils/identity';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { COSMETIC_COLLECTIONS, COSMETIC_SLOTS, JOIN_SOUNDS, encodeCosmetics, readCosmetics, type JoinSound, type CosmeticSlot, type Cosmetics, type User } from '@backspace/shared';
@@ -47,7 +50,7 @@ export function CollectiblesPanel({ user }: { user: User }) {
   }
   async function apply() {
     setBusy(true); setFeedback('');
-    try { await save({ cosmetics: readCosmetics(equipped) }); setChoices({}); setFeedback(t('collectibles.saved')); }
+    try { const outfit = { ...equipped }; delete outfit.tag; await save({ cosmetics: readCosmetics(outfit) }); setChoices({}); setFeedback(t('collectibles.saved')); }
     catch (error) { setFeedback(describeError(error)); }
     finally { setBusy(false); }
   }
@@ -75,7 +78,7 @@ export function CollectiblesPanel({ user }: { user: User }) {
           <div className="neon-banner h-[80px]" style={bannerStyle} />
           <div className="relative px-4 pb-4">
             <Avatar user={preview} src={user.avatar} name={name} size={80} status={user.status} profileFrame={presentation.frame} ring={{ width: 4, color: 'rgba(20,20,26,0.85)' }} className="mt-[-44px] mb-3" />
-            <div className="profile-name text-[16px] font-semibold leading-tight">{name}</div>
+            <div className="profile-name text-[16px] font-semibold leading-tight">{name} <SpaceTagChip tag={equipped.tag} /></div>
             <div className="text-[13px] text-txt-tertiary">@{user.username}</div>
             <div className="border-t border-white/[0.06] my-3" />
             <p className="text-[13px] text-txt-secondary whitespace-pre-wrap break-words">{user.bio || t('collectibles.previewBio')}</p>
@@ -91,6 +94,7 @@ export function CollectiblesPanel({ user }: { user: User }) {
           <button type="button" disabled={busy || clearRequested || (!COSMETIC_SLOTS.some(slot => equipped[slot]) && !hasSavedItems)} onClick={() => choose({})}>{t('collectibles.clear')}</button>
         </div>
         <p role="status" className="text-sm">{feedback}</p>
+        <SpaceTagPicker user={user} busy={busy} setBusy={setBusy} />
         <JoinSoundPicker user={user} busy={busy} setBusy={setBusy} />
       </aside>
     </div>
@@ -117,6 +121,7 @@ function JoinSoundPicker({ user, busy, setBusy }: { user: User; busy: boolean; s
     // Merge with the latest saved outfit, not the props snapshot.
     const rest = { ...readCosmetics(useAuthStore.getState().user?.cosmetics ?? user.cosmetics) };
     delete rest.sound;
+    delete rest.tag;
     try { await save({ cosmetics: readCosmetics(sound ? { ...rest, sound } : rest) }); }
     catch (err) { setError(describeError(err)); }
     finally { setBusy(false); }
@@ -138,5 +143,29 @@ function JoinSoundPicker({ user, busy, setBusy }: { user: User; busy: boolean; s
       {t('collectibles.joinSound.plainForOthers')}
     </label>
     {error && <p role="alert" className="text-xs text-txt-danger">{error}</p>}
+  </fieldset>;
+}
+
+function SpaceTagPicker({ user, busy, setBusy }: { user: User; busy: boolean; setBusy: (busy: boolean) => void }) {
+  const { t } = useTranslation('common');
+  const spaces = useSpaceStore(state => state.spaces);
+  const save = useAuthStore(state => state.updateProfile);
+  const [error, setError] = useState('');
+  const current = readCosmetics(user.cosmetics)?.tag;
+  if (!isIssuedByHome(user, '')) return null;
+  const eligible = spaces.filter(space => !space._instanceOrigin && space.serverTag);
+  async function pick(spaceId: string | null) {
+    setBusy(true); setError('');
+    const rest = { ...readCosmetics(useAuthStore.getState().user?.cosmetics ?? user.cosmetics) };
+    try { await save({ cosmetics: { ...rest, tag: spaceId ? { spaceId } : null } }); }
+    catch (err) { setError(describeError(err)); }
+    finally { setBusy(false); }
+  }
+  return <fieldset className="space-y-2 rounded-lg border border-white/[0.06] p-3">
+    <legend className="px-1 text-sm font-semibold">{t('spaceTag.title')}</legend>
+    {eligible.map(space => <button key={space.id} type="button" disabled={busy || current?.spaceId === space.id} onClick={() => void pick(space.id)} className="flex items-center gap-2 text-sm w-full text-left"><SpaceTagChip tag={space.serverTag} /><span className="truncate">{space.name}</span><span className="ml-auto">{current?.spaceId === space.id ? '✓' : t('spaceTag.wear')}</span></button>)}
+    {!eligible.length && <p className="text-xs text-txt-tertiary">{t('spaceTag.empty')}</p>}
+    {current && <button type="button" disabled={busy} onClick={() => void pick(null)}>{t('spaceTag.clear')}</button>}
+    {error && <p role="alert">{error}</p>}
   </fieldset>;
 }

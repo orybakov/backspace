@@ -149,7 +149,8 @@
     "items": {
       "softerSounds": "音效板和加入语音的提示音变得更轻、更柔和。",
       "plainJoin": "想让所有人都使用标准加入提示音？开关就在选择你自己加入提示音的位置旁边。",
-      "nameEverywhere": "你的名字字体和效果现在也会显示在成员列表和聊天中。"
+      "nameEverywhere": "你的名字字体和效果现在也会显示在成员列表和聊天中。",
+      "spaceTags": "在收藏品中选择空间标签，显示在名字旁。空间所有者可以创建标签。"
     }
   },
   "desktopPromo": {
@@ -158,5 +159,40 @@
     "download": "下载",
     "later": "以后再说"
   },
-  "newBadge": "新"
+  "newBadge": "新",
+  "spaceTag": {
+    "title": "空间标签",
+    "hint": "2–4 个字母或数字。成员可以佩戴此标签。",
+    "text": "标签文字",
+    "badge": "徽章",
+    "color": "颜色",
+    "clear": "移除标签",
+    "wear": "佩戴",
+    "empty": "你的主实例没有可用的空间标签。",
+    "label": "空间标签：{{text}}",
+    "badges": {
+      "leaf": "叶子",
+      "flame": "火焰",
+      "star": "星星",
+      "moon": "月亮",
+      "heart": "爱心",
+      "bolt": "闪电",
+      "crown": "皇冠",
+      "skull": "骷髅",
+      "snowflake": "雪花",
+      "gem": "宝石",
+      "sword": "剑",
+      "paw": "爪印"
+    },
+    "colors": {
+      "rose": "玫红",
+      "amber": "琥珀",
+      "lime": "青柠",
+      "teal": "青绿",
+      "sky": "天蓝",
+      "violet": "紫色",
+      "pink": "粉色",
+      "slate": "石板灰"
+    }
+  }
 }

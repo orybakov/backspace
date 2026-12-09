@@ -10,6 +10,8 @@ import { AVATAR_COLORS, isChosenUserStatus, type ChosenUserStatus } from '@backs
 import { PASSWORD_MIN_LENGTH } from '@backspace/shared/src/constants.js';
 import { isCosmetics, encodeCosmetics, mergeCosmetics, isProfileStyle, encodeProfileStyle, readCosmetics, decodeProfileStyle } from '@backspace/shared';
 import { sanitizeUser } from '../utils/sanitize.js';
+import { broadcastUserUpdated, relayProfileUpdate } from '../utils/profilePublish.js';
+import { resolveWornTag } from '../utils/spaceTags.js';
 import { applyChosenStatus } from '../ws/presence.js';
 import { presenceUpdateFor } from '../ws/presenceEvent.js';
 import { deleteUploadFile, deleteAttachmentByFilename } from '../utils/fileCleanup.js';
@@ -251,7 +253,16 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       }
     }
 
-    if (cosmetics !== undefined) updateData.cosmetics = encodeCosmetics(mergeCosmetics(preUpdateUser.cosmetics, cosmetics));
+    if (cosmetics !== undefined) {
+      let update: unknown = cosmetics;
+      if (cosmetics && Object.hasOwn(cosmetics, 'tag') && cosmetics.tag !== null) {
+        // The client only names the space; text, badge and colour always come from the space itself.
+        const tag = resolveWornTag(request.userId, cosmetics.tag!.spaceId);
+        if (!tag) return sendError(reply, 400, 'tag_invalid');
+        update = { ...cosmetics, tag };
+      }
+      updateData.cosmetics = encodeCosmetics(mergeCosmetics(preUpdateUser.cosmetics, update));
+    }
     if (profileStyle !== undefined) updateData.profileStyle = encodeProfileStyle(profileStyle);
 
     if (displayName !== undefined) {
@@ -551,14 +562,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
     const sanitized = sanitizeUser(updatedUser, true);
 
     // Broadcast user_updated for profile field changes
-    if (hasProfileChange) {
-      const userUpdatedEvent = { type: 'user_updated' as const, user: sanitized };
-      const targetUserIds = collectProfileBroadcastTargetIds(sanitized.id);
-      targetUserIds.add(sanitized.id); // Include self (for other tabs/connections)
-      for (const uid of targetUserIds) {
-        connectionManager.sendToUser(uid, userUpdatedEvent);
-      }
-    }
+    if (hasProfileChange) broadcastUserUpdated(sanitized);
 
     // S2S profile relay: queue profile_update to all peers when durable fields actually changed
     if (hasDurableChange && !preUpdateUser.homeInstance && isFederationRelayEnabled()) {
@@ -566,44 +570,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       const durableActuallyChanged = DURABLE_PROFILE_FIELDS.some(f =>
         f in updateData && (updateData[f] ?? null) !== (preUpdateUser[f] ?? null)
       );
-
-      if (durableActuallyChanged) {
-        const origin = getOurOrigin();
-        const profilePayload: FederationProfileUpdatePayload = {
-          homeUserId: updatedUser!.id,
-          homeInstance: origin,
-          profileUpdatedAt: updatedUser!.profileUpdatedAt ?? Date.now(),
-          username: updatedUser!.username,
-          displayName: updatedUser!.displayName,
-          avatar: updatedUser!.avatar && !updatedUser!.avatar.startsWith('http')
-            ? `${origin}/api/uploads/${updatedUser!.avatar}`
-            : updatedUser!.avatar,
-          banner: updatedUser!.banner && !updatedUser!.banner.startsWith('http')
-            ? `${origin}/api/uploads/${updatedUser!.banner}`
-            : updatedUser!.banner,
-          accentColor: updatedUser!.accentColor,
-          avatarColor: updatedUser!.avatarColor,
-          bio: updatedUser!.bio,
-          profileStyle: sanitized.profileStyle ?? null,
-          cosmetics: sanitized.cosmetics ?? null,
-        };
-
-        appendMutationLog(
-          updatedUser!.id,
-          updatedUser!.id,
-          'profile_update',
-          JSON.stringify({ profileUpdate: profilePayload }),
-          'profile',
-        );
-        queueOutboxEvent(
-          updatedUser!.id,    // entityId — user's ID (queue `profile:<id>`: a newer edit replaces a queued one)
-          updatedUser!.id,    // contextId — user-scoped
-          'profile_update',
-          JSON.stringify({ profileUpdate: profilePayload }),
-          undefined,          // targetPeerOrigins — broadcast to active and unreachable peers
-          'profile',          // contextType
-        );
-      }
+      if (durableActuallyChanged) relayProfileUpdate(updatedUser, sanitized);
     }
 
     return reply.code(200).send(sanitized);

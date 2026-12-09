@@ -76,6 +76,8 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   accent_color_invalid: 'Accent color must be a valid hex color (e.g. #ff0000)',
   avatar_color_invalid: 'Invalid avatar color',
   cosmetics_invalid: 'Unknown cosmetic item or slot',
+  tag_invalid: 'You can only wear the tag of a space you are in, and that space must have a tag.',
+  space_tag_invalid: 'A space tag is 2 to 4 letters or digits with a badge and colour from the list.',
   profile_style_invalid: 'Invalid profile style: use supported version-1 presets',
   status_invalid: 'Invalid status',
   no_fields_to_update: 'No fields to update',

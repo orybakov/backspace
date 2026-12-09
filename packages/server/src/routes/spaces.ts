@@ -1,3 +1,5 @@
+import { readSpaceTag } from '@backspace/shared';
+import { dropWornSpaceTag, refreshWornSpaceTags } from '../utils/spaceTags.js';
 import { releaseIfUnused } from '../utils/emojiAssets.js';
 import { MAX_OWNER_TITLE_LENGTH, normalizeOwnerTitle } from '@backspace/shared/src/constants.js';
 import { updateSpaceMemberRoutes, roleGrantRefusal } from './spaceMemberUpdate.js';
@@ -46,6 +48,7 @@ function rowToSpace(row: typeof schema.spaces.$inferSelect): Space {
     avatarColor: (row.avatarColor as Space['avatarColor']) ?? null,
     ownerId: row.ownerId,
     ownerTitle: row.ownerTitle,
+    serverTag: readSpaceTag(row.serverTag),
     inviteCode: row.inviteCode,
     visibility: (row.visibility ?? 'private') as Space['visibility'],
     directoryListed: row.directoryListed === 1,
@@ -519,7 +522,7 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
     preHandler: authenticate,
   }, async (request, reply) => {
     const { id } = request.params;
-    const { name, icon, banner, avatarColor, visibility, description, directoryListed, ownerTitle } = request.body;
+    const { name, icon, banner, avatarColor, visibility, description, directoryListed, ownerTitle, serverTag } = request.body;
     const db = getDb();
 
     const server = db.select().from(schema.spaces).where(eq(schema.spaces.id, id)).get();
@@ -528,7 +531,7 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
     }
 
     // The title belongs to the owner, not to anyone granted MANAGE_SPACE.
-    if (ownerTitle !== undefined && server.ownerId !== request.userId) {
+    if ((ownerTitle !== undefined || serverTag !== undefined) && server.ownerId !== request.userId) {
       return sendError(reply, 403, 'space_owner_only');
     }
 
@@ -544,6 +547,14 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
         return sendError(reply, 400, 'space_owner_title_invalid', { max: MAX_OWNER_TITLE_LENGTH });
       }
       updates.ownerTitle = normalized;
+    }
+
+    if (serverTag !== undefined) {
+      const tag = serverTag === null ? null : readSpaceTag(serverTag);
+      if (serverTag !== null && !tag) {
+        return sendError(reply, 400, 'space_tag_invalid');
+      }
+      updates.serverTag = tag ? JSON.stringify(tag) : null;
     }
 
     if (name !== undefined) {
@@ -611,6 +622,9 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
     }
 
     db.update(schema.spaces).set(updates).where(eq(schema.spaces.id, id)).run();
+    if (updates.serverTag !== undefined && updates.serverTag !== server.serverTag) {
+      refreshWornSpaceTags(id, readSpaceTag(updates.serverTag));
+    }
 
     const listedAfter = (updates.directoryListed ?? server.directoryListed) === 1;
     const listingChanged = updates.directoryListed !== undefined && updates.directoryListed !== server.directoryListed;
@@ -712,6 +726,7 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
       tx.delete(schema.spaces).where(eq(schema.spaces.id, id)).run();
       for (const asset of emojiAssetIds) releaseIfUnused(asset.id, tx);
     });
+    refreshWornSpaceTags(id, null);
 
     // A listed space just left the served document.
     if (server.directoryListed === 1) {
@@ -939,6 +954,7 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
         eq(schema.spaceMembers.userId, uid),
       ))
       .run();
+    dropWornSpaceTag(uid, id);
 
     // Clean up any voice restrictions for the removed member
     db.delete(schema.voiceRestrictions).where(
@@ -1463,6 +1479,7 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
         eq(schema.voiceRestrictions.userId, targetId),
       )).run();
     });
+    dropWornSpaceTag(targetId, id);
 
     // Broadcast member_left event so other clients update their member list
     connectionManager.sendToSpace(id, {

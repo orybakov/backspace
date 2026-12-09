@@ -151,7 +151,8 @@
     "items": {
       "softerSounds": "Os sons do painel e de entrada ficaram bem mais baixos e suaves.",
       "plainJoin": "Prefere o som de entrada padrão para todos? A opção fica ao lado da escolha do seu próprio som de entrada.",
-      "nameEverywhere": "A fonte e o efeito do seu nome agora aparecem na lista de membros e no chat."
+      "nameEverywhere": "A fonte e o efeito do seu nome agora aparecem na lista de membros e no chat.",
+      "spaceTags": "Use uma tag de espaço ao lado do seu nome nos colecionáveis. Os donos podem criar tags."
     }
   },
   "desktopPromo": {
@@ -160,5 +161,40 @@
     "download": "Baixar",
     "later": "Agora não"
   },
-  "newBadge": "Novo"
+  "newBadge": "Novo",
+  "spaceTag": {
+    "title": "Tag do espaço",
+    "hint": "2–4 letras ou dígitos. Os membros podem usar esta tag.",
+    "text": "Texto da tag",
+    "badge": "Emblema",
+    "color": "Cor",
+    "clear": "Remover tag",
+    "wear": "Usar",
+    "empty": "Não há tags disponíveis na sua instância de origem.",
+    "label": "Tag do espaço: {{text}}",
+    "badges": {
+      "leaf": "Folha",
+      "flame": "Chama",
+      "star": "Estrela",
+      "moon": "Lua",
+      "heart": "Coração",
+      "bolt": "Raio",
+      "crown": "Coroa",
+      "skull": "Caveira",
+      "snowflake": "Floco",
+      "gem": "Gema",
+      "sword": "Espada",
+      "paw": "Pata"
+    },
+    "colors": {
+      "rose": "Rosa",
+      "amber": "Âmbar",
+      "lime": "Lima",
+      "teal": "Turquesa",
+      "sky": "Céu",
+      "violet": "Violeta",
+      "pink": "Rosado",
+      "slate": "Ardósia"
+    }
+  }
 }

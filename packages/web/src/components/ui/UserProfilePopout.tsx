@@ -1,3 +1,4 @@
+import { SpaceTagChip } from './SpaceTagChip';
 import { profilePresentation } from '../../utils/profilePresentation';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -262,7 +263,7 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
         {/* Name & info */}
         <div>
           <ProfileSpaceNickname member={member} />
-          <span className="profile-name text-[16px] font-semibold leading-tight">{displayName}</span>
+          <span className="profile-name text-[16px] font-semibold leading-tight">{displayName}</span>{' '}<SpaceTagChip tag={user.cosmetics?.tag} />
           <div className="text-[13px] text-txt-tertiary">
             <Username username={user.username} showAt className="text-[13px] text-txt-tertiary" />
           </div>

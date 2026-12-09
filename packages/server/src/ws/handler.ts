@@ -1,3 +1,4 @@
+import { readSpaceTag } from '@backspace/shared';
 import { listSpaceStickers } from '../utils/stickerAssets.js';
 import { listSpaceEmojis } from '../utils/emojiAssets.js';
 import type { FastifyInstance } from 'fastify';
@@ -1734,6 +1735,7 @@ export function buildReadyPayload(userId: string): {
         avatarColor: (spaceRow.avatarColor as Space['avatarColor']) ?? null,
         ownerId: spaceRow.ownerId,
         ownerTitle: spaceRow.ownerTitle,
+        serverTag: readSpaceTag(spaceRow.serverTag),
         inviteCode: spaceRow.inviteCode,
         visibility: (spaceRow.visibility ?? 'private') as SpaceWithChannelsAndMembers['visibility'],
         directoryListed: spaceRow.directoryListed === 1,

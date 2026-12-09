@@ -235,5 +235,7 @@
   "emoji_name_invalid": "表情名称必须包含 2 到 32 个英文字母、数字或下划线。",
   "emoji_name_taken": "该表情名称已被使用。",
   "emoji_limit_reached": "此空间已达到 {{max}} 个表情的上限。",
-  "emoji_not_found": "该表情已不存在。"
+  "emoji_not_found": "该表情已不存在。",
+  "tag_invalid": "只能佩戴你所在空间的标签，且该空间必须已设置标签。",
+  "space_tag_invalid": "空间标签为 2 到 4 个字母或数字，并从列表中选择图标和颜色。"
 }

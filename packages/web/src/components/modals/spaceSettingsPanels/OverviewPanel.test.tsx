@@ -139,3 +139,17 @@ describe('OverviewPanel ownership transfer candidates', () => {
     expect(screen.queryByText('Owner')).not.toBeInTheDocument();
   });
 });
+
+it('allows the owner to save a normalized tag and clear it', async () => {
+  const original = useSpaceStore.getState().updateSpace;
+  const update = vi.fn().mockResolvedValue(undefined);
+  useSpaceStore.setState({ updateSpace: update });
+  try {
+    renderPanel();
+    fireEvent.change(screen.getByLabelText('Tag text'), { target: { value: 'a' } });
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Tag text'), { target: { value: 'ab' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(update).toHaveBeenCalledWith('space-1', { serverTag: { text: 'AB', badge: 'star', color: 'slate' } });
+  } finally { useSpaceStore.setState({ updateSpace: original }); }
+});

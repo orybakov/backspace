@@ -1,0 +1,16 @@
+.space-tag-chip {
+  display: inline-flex; align-items: center; gap: 3px; flex: none;
+  vertical-align: middle; white-space: nowrap; border-radius: 4px;
+  padding: 1px 4px; font: 600 10px/14px system-ui, sans-serif;
+  color: var(--tag-fg, #cbd5e1); background: #202834;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+}
+.space-tag-chip svg { width: 12px; height: 12px; flex: none; }
+.space-tag-chip[data-tag-color='rose'] { --tag-fg: #fda4af; }
+.space-tag-chip[data-tag-color='amber'] { --tag-fg: #fcd34d; }
+.space-tag-chip[data-tag-color='lime'] { --tag-fg: #bef264; }
+.space-tag-chip[data-tag-color='teal'] { --tag-fg: #5eead4; }
+.space-tag-chip[data-tag-color='sky'] { --tag-fg: #7dd3fc; }
+.space-tag-chip[data-tag-color='violet'] { --tag-fg: #c4b5fd; }
+.space-tag-chip[data-tag-color='pink'] { --tag-fg: #f9a8d4; }
+@media (forced-colors: active) { .space-tag-chip { color: CanvasText; background: Canvas; border-color: CanvasText; } }

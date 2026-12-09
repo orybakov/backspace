@@ -1,3 +1,4 @@
+vi.mock('../../stores/spaceStore', () => ({ useSpaceStore: (select: (state: { spaces: unknown[] }) => unknown) => select({ spaces: [] }) }));
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { InstanceInfoResponse, User } from '@backspace/shared';

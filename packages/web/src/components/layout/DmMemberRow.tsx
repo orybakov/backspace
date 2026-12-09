@@ -1,3 +1,4 @@
+import { SpaceTagChip } from '../ui/SpaceTagChip';
 import React, { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { User } from '@backspace/shared';
@@ -208,6 +209,7 @@ export function DmMemberRow({
           >
             {displayName}
           </span>
+          <SpaceTagChip tag={canonical.cosmetics?.tag} />
           {showGlobe && (
             <Tooltip content={canonical.username} position="top">
               <span data-federation-globe className="inline-flex">

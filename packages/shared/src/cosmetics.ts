@@ -1,3 +1,4 @@
+import { readWornSpaceTag, type WornSpaceTag } from './spaceTag.js';
 /** Public equipment contains catalog identifiers, never URLs, markup or styles. */
 export const NEON_REVENANT = Object.freeze({
   avatar: 'spectral-crown', effect: 'neon-storm', frame: 'revenant-chassis',
@@ -101,9 +102,12 @@ export function sameCardStyle(a: unknown, b: unknown): boolean {
   const right = readCardStyle(b);
   return CARD_STYLE_KEYS.every(key => left[key] === right[key]);
 }
-export type Cosmetics = { [K in CosmeticSlot]?: Collection['items'][K] } & { sound?: JoinSound } & CardStyle;
-/** What a client may send: card fields can be null to clear them. */
-export type CosmeticsUpdate = Omit<Cosmetics, keyof CardStyle> & { [K in keyof CardStyle]?: CardStyle[K] | null };
+export type Cosmetics = { [K in CosmeticSlot]?: Collection['items'][K] } & { sound?: JoinSound; tag?: WornSpaceTag } & CardStyle;
+/**
+ * What a client may send: card fields can be null to clear them. `tag` names
+ * the space whose tag to wear (the server fills in the rest) or null to take it off.
+ */
+export type CosmeticsUpdate = Omit<Cosmetics, keyof CardStyle | 'tag'> & { [K in keyof CardStyle]?: CardStyle[K] | null } & { tag?: { spaceId: string } | WornSpaceTag | null };
 export const COSMETIC_SLOTS = Object.keys(NEON_REVENANT) as CosmeticSlot[];
 
 export function cosmeticTheme(slot: CosmeticSlot, id: unknown) {
@@ -118,22 +122,32 @@ export function isCosmetics(value: unknown): value is Cosmetics {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   return Object.entries(value).every(([key, id]) => key === 'sound'
     ? isJoinSound(id)
+    : key === 'tag'
+      ? id === null || isTagRequest(id)
     : Object.hasOwn(CARD_STYLE_CHECKS, key)
       // null clears that card field (see mergeCosmetics).
       ? id === null || CARD_STYLE_CHECKS[key as keyof typeof CARD_STYLE_CHECKS](id)
       : Object.hasOwn(NEON_REVENANT, key) && cosmeticTheme(key as CosmeticSlot, id) !== undefined);
 }
 
+function isTagRequest(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const spaceId = (value as Record<string, unknown>).spaceId;
+  return typeof spaceId === 'string' && spaceId.length > 0 && spaceId.length <= 64;
+}
+
 /** Ignore unsupported peer items independently, retaining known slots. */
 export function readCosmetics(raw: unknown): Cosmetics | null {
   if (typeof raw === 'string') {
-    if (raw.length > 512) return null;
+    if (raw.length > 1024) return null;
     try { raw = JSON.parse(raw); } catch { return null; }
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const record = raw as Record<string, unknown>;
   const entries: [string, unknown][] = COSMETIC_SLOTS.filter(key => cosmeticTheme(key, record[key])).map(key => [key, record[key]]);
   if (isJoinSound(record.sound)) entries.push(['sound', record.sound]);
+  const tag = readWornSpaceTag(record.tag);
+  if (tag) entries.push(['tag', tag]);
   entries.push(...Object.entries(readCardStyle(record)));
   return entries.length ? Object.fromEntries(entries) as Cosmetics : null;
 }
@@ -148,8 +162,11 @@ export function mergeCosmetics(previous: unknown, update: unknown): Cosmetics | 
   const record = update && typeof update === 'object' && !Array.isArray(update) ? update as Record<string, unknown> : {};
   const card: Record<string, unknown> = { ...readCardStyle(readCosmetics(previous)) };
   for (const key of CARD_STYLE_KEYS) if (Object.hasOwn(record, key)) card[key] = record[key];
-  const items = Object.fromEntries(Object.entries(readCosmetics(update) ?? {}).filter(([key]) => !(CARD_STYLE_KEYS as readonly string[]).includes(key)));
-  return readCosmetics({ ...items, ...card });
+  const tagOnly = Object.keys(record).length === 1 && Object.hasOwn(record, 'tag');
+  const items = Object.fromEntries(Object.entries(readCosmetics(tagOnly ? previous : update) ?? {}).filter(([key]) => key !== 'tag' && !(CARD_STYLE_KEYS as readonly string[]).includes(key)));
+  // The worn tag is kept unless the update names one (a full snapshot) or clears it with null.
+  const tag = Object.hasOwn(record, 'tag') ? readWornSpaceTag(record.tag) : readCosmetics(previous)?.tag;
+  return readCosmetics({ ...items, ...card, ...(tag ? { tag } : {}) });
 }
 
 export function encodeCosmetics(value: Cosmetics | null): string | null {

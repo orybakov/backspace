@@ -341,7 +341,7 @@ export function AccountPanel() {
         const latest = useAuthStore.getState().user;
         const saved = readCosmetics(latest?.id === user.id ? latest.cosmetics : user.cosmetics);
         const savedCard = readCardStyle(user.cosmetics);
-        const update: Record<string, unknown> = Object.fromEntries(Object.entries(saved ?? {}).filter(([key]) => !(CARD_STYLE_KEYS as readonly string[]).includes(key)));
+        const update: Record<string, unknown> = Object.fromEntries(Object.entries(saved ?? {}).filter(([key]) => key !== 'tag' && !(CARD_STYLE_KEYS as readonly string[]).includes(key)));
         for (const key of CARD_STYLE_KEYS) if (card[key] !== savedCard[key]) update[key] = card[key] ?? null;
         updates.cosmetics = update as CosmeticsUpdate;
       }

@@ -1,3 +1,4 @@
+import { readSpaceTag } from '@backspace/shared';
 import type { FastifyInstance } from 'fastify';
 import { eq, and, sql, inArray } from 'drizzle-orm';
 import { getDb, getRawDb, schema } from '../db/index.js';
@@ -154,6 +155,7 @@ function buildFullSpace(spaceId: string, forUserId: string): SpaceWithChannelsAn
     avatarColor: (space.avatarColor as SpaceWithChannelsAndMembers['avatarColor']) ?? null,
     ownerId: space.ownerId,
     ownerTitle: space.ownerTitle,
+    serverTag: readSpaceTag(space.serverTag),
     inviteCode: space.inviteCode,
     visibility: (space.visibility ?? 'private') as SpaceWithChannelsAndMembers['visibility'],
     directoryListed: space.directoryListed === 1,

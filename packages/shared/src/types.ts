@@ -1,5 +1,7 @@
 export * from './profileStyle.js';
 export * from './cosmetics.js';
+export * from './spaceTag.js';
+import type { SpaceTag } from './spaceTag.js';
 import type { SpaceSticker } from './stickers.js';
 import type { SpaceEmoji } from './emojis.js';
 import type { Cosmetics, CosmeticsUpdate } from './cosmetics.js';
@@ -145,6 +147,8 @@ export interface Space {
    * client reads it through `ownerGroupTitle` and `hostKeepsOwnerTitle`.
    */
   ownerTitle: string | null;
+  /** The tag members can wear next to their name; absent on instances without space tags. */
+  serverTag?: SpaceTag | null;
   inviteCode: string | null;
   visibility: SpaceVisibility;
   directoryListed: boolean;
@@ -901,6 +905,8 @@ export interface UpdateChannelRequest {
 
 export interface UpdateSpaceRequest {
   ownerTitle?: string | null;
+  /** Owner only; null clears the tag. */
+  serverTag?: SpaceTag | null;
   name?: string;
   icon?: string;
   banner?: string;

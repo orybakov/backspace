@@ -1,3 +1,4 @@
+import { SpaceTagChip } from '../ui/SpaceTagChip';
 import { profilePresentation } from '../../utils/profilePresentation';
 import { useCanonicalUserView } from '../../utils/userViewLookup';
 import { getFriendshipStatus, type FriendshipStatus } from '../../utils/friendshipStatus';
@@ -302,7 +303,7 @@ export function UserProfileModal() {
 
           <div className="mb-3">
             <ProfileSpaceNickname member={memberContext} />
-            <span className="profile-name text-[20px] font-bold leading-tight">{displayName}</span>
+            <span className="profile-name text-[20px] font-bold leading-tight">{displayName}</span>{' '}<SpaceTagChip tag={user.cosmetics?.tag} />
             <div className="text-[14px] text-txt-tertiary mt-0.5">
               <Username username={user.username} showAt className="text-[14px] text-txt-tertiary" />
             </div>
