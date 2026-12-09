@@ -304,6 +304,7 @@ describe('SoundController across a LiveKit reconnect', () => {
 });
 
 describe('joinSoundFor', () => {
+  beforeEach(() => setPlainJoinSounds(false));
   afterEach(() => setPlainJoinSounds(false));
 
   it('plays the sound a person picked, or the standard one when the listener asked for it', () => {
