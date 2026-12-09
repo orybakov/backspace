@@ -78,6 +78,15 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
   const [mutuals, setMutuals] = useState<{ friends: TaggedMutualFriend[]; spaces: number } | null>(null);
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
+  // Set before the first await: a second Enter in the same frame must not send twice.
+  const sendLock = useRef(false);
+  // Which card is showing; a send finishing after it closed or changed must not close or navigate.
+  const openCard = useRef<string | null>(null);
+  const cardKey = `${origin}:${user.id}`;
+  useEffect(() => {
+    openCard.current = cardKey;
+    return () => { openCard.current = null; };
+  }, [cardKey]);
 
   useEffect(() => {
     let active = true;
@@ -122,28 +131,42 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
 
   // Typed text is sent straight into the conversation; an empty field just opens it.
   const handleSendMessage = async () => {
-    if (sending) return;
+    if (sendLock.current) return;
+    sendLock.current = true;
+    const startedOn = cardKey;
     const text = message.trim();
     setSending(true);
+    const release = () => {
+      sendLock.current = false;
+      if (openCard.current === startedOn) setSending(false);
+    };
     let rowId: string;
     try {
       rowId = await openDirectMessage(user, origin);
     } catch (err) {
-      setSending(false);
+      release();
       addToast(t('social:sendMessage.failed', { reason: describeError(err) }), 'warning');
       return;
     }
     if (text) {
-      const { useChatStore } = await import('../../stores/chatStore');
       try {
-        await useChatStore.getState().sendMessage(rowId, text);
+        const { useChatStore } = await import('../../stores/chatStore');
+        await useChatStore.getState().sendMessage(rowId, text, undefined, { withReply: false });
       } catch (err) {
-        // Nothing is lost: the text waits in the conversation's composer.
-        const { useComposerStore } = await import('../../stores/composerStore');
-        useComposerStore.getState().setDraft(rowId, text);
+        // The text joins the conversation's draft instead of replacing it.
+        try {
+          const { useComposerStore } = await import('../../stores/composerStore');
+          const composer = useComposerStore.getState();
+          const current = composer.get(rowId).draftText;
+          composer.setDraft(rowId, text + (current ? '\n' + current : ''));
+        } catch {
+          setMessage(text);
+        }
         addToast(describeError(err), 'warning');
       }
     }
+    release();
+    if (openCard.current !== startedOn) return;
     useUIStore.getState().setShowDms(true);
     onClose();
     navigate(`/channels/@me/${rowId}`);
@@ -305,7 +328,7 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
               value={message}
               onChange={(event) => setMessage(event.target.value)}
               maxLength={MAX_MESSAGE_LENGTH}
-              disabled={sending}
+              readOnly={sending}
               placeholder={t('social:profile.messagePlaceholder', { name: displayName })}
               aria-label={t('social:profile.messagePlaceholder', { name: displayName })}
               className="min-w-0 flex-1 bg-transparent px-3 py-2 text-[13px] text-txt-primary placeholder:text-txt-tertiary outline-none select-text"

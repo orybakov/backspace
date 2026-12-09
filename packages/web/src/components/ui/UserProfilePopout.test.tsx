@@ -39,9 +39,9 @@ vi.mock('../../api/client', async (importOriginal) => ({
 vi.mock('../../utils/mutuals', () => ({
   loadFederatedMutuals: vi.fn().mockResolvedValue({ mutualFriends: [], mutualSpaces: [] }),
 }));
-const chat = vi.hoisted(() => ({ sendMessage: vi.fn(), setDraft: vi.fn() }));
+const chat = vi.hoisted(() => ({ sendMessage: vi.fn(), setDraft: vi.fn(), draft: '' }));
 vi.mock('../../stores/chatStore', () => ({ useChatStore: { getState: () => ({ sendMessage: chat.sendMessage }) } }));
-vi.mock('../../stores/composerStore', () => ({ useComposerStore: { getState: () => ({ setDraft: chat.setDraft }) } }));
+vi.mock('../../stores/composerStore', () => ({ useComposerStore: { getState: () => ({ setDraft: chat.setDraft, get: () => ({ draftText: chat.draft }) }) } }));
 vi.mock('../../utils/openDirectMessage', () => ({ openDirectMessage: vi.fn(async () => {
   const { api } = await import('../../api/client');
   await (api.dm.create as unknown as () => Promise<unknown>)();
@@ -240,11 +240,42 @@ describe('UserProfilePopout', () => {
     render(<MemoryRouter><UserProfilePopout user={makeUser()} origin="" onClose={onClose} anchor={anchorAt(300, 200)} /></MemoryRouter>);
     await userEvent.type(screen.getByRole('textbox', { name: 'Message @Ada' }), '  hi there {Enter}');
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(chat.sendMessage).toHaveBeenCalledWith('dm-row', 'hi there');
+    expect(chat.sendMessage).toHaveBeenCalledWith('dm-row', 'hi there', undefined, { withReply: false });
     expect(chat.setDraft).not.toHaveBeenCalled();
   });
 
-  it('keeps a message that failed to send as the conversation draft', async () => {
+  it('sends once when Enter is pressed again while the send is in flight', async () => {
+    vi.mocked(api.dm.create).mockResolvedValue({} as never);
+    let finish!: () => void;
+    chat.sendMessage.mockClear();
+    chat.sendMessage.mockImplementationOnce(() => new Promise<void>(r => { finish = r; }));
+    const onClose = vi.fn();
+    render(<MemoryRouter><UserProfilePopout user={makeUser()} origin="" onClose={onClose} anchor={anchorAt(300, 200)} /></MemoryRouter>);
+    const input = screen.getByRole('textbox', { name: 'Message @Ada' });
+    await userEvent.type(input, 'hey{Enter}');
+    await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledTimes(1));
+    await userEvent.type(input, '{Enter}');
+    finish();
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(chat.sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not close or navigate a card that closed while sending', async () => {
+    vi.mocked(api.dm.create).mockResolvedValueOnce({} as never);
+    let finish!: () => void;
+    chat.sendMessage.mockImplementationOnce(() => new Promise<void>(r => { finish = r; }));
+    const onClose = vi.fn();
+    const { unmount } = render(<MemoryRouter><UserProfilePopout user={makeUser()} origin="" onClose={onClose} anchor={anchorAt(300, 200)} /></MemoryRouter>);
+    await userEvent.type(screen.getByRole('textbox', { name: 'Message @Ada' }), 'bye{Enter}');
+    await waitFor(() => expect(chat.sendMessage).toHaveBeenCalled());
+    unmount();
+    finish();
+    await new Promise(r => setTimeout(r, 0));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('keeps a message that failed to send in front of the existing draft', async () => {
+    chat.draft = 'earlier draft';
     vi.mocked(api.dm.create).mockResolvedValueOnce({} as never);
     chat.sendMessage.mockRejectedValueOnce(new Error('offline'));
     const addToast = vi.fn();
@@ -252,7 +283,8 @@ describe('UserProfilePopout', () => {
     const onClose = vi.fn();
     render(<MemoryRouter><UserProfilePopout user={makeUser()} origin="" onClose={onClose} anchor={anchorAt(300, 200)} /></MemoryRouter>);
     await userEvent.type(screen.getByRole('textbox', { name: 'Message @Ada' }), 'hello{Enter}');
-    await waitFor(() => expect(chat.setDraft).toHaveBeenCalledWith('dm-row', 'hello'));
+    await waitFor(() => expect(chat.setDraft).toHaveBeenCalledWith('dm-row', 'hello\nearlier draft'));
+    chat.draft = '';
     expect(addToast).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
   });

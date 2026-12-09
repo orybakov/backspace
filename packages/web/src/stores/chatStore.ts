@@ -283,7 +283,8 @@ interface ChatState {
    * true when the channel is attached (it already was, or the load worked).
    */
   returnToPresent: (channelId: string) => Promise<boolean>;
-  sendMessage: (channelId: string, content: string, attachmentIds?: string[]) => Promise<void>;
+  /** `withReply: false` sends outside the composer: the channel's pending reply stays untouched. */
+  sendMessage: (channelId: string, content: string, attachmentIds?: string[], options?: { withReply?: boolean }) => Promise<void>;
   editMessage: (messageId: string, content: string, channelId: string) => Promise<void>;
   deleteMessage: (messageId: string, channelId: string) => Promise<void>;
   addMessage: (channelId: string, message: MessageWithUser) => void;
@@ -736,10 +737,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
     return 'loaded';
   },
 
-  sendMessage: async (channelId: string, content: string, attachmentIds?: string[]) => {
+  sendMessage: async (channelId: string, content: string, attachmentIds?: string[], options?: { withReply?: boolean }) => {
     // Only this channel's reply: a target from another channel would be
     // refused by the server and the send rolled back.
-    const replyTarget = get().replyTargets.get(channelId) ?? null;
+    const replyTarget = options?.withReply === false ? null : get().replyTargets.get(channelId) ?? null;
     const replyToId = replyTarget?.id;
     const isDm = isDmChannel(channelId);
     const origin = getChannelOrigin(channelId);

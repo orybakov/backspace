@@ -86,9 +86,13 @@ describe('nameStyleProps', () => {
     expect(props).toMatchObject({ 'data-name-font': 'pixel', 'data-name-fx': 'gradient', 'data-cosmetic-name': undefined });
     expect(props.style).toHaveProperty('--profile-accent');
   });
-  it('keeps the collection name without an own effect, and only the font under a role colour', () => {
+  it('lets the own effect win over a role colour, and a role colour over a collection name', () => {
+    const role = { color: '#ff0000' };
     expect(nameStyleProps({ accentColor: null, cosmetics: { name: 'molten-core' } })['data-cosmetic-name']).toBe('molten-core');
-    expect(nameStyleProps({ accentColor: null, cosmetics: { name: 'molten-core', font: 'serif', nameFx: 'neon' } }, true))
-      .toMatchObject({ 'data-name-font': 'serif', 'data-name-fx': undefined, 'data-cosmetic-name': undefined, style: undefined });
+    expect(nameStyleProps({ accentColor: null, cosmetics: { name: 'molten-core', font: 'serif' } }, role))
+      .toMatchObject({ 'data-name-font': 'serif', 'data-name-fx': undefined, 'data-cosmetic-name': undefined, style: role });
+    const own = nameStyleProps({ accentColor: null, cosmetics: { name: 'molten-core', font: 'serif', nameFx: 'neon' } }, role);
+    expect(own['data-name-fx']).toBe('neon');
+    expect(own.style).not.toHaveProperty('color');
   });
 });

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useUIStore } from '../../stores/uiStore';
 import { usePortalContainer } from '../../hooks/usePortalContainer';
@@ -15,6 +16,24 @@ export function UserProfilePopoutLayer() {
   const popout = useUIStore((s) => s.userProfilePopout);
   const closeUserProfile = useUIStore((s) => s.closeUserProfile);
   const portalContainer = usePortalContainer();
+  const open = Boolean(popout.user && popout.anchor);
+
+  // Escape closes the card first, never the dialog it was opened from; focus goes back where it was.
+  useEffect(() => {
+    if (!open) return;
+    const returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      useUIStore.getState().closeUserProfile();
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      if (returnTo?.isConnected) returnTo.focus({ preventScroll: true });
+    };
+  }, [open]);
 
   if (!popout.user || !popout.anchor) return null;
 

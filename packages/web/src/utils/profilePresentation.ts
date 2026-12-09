@@ -52,17 +52,18 @@ export function profilePresentation(user: Pick<User, 'profileStyle' | 'accentCol
 }
 
 /**
- * Name styling for rows outside the card (member lists, DMs). A role colour
- * keeps the name readable as that colour: then only the font applies.
+ * Name styling for rows outside the card (member lists, DMs), matching the
+ * card. The own effect is the person's explicit choice and wins over a role
+ * colour; without one, the role colour wins over a collection name item.
  */
-export function nameStyleProps(user: Pick<User, 'accentColor' | 'cosmetics'>, roleColored = false) {
+export function nameStyleProps(user: Pick<User, 'accentColor' | 'cosmetics'>, roleStyle?: CSSProperties) {
   const card = readCardStyle(user.cosmetics);
-  const fx = roleColored ? undefined : card.nameFx;
+  const fx = card.nameFx;
   const color = user.accentColor && /^#[\da-f]{6}$/i.test(user.accentColor) ? user.accentColor : '#b4a6ff';
   return {
-    'data-cosmetic-name': roleColored || card.nameFx ? undefined : user.cosmetics?.name,
+    'data-cosmetic-name': roleStyle || fx ? undefined : user.cosmetics?.name,
     'data-name-font': card.font,
     'data-name-fx': fx,
-    style: fx ? { '--profile-accent': rgb(readableAccent(color)) } as CSSProperties : undefined,
+    style: fx ? { '--profile-accent': rgb(readableAccent(color)) } as CSSProperties : roleStyle,
   };
 }

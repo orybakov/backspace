@@ -32,6 +32,7 @@ import { hasPermissionBit, PermissionBits } from '../../utils/permissions';
 import { isDeletedPartnerDm } from '../../utils/dmFormatters';
 import { isFederationGlobeApplicable, isMine, spaceMemberName } from '../../utils/identity';
 import { useCanonicalUserView } from '../../utils/userViewLookup';
+import { nameStyleProps } from '../../utils/profilePresentation';
 import { useSelfIdInChannel } from '../../utils/channelUser';
 import { mentionsReader } from '../../utils/notificationFilters';
 import {
@@ -87,15 +88,19 @@ function PendingAttachmentTile({ transferId }: PendingAttachmentTileProps) {
  * from another instance (`isFederationGlobeApplicable`), with the full
  * username as its tooltip. The same rule as the DM list and header.
  */
-function PersonName({ name, person, className, style }: {
+function PersonName({ name, person, className, style, styled }: {
   name: string;
   person: Pick<User, 'username'>;
   className: string;
   style?: React.CSSProperties;
+  /** The author's own name font and effect, as on their profile card. */
+  styled?: Pick<User, 'accentColor' | 'cosmetics'>;
 }) {
+  const props = styled ? nameStyleProps(styled, style) : null;
+  const own = props && (props['data-name-font'] || props['data-name-fx']) ? props : null;
   return (
-    <span className={`inline-flex items-center gap-0.5 ${className}`} style={style}>
-      {name}
+    <span className={`inline-flex items-center gap-0.5 ${className}`} style={own ? own.style : style}>
+      {own ? <span data-name-font={own['data-name-font']} data-name-fx={own['data-name-fx']}>{name}</span> : name}
       {isFederationGlobeApplicable(person) && (
         <Tooltip content={person.username} position="top">
           <FederationGlobeIcon />
@@ -619,6 +624,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
                 person={displayIdentity}
                 className="font-semibold cursor-pointer hover:underline text-[15px] leading-tight"
                 style={roleColor}
+                styled={displayIdentity ?? undefined}
               />
             </span>
             <span className="text-[11px] text-txt-tertiary leading-tight hover:cursor-default">

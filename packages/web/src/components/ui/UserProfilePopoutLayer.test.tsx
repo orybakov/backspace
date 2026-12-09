@@ -93,6 +93,28 @@ describe('UserProfilePopoutLayer', () => {
     expect(document.querySelector('[data-user-profile-popout]')).toBeNull();
   });
 
+  it('closes the card on Escape before the dialog it was opened from', () => {
+    const onDialogClose = vi.fn();
+    function Dialog() {
+      const openUserProfile = useUIStore((s) => s.openUserProfile);
+      return (
+        <Modal isOpen onClose={onDialogClose} title="Group settings">
+          <button type="button" onClick={() => openUserProfile(ADA, '', ANCHOR)}>Ada</button>
+        </Modal>
+      );
+    }
+    render(<MemoryRouter><Dialog /><UserProfilePopoutLayer /></MemoryRouter>);
+    const opener = screen.getByRole('button', { name: 'Ada' });
+    opener.focus();
+    act(() => { fireEvent.click(opener); });
+    act(() => { fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' }); });
+    expect(useUIStore.getState().userProfilePopout.user).toBeNull();
+    expect(onDialogClose).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(opener);
+    act(() => { fireEvent.keyDown(document.body, { key: 'Escape' }); });
+    expect(onDialogClose).toHaveBeenCalled();
+  });
+
   it('renders nothing while no profile is open', () => {
     render(
       <MemoryRouter>

@@ -36,7 +36,7 @@ function MobileMemberRow({
 }) {
   const origin = useSpaceOrigin(member.spaceId);
   const canonical = useCanonicalUserView(member.user, origin);
-  const nameProps = nameStyleProps(canonical, Boolean(colorStyle));
+  const nameProps = nameStyleProps(canonical, colorStyle);
   const displayName = spaceMemberName(member, canonical);
 
   const rowClass = isRichActivity
@@ -59,8 +59,7 @@ function MobileMemberRow({
       />
       <div className="flex-1 min-w-0">
         <span {...nameProps}
-          className={`block text-[13.5px] leading-[1.2] font-medium truncate ${colorStyle ? (isOffline ? 'opacity-60' : '') : (isOffline ? 'text-txt-tertiary' : 'text-txt-primary')}`}
-          style={{ ...nameProps.style, ...colorStyle }}
+          className={`block text-[13.5px] leading-[1.2] font-medium truncate ${colorStyle || nameProps['data-name-fx'] ? (isOffline ? 'opacity-60' : '') : (isOffline ? 'text-txt-tertiary' : 'text-txt-primary')}`}
         >
           {displayName}
         </span>
