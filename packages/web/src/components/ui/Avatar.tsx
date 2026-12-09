@@ -187,6 +187,9 @@ export function Avatar({ src, name, size = 40, status, className = '', onClick, 
       {status && (
         <div
           className={`avatar-status-dot absolute rounded-full ${statusColors[status] ?? 'bg-status-offline'}`}
+          data-status={status}
+          // Big enough to read a shape: idle is a moon, dnd a bar, offline a ring.
+          data-status-shape={dotDiameter >= 8 ? '' : undefined}
           style={{
             width: dotDiameter,
             height: dotDiameter,

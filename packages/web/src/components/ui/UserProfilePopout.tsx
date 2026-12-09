@@ -3,7 +3,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFormatters } from '../../i18n/formatters';
 import { useNavigate } from 'react-router-dom';
-import type { User } from '@backspace/shared';
+import { MAX_MESSAGE_LENGTH, type User } from '@backspace/shared';
 import { Avatar } from '../ui/Avatar';
 import { Username } from '../ui/Username';
 import { ProfileBio } from './ProfileBio';
@@ -17,7 +17,7 @@ import { getAvatarGradient, adjustColor, mutedGradient } from '../../utils/gradi
 import { defaultBannerFor } from '../../utils/defaultAvatars';
 import { isMine, parseFederatedUsername } from '../../utils/identity';
 import { useCanonicalUserView } from '../../utils/userViewLookup';
-import { loadFederatedMutuals } from '../../utils/mutuals';
+import { loadFederatedMutuals, type TaggedMutualFriend } from '../../utils/mutuals';
 import { replaceEmojiShortcodes, useEmojiShortcodeNames } from '../../utils/emojiShortcodes';
 import { computeFloatingPosition, type AnchorRect, type Placement } from '../../hooks/useFloatingPosition';
 import { useProfileMemberRoles } from '../../hooks/useProfileMember';
@@ -28,6 +28,8 @@ import { ProfileBadges } from './ProfileBadges';
 import { ProfileSpaceNickname } from './ProfileSpaceNickname';
 
 /** Gap between the card and the element it was opened from. */
+/** Faces shown in the mutual friends stack; the count says the rest. */
+const MUTUAL_STACK = 3;
 const ANCHOR_OFFSET = 8;
 
 interface UserProfilePopoutProps {
@@ -73,12 +75,16 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
     return viewerCanEditMemberRoles(space, s.members, s.roles, s.spacePermissions.get(space.id), target);
   }) && !isMobile;
 
-  const [mutualCounts, setMutualCounts] = useState<{ friends: number; spaces: number } | null>(null);
+  const [mutuals, setMutuals] = useState<{ friends: TaggedMutualFriend[]; spaces: number } | null>(null);
+  const [message, setMessage] = useState('');
+  const [sending, setSending] = useState(false);
 
   useEffect(() => {
+    let active = true;
     loadFederatedMutuals(user.id, user.homeUserId)
-      .then((data) => setMutualCounts({ friends: data.mutualFriends.length, spaces: data.mutualSpaces.length }))
+      .then((data) => { if (active) setMutuals({ friends: data.mutualFriends, spaces: data.mutualSpaces.length }); })
       .catch(() => {});
+    return () => { active = false; };
   }, [user.id, user.homeUserId]);
 
   // Placed off the card's *measured* size rather than a guessed height: the card
@@ -114,15 +120,38 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
     };
   }, [anchor, placement]);
 
+  // Typed text is sent straight into the conversation; an empty field just opens it.
   const handleSendMessage = async () => {
+    if (sending) return;
+    const text = message.trim();
+    setSending(true);
+    let rowId: string;
     try {
-      const rowId = await openDirectMessage(user, origin);
-      useUIStore.getState().setShowDms(true);
-      onClose();
-      navigate(`/channels/@me/${rowId}`);
+      rowId = await openDirectMessage(user, origin);
     } catch (err) {
+      setSending(false);
       addToast(t('social:sendMessage.failed', { reason: describeError(err) }), 'warning');
+      return;
     }
+    if (text) {
+      const { useChatStore } = await import('../../stores/chatStore');
+      try {
+        await useChatStore.getState().sendMessage(rowId, text);
+      } catch (err) {
+        // Nothing is lost: the text waits in the conversation's composer.
+        const { useComposerStore } = await import('../../stores/composerStore');
+        useComposerStore.getState().setDraft(rowId, text);
+        addToast(describeError(err), 'warning');
+      }
+    }
+    useUIStore.getState().setShowDms(true);
+    onClose();
+    navigate(`/channels/@me/${rowId}`);
+  };
+
+  const handleViewMutualFriends = () => {
+    onClose();
+    openModal('userProfile', { userId: user.id, user, origin, member, tab: 'friends' });
   };
 
   const handleViewFullProfile = () => {
@@ -242,16 +271,27 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
               {f.formatMediumDate(user.createdAt)}
             </span>
           </div>
-          {mutualCounts && (mutualCounts.friends > 0 || mutualCounts.spaces > 0) && (
-            <div className="text-[12px] text-txt-tertiary">
-              {mutualCounts.friends > 0 && (
-                <span>{t('social:mutuals.friends', { count: mutualCounts.friends })}</span>
+          {mutuals && (mutuals.friends.length > 0 || mutuals.spaces > 0) && (
+            <div className="flex items-center gap-2 text-[12px] text-txt-tertiary">
+              {mutuals.friends.length > 0 && (
+                <button type="button" onClick={handleViewMutualFriends} data-mutual-friends
+                  className="inline-flex items-center gap-1.5 rounded-md hover:text-txt-secondary focus-visible:text-txt-secondary">
+                  <span aria-hidden="true" className="profile-mutual-stack flex">
+                    {mutuals.friends.slice(0, MUTUAL_STACK).map((friend) => (
+                      <Avatar key={`${friend._instanceOrigin}:${friend.id}`} src={friend.avatar}
+                        name={friend.displayName ?? parseFederatedUsername(friend.username).baseName}
+                        size={18} user={friend} userId={friend.homeUserId ?? friend.id}
+                        ring={{ width: 2, color: 'rgba(20,20,26,0.9)' }} />
+                    ))}
+                  </span>
+                  <span>{t('social:mutuals.friends', { count: mutuals.friends.length })}</span>
+                </button>
               )}
-              {mutualCounts.friends > 0 && mutualCounts.spaces > 0 && (
-                <span className="mx-1">&middot;</span>
+              {mutuals.friends.length > 0 && mutuals.spaces > 0 && (
+                <span aria-hidden="true">&middot;</span>
               )}
-              {mutualCounts.spaces > 0 && (
-                <span>{t('social:mutuals.spaces', { count: mutualCounts.spaces })}</span>
+              {mutuals.spaces > 0 && (
+                <span>{t('social:mutuals.spaces', { count: mutuals.spaces })}</span>
               )}
             </div>
           )}
@@ -259,12 +299,24 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
 
         {/* Actions. Nobody sends themselves a message. */}
         {!isYou && (
-          <button
-            onClick={handleSendMessage}
-            className="w-full mt-3 py-2 rounded-lg text-[13px] font-medium text-txt-primary bg-white/[0.06] hover:bg-white/[0.10] border border-white/[0.08] transition-colors"
-          >
-            {t('social:profile.sendMessage')}
-          </button>
+          <form className="profile-message mt-3 flex items-center gap-1 rounded-lg bg-black/25 border border-white/[0.08] focus-within:border-white/20 transition-colors"
+            onSubmit={(event) => { event.preventDefault(); void handleSendMessage(); }}>
+            <input
+              value={message}
+              onChange={(event) => setMessage(event.target.value)}
+              maxLength={MAX_MESSAGE_LENGTH}
+              disabled={sending}
+              placeholder={t('social:profile.messagePlaceholder', { name: displayName })}
+              aria-label={t('social:profile.messagePlaceholder', { name: displayName })}
+              className="min-w-0 flex-1 bg-transparent px-3 py-2 text-[13px] text-txt-primary placeholder:text-txt-tertiary outline-none select-text"
+            />
+            <button type="submit" disabled={sending} aria-label={t('social:profile.sendMessage')} title={t('social:profile.sendMessage')}
+              className="mr-1 inline-flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md text-txt-secondary hover:text-txt-primary hover:bg-white/[0.08] disabled:opacity-50">
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
+                <path d="M3.4 20.4 21 12 3.4 3.6 3.4 10.1 15 12 3.4 13.9z" />
+              </svg>
+            </button>
+          </form>
         )}
         {canEditRoles && (
           <button

@@ -146,10 +146,9 @@
     "title": "What's new",
     "ok": "Got it",
     "items": {
-      "cardColors": "Profile card in your own two colours: pick them in Settings, Account, Profile Studio.",
-      "nameStyle": "Name styles: eight fonts and effects (gradient, shimmer, neon, glow).",
-      "gifBanner": "Animated GIF banners: upload a GIF and it plays on your card.",
-      "badges": "Badges on the profile card are now compact icons in the corner."
+      "mutualStack": "Profile cards show the faces of your mutual friends; click them to see the whole list.",
+      "cardMessage": "Write to someone right from their profile card: type and press Enter.",
+      "statusShapes": "Status on avatars has shapes now: a moon for idle, a bar for do not disturb, a ring for offline."
     }
   },
   "desktopPromo": {

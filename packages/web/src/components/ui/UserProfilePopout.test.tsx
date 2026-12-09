@@ -39,6 +39,14 @@ vi.mock('../../api/client', async (importOriginal) => ({
 vi.mock('../../utils/mutuals', () => ({
   loadFederatedMutuals: vi.fn().mockResolvedValue({ mutualFriends: [], mutualSpaces: [] }),
 }));
+const chat = vi.hoisted(() => ({ sendMessage: vi.fn(), setDraft: vi.fn() }));
+vi.mock('../../stores/chatStore', () => ({ useChatStore: { getState: () => ({ sendMessage: chat.sendMessage }) } }));
+vi.mock('../../stores/composerStore', () => ({ useComposerStore: { getState: () => ({ setDraft: chat.setDraft }) } }));
+vi.mock('../../utils/openDirectMessage', () => ({ openDirectMessage: vi.fn(async () => {
+  const { api } = await import('../../api/client');
+  await (api.dm.create as unknown as () => Promise<unknown>)();
+  return 'dm-row';
+}) }));
 vi.mock('../../utils/userViewLookup', () => ({ useCanonicalUserView: (u: User) => u }));
 // Which status the dot shows for the signed-in user has its own tests (useShownStatus).
 vi.mock('../../hooks/useShownStatus', () => ({ useShownStatus: (_u: User, _origin: string, status: User['status']) => status }));
@@ -47,6 +55,7 @@ import { UserProfilePopout } from './UserProfilePopout';
 import { useUIStore } from '../../stores/uiStore';
 import { useAuthStore } from '../../stores/authStore';
 import { api, HttpError } from '../../api/client';
+import { loadFederatedMutuals } from '../../utils/mutuals';
 pageApi.client = api;
 
 const CARD_W = 340;
@@ -145,7 +154,7 @@ describe('UserProfilePopout', () => {
       </MemoryRouter>,
     );
 
-    await userEvent.click(screen.getByText('Send Message'));
+    await userEvent.click(screen.getByRole('button', { name: 'Send Message' }));
 
     await waitFor(() => expect(addToast).toHaveBeenCalledWith('Could not open the conversation: No user with that name was found.', 'warning'));
     expect(onClose).not.toHaveBeenCalled();
@@ -159,7 +168,7 @@ describe('UserProfilePopout', () => {
           <UserProfilePopout user={makeUser()} origin="" onClose={() => {}} anchor={anchorAt(300, 200)} />
         </MemoryRouter>,
       );
-      expect(screen.queryByText('Send Message')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Send Message' })).toBeNull();
     } finally {
       useAuthStore.setState({ user: null });
     }
@@ -173,7 +182,7 @@ describe('UserProfilePopout', () => {
           <UserProfilePopout user={makeUser()} origin="https://orbit.example" onClose={() => {}} anchor={anchorAt(300, 200)} />
         </MemoryRouter>,
       );
-      expect(screen.getByText('Send Message')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Send Message' })).toBeInTheDocument();
     } finally {
       useAuthStore.setState({ user: null });
     }
@@ -222,5 +231,44 @@ describe('UserProfilePopout', () => {
     expect(getByText('praying 🙏')).toBeInTheDocument();
     // Inline code stays literal: the bio shows what was typed between the backticks.
     expect(getByText('-Catholic 🇻🇦 ☦️ and :smile:')).toBeInTheDocument();
+  });
+
+  it('sends text typed in the card into the conversation and opens it', async () => {
+    vi.mocked(api.dm.create).mockResolvedValueOnce({} as never);
+    chat.sendMessage.mockResolvedValueOnce(undefined);
+    const onClose = vi.fn();
+    render(<MemoryRouter><UserProfilePopout user={makeUser()} origin="" onClose={onClose} anchor={anchorAt(300, 200)} /></MemoryRouter>);
+    await userEvent.type(screen.getByRole('textbox', { name: 'Message @Ada' }), '  hi there {Enter}');
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(chat.sendMessage).toHaveBeenCalledWith('dm-row', 'hi there');
+    expect(chat.setDraft).not.toHaveBeenCalled();
+  });
+
+  it('keeps a message that failed to send as the conversation draft', async () => {
+    vi.mocked(api.dm.create).mockResolvedValueOnce({} as never);
+    chat.sendMessage.mockRejectedValueOnce(new Error('offline'));
+    const addToast = vi.fn();
+    useUIStore.setState({ addToast });
+    const onClose = vi.fn();
+    render(<MemoryRouter><UserProfilePopout user={makeUser()} origin="" onClose={onClose} anchor={anchorAt(300, 200)} /></MemoryRouter>);
+    await userEvent.type(screen.getByRole('textbox', { name: 'Message @Ada' }), 'hello{Enter}');
+    await waitFor(() => expect(chat.setDraft).toHaveBeenCalledWith('dm-row', 'hello'));
+    expect(addToast).toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('stacks mutual friends and opens the full profile on that tab', async () => {
+    const friend = (id: string): User => ({ ...makeUser(), id, username: id, displayName: id.toUpperCase() });
+    vi.mocked(loadFederatedMutuals).mockResolvedValueOnce({
+      mutualFriends: ['b', 'c', 'd', 'e'].map(id => ({ ...friend(id), _instanceOrigin: '' })),
+      mutualSpaces: [],
+    });
+    const { container } = render(<MemoryRouter><UserProfilePopout user={makeUser()} origin="" onClose={() => {}} anchor={anchorAt(300, 200)} /></MemoryRouter>);
+    await waitFor(() => expect(container.querySelector('[data-mutual-friends]')).not.toBeNull());
+    const stack = container.querySelector('[data-mutual-friends]') as HTMLElement;
+    expect(stack.querySelectorAll('[data-avatar]')).toHaveLength(3);
+    expect(stack.textContent).toContain('4 mutual friends');
+    await userEvent.click(stack);
+    expect(useUIStore.getState().modalData).toMatchObject({ userId: 'u-1', tab: 'friends' });
   });
 });

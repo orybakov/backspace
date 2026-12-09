@@ -147,10 +147,9 @@
     "title": "Novidades",
     "ok": "Entendi",
     "items": {
-      "cardColors": "Cartão de perfil nas suas duas cores: Configurações, Conta, Estúdio de perfil.",
-      "nameStyle": "Estilos de nome: oito fontes e efeitos (gradiente, brilho, néon, aura).",
-      "gifBanner": "Banners GIF animados: envie um GIF e ele se move no seu cartão.",
-      "badges": "As insígnias no cartão de perfil agora são ícones compactos no canto."
+      "mutualStack": "O cartão de perfil mostra os rostos dos amigos em comum; clique para ver a lista toda.",
+      "cardMessage": "Escreva para alguém direto do cartão de perfil: digite e pressione Enter.",
+      "statusShapes": "O status no avatar agora tem formas: lua para ausente, barra para não perturbe, anel para offline."
     }
   },
   "desktopPromo": {

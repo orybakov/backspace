@@ -81,7 +81,8 @@
       "frost": "Midnight Frost 2026",
       "collector": "Collector",
       "more": "{{n}} more"
-    }
+    },
+    "messagePlaceholder": "Message @{{name}}"
   },
   "activity": {
     "title": "Active Now",

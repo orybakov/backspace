@@ -76,6 +76,8 @@ export function UserProfileModal() {
   const userId = modalData?.userId as string | undefined;
   const passedUser = modalData?.user as User | undefined;
   const passedOrigin = (modalData?.origin as string | undefined) ?? '';
+  // The card's mutual friends stack opens straight on that tab.
+  const openTab: Tab = modalData?.tab === 'friends' ? 'friends' : 'about';
   const memberContext = (modalData?.member as ProfileMemberContext | null | undefined) ?? null;
   const memberSpaceId = memberContext?.spaceId;
   const memberUserId = memberContext?.userId;
@@ -121,7 +123,7 @@ export function UserProfileModal() {
   useEffect(() => {
     let active = true;
     if (isOpen && userId) {
-      setActiveTab('about');
+      setActiveTab(openTab);
       // Opened with ids only (the mobile profile screen): a space member's
       // user comes from the space it was opened in, whose instance is the one
       // that id belongs to. Looking it up on the home instance would miss for
@@ -142,7 +144,7 @@ export function UserProfileModal() {
       loadMutuals(userId, knownUser);
     }
     return () => { active = false; };
-  }, [isOpen, userId, passedUser, passedOrigin, memberSpaceId, memberUserId, loadUser, loadMutuals]);
+  }, [isOpen, userId, passedUser, passedOrigin, memberSpaceId, memberUserId, loadUser, loadMutuals, openTab]);
 
   // Reset on close
   useEffect(() => {

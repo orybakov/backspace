@@ -79,7 +79,8 @@
       "frost": "Midnight Frost 2026",
       "collector": "收藏家",
       "more": "还有 {{n}} 个"
-    }
+    },
+    "messagePlaceholder": "发消息给 @{{name}}"
   },
   "activity": {
     "title": "当前活跃",

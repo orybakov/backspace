@@ -146,10 +146,9 @@
     "title": "Neuigkeiten",
     "ok": "Verstanden",
     "items": {
-      "cardColors": "Profilkarte in zwei eigenen Farben: Einstellungen, Konto, Profilstudio.",
-      "nameStyle": "Namensstile: acht Schriftarten und Effekte (Verlauf, Schimmer, Neonlicht, Leuchten).",
-      "gifBanner": "Animierte GIF-Banner: lade ein GIF hoch und es läuft auf deiner Karte.",
-      "badges": "Abzeichen auf der Profilkarte sind jetzt kompakte Symbole in der Ecke."
+      "mutualStack": "Profilkarten zeigen die Gesichter gemeinsamer Freunde; ein Klick öffnet die ganze Liste.",
+      "cardMessage": "Schreib jemandem direkt aus seiner Profilkarte: tippen und Enter drücken.",
+      "statusShapes": "Der Status am Avatar hat jetzt Formen: Mond für abwesend, Balken für nicht stören, Ring für offline."
     }
   },
   "desktopPromo": {
