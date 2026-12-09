@@ -60,12 +60,12 @@ function MobileMemberRow({
       />
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1 min-w-0"><span {...nameProps}
-          className={`block text-[13.5px] leading-[1.2] font-medium truncate ${colorStyle || nameProps['data-name-fx'] ? (isOffline ? 'opacity-60' : '') : (isOffline ? 'text-txt-tertiary' : 'text-txt-primary')}`}
+          className={`block text-[16px] leading-5 font-medium truncate ${colorStyle || nameProps['data-name-fx'] ? (isOffline ? 'opacity-60' : '') : (isOffline ? 'text-txt-tertiary' : 'text-txt-primary')}`}
         >
           {displayName}
         </span><SpaceTagChip tag={canonical.cosmetics?.tag} /></div>
         {!isOffline && isFederationGlobeApplicable(canonical) && (
-          <div className="text-[10px] leading-[1.3] text-txt-tertiary truncate opacity-60">@{parseFederatedUsername(canonical.username).domain}</div>
+          <div className="text-[11px] leading-4 text-txt-tertiary truncate opacity-60">@{parseFederatedUsername(canonical.username).domain}</div>
         )}
         {!isOffline && (
           <ActivityCard
@@ -211,7 +211,7 @@ export function MobileMembersScreen({ params }: MobileMembersScreenProps) {
                 {group.kind === 'owner' && space ? (
                   <OwnerTitleHeading key={space.id} space={space} count={group.members.length} touch />
                 ) : (
-                  <h3 className="text-[10.5px] font-bold text-txt-tertiary uppercase tracking-[0.06em] px-2 mb-1">
+                  <h3 className="text-[12px] font-semibold text-txt-tertiary px-2 mb-1.5">
                     {groupHeading(group.kind, group.label)} — {formatNumber(group.members.length)}
                   </h3>
                 )}
@@ -221,7 +221,7 @@ export function MobileMembersScreen({ params }: MobileMembersScreenProps) {
 
             {offlineMembers.length > 0 && (
               <div>
-                <h3 className="text-[10.5px] font-bold text-txt-tertiary uppercase tracking-[0.06em] px-2 mb-1">
+                <h3 className="text-[12px] font-semibold text-txt-tertiary px-2 mb-1.5">
                   {t('common:states.offline')} — {formatNumber(offlineMembers.length)}
                 </h3>
                 {offlineMembers.map((m) => renderMember(m, true))}
