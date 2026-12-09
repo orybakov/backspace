@@ -1,5 +1,6 @@
 import { selectionToPlainText, copyEmojiSelection } from '../../utils/selectionText';
 import { composerMentions } from './composerMentions';
+import { MentionTextarea } from './MentionTextarea';
 import { isStickerMessage } from '../../utils/stickerMessages';
 import { StickerMessage } from './StickerMessage';
 import { useAuthorMenu } from './useAuthorMenu';
@@ -163,7 +164,8 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   const { t } = useTranslation(['chat', 'common']);
   const fmt = useFormatters();
   const [editContent, setEditContent] = useState(message.content ?? '');
-  const editModel = composerMentions(editContent, () => null);
+  const editModel = composerMentions(editContent, () => null, () => null, true);
+  const editAnchorRef = useRef<HTMLSpanElement>(null);
   const [isHovered, setIsHovered] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   // The reaction picker, and what opened it: the "+" of the hover bar, or the
@@ -613,20 +615,23 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
 
         {isEditing ? (
           <div className="mt-1 w-full">
-            <textarea
-              ref={editTextareaRef}
-              value={editModel.text}
+            <div className="flex rounded-lg bg-surface-input border border-white/[0.06] shadow-input shadow-inner transition-colors focus-within:ring-2 focus-within:ring-accent-primary focus-within:border-accent-primary/30">
+            <MentionTextarea
+              textareaRef={editTextareaRef}
+              mentionAnchorRef={editAnchorRef}
+              model={editModel}
               onChange={(e) => {
                 const { value, wireCursor } = editModel.update(e.target.value, e.target.selectionStart);
                 setEditContent(value);
-                const caret = composerMentions(value, () => null).toDisplay(wireCursor);
+                const caret = composerMentions(value, () => null, () => null, true).toDisplay(wireCursor);
                 requestAnimationFrame(() => editTextareaRef.current?.setSelectionRange(caret, caret));
               }}
               onKeyDown={handleEditSubmit}
-              className="input-standard w-full p-3 rounded-lg resize-none text-[15px] leading-[1.5] shadow-inner"
+              className="input-embedded relative block w-full p-3 resize-none text-[15px] leading-[1.5]"
               rows={2}
               autoFocus
             />
+            </div>
             <p className="text-[12px] text-txt-tertiary mt-1.5 ml-1">
               <Trans
                 t={t}

@@ -32,6 +32,8 @@ export function MentionTextarea({ model, textareaRef, mentionAnchorRef, mentionS
     const sync = () => {
       const style = getComputedStyle(textarea);
       mirror.style.font = style.font;
+      mirror.style.fontSize = style.fontSize;
+      mirror.style.lineHeight = style.lineHeight;
       mirror.style.letterSpacing = style.letterSpacing;
       mirror.style.padding = style.padding;
       mirror.style.width = textarea.clientWidth + 'px';

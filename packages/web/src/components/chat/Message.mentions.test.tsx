@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DmChannel, MessageWithUser, User } from '@backspace/shared';
 import { useAuthStore } from '../../stores/authStore';
 import { useSpaceStore } from '../../stores/spaceStore';
+import { EMOJI_PLACEHOLDER } from './composerMentions';
 import { Message } from './Message';
 import { useChatStore } from '../../stores/chatStore';
 
@@ -108,7 +109,7 @@ describe('Message mention highlight (#332)', () => {
   });
 });
 
-it('edits custom emoji as a short name while saving the original wire token', async () => {
+it('edits custom emoji as its image while saving the original wire token', async () => {
   const token = `<:Happy:https://orbit.example/api/emojis/assets/${'a'.repeat(64)}.webp>`;
   const message = { ...dmMessage(`hi ${token}`), userId: meOnOrbit.id, user: meOnOrbit };
   const original = useChatStore.getState().editMessage;
@@ -117,8 +118,9 @@ it('edits custom emoji as a short name while saving the original wire token', as
   try {
     render(<Message message={message} isCompact={false} isFirstInGroup previousMessageId={null} />);
     const editor = screen.getByRole('textbox');
-    expect(editor).toHaveValue('hi :Happy:');
-    fireEvent.change(editor, { target: { value: 'hi :Happy: again', selectionStart: 16 } });
+    expect(editor).toHaveValue('hi ' + EMOJI_PLACEHOLDER);
+    expect(document.querySelector(`img[src="https://orbit.example/api/emojis/assets/${'a'.repeat(64)}.webp"]`)).not.toBeNull();
+    fireEvent.change(editor, { target: { value: 'hi ' + EMOJI_PLACEHOLDER + ' again', selectionStart: 11 } });
     fireEvent.keyDown(editor, { key: 'Enter' });
     await waitFor(() => expect(editMessage).toHaveBeenCalledWith(message.id, `hi ${token} again`, remoteDm.id));
   } finally {
