@@ -31,16 +31,16 @@ export function profilePresentation(user: Pick<User, 'profileStyle' | 'accentCol
       : preset.background !== 'default' ? { background: `linear-gradient(145deg, ${from}, ${to} 78%)` } : {}),
   } as CSSProperties;
   const cosmetics = user.cosmetics;
-  const layers = (['effect', 'frame', 'name', 'plate'] as const).flatMap(slot => {
+  // The own name effect is the later, explicit choice: it replaces a collection name item.
+  const layers = (['effect', 'frame', 'name', 'plate'] as const).filter(slot => slot !== 'name' || !card.nameFx).flatMap(slot => {
     const theme = cosmeticTheme(slot, cosmetics?.[slot]);
     if (!theme) return [];
     return [`cosmetic-${slot}`, `${theme}-${slot}`, ...(isPremiumCosmetic(slot, cosmetics?.[slot]) ? [`premium-${slot}`] : [])];
   }).join(' ');
-  // A collection name item already styles the name; the own effect only applies without one.
-  const collectionName = Boolean(cosmeticTheme('name', cosmetics?.name));
+  const collectionName = !card.nameFx && Boolean(cosmeticTheme('name', cosmetics?.name));
   const nameClasses = [
     card.font ? `profile-font-${card.font}` : '',
-    card.nameFx && !collectionName ? `profile-fx-${card.nameFx}` : '',
+    card.nameFx ? `profile-fx-${card.nameFx}` : '',
     card.font || card.nameFx || collectionName ? '' : `profile-name-${preset.name}`,
   ].filter(Boolean).join(' ');
   return {
@@ -48,5 +48,21 @@ export function profilePresentation(user: Pick<User, 'profileStyle' | 'accentCol
     style,
     banner: theme || preset.background !== 'default' ? `linear-gradient(120deg, ${from}, ${to})` : null,
     frame: preset.frame,
+  };
+}
+
+/**
+ * Name styling for rows outside the card (member lists, DMs). A role colour
+ * keeps the name readable as that colour: then only the font applies.
+ */
+export function nameStyleProps(user: Pick<User, 'accentColor' | 'cosmetics'>, roleColored = false) {
+  const card = readCardStyle(user.cosmetics);
+  const fx = roleColored ? undefined : card.nameFx;
+  const color = user.accentColor && /^#[\da-f]{6}$/i.test(user.accentColor) ? user.accentColor : '#b4a6ff';
+  return {
+    'data-cosmetic-name': roleColored || card.nameFx ? undefined : user.cosmetics?.name,
+    'data-name-font': card.font,
+    'data-name-fx': fx,
+    style: fx ? { '--profile-accent': rgb(readableAccent(color)) } as CSSProperties : undefined,
   };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PROFILE_STYLE, encodeProfileStyle, decodeProfileStyle, isProfileStyle, sameProfileStyle, readCardStyle, isCosmetics, readCosmetics, sameCardStyle, mergeCosmetics } from '@backspace/shared';
-import { profilePresentation } from './profilePresentation';
+import { profilePresentation, nameStyleProps } from './profilePresentation';
 
 const preset = { ...DEFAULT_PROFILE_STYLE, background: 'aurora', frame: 'halo' } as const;
 describe('bounded Profile Studio contract', () => {
@@ -56,10 +56,12 @@ describe('own card style inside cosmetics', () => {
     expect(presentation.style.background).not.toContain('rgb(255 255 255)');
     expect(presentation.banner).toContain('linear-gradient');
   });
-  it('lets a collection name item override the own effect, but not the font', () => {
-    const presentation = profilePresentation({ profileStyle: null, accentColor: null, cosmetics: { name: 'winter-gold', font: 'serif', nameFx: 'neon' } });
+  it('lets the own name effect replace a collection name item', () => {
+    const presentation = profilePresentation({ profileStyle: null, accentColor: null, cosmetics: { name: 'molten-core', font: 'serif', nameFx: 'neon' } });
     expect(presentation.className).toContain('profile-font-serif');
-    expect(presentation.className).not.toContain('profile-fx-neon');
+    expect(presentation.className).toContain('profile-fx-neon');
+    expect(presentation.className).not.toContain('cosmetic-name');
+    expect(profilePresentation({ profileStyle: null, accentColor: null, cosmetics: { name: 'molten-core' } }).className).toContain('cosmetic-name');
     expect(profilePresentation({ profileStyle: null, accentColor: null, cosmetics: { cardFrom: '#123456' } }).className).not.toContain('profile-card-themed');
   });
 });
@@ -75,5 +77,18 @@ describe('mergeCosmetics', () => {
       .toEqual({ frame: 'pine-garland', cardFrom: '#111111', cardTo: '#222222', nameFx: 'neon' });
     expect(isCosmetics({ font: null, cardFrom: null })).toBe(true);
     expect(isCosmetics({ frame: null })).toBe(false);
+  });
+});
+
+describe('nameStyleProps', () => {
+  it('carries the own font and effect into list rows', () => {
+    const props = nameStyleProps({ accentColor: '#ff0000', cosmetics: { name: 'molten-core', font: 'pixel', nameFx: 'gradient' } });
+    expect(props).toMatchObject({ 'data-name-font': 'pixel', 'data-name-fx': 'gradient', 'data-cosmetic-name': undefined });
+    expect(props.style).toHaveProperty('--profile-accent');
+  });
+  it('keeps the collection name without an own effect, and only the font under a role colour', () => {
+    expect(nameStyleProps({ accentColor: null, cosmetics: { name: 'molten-core' } })['data-cosmetic-name']).toBe('molten-core');
+    expect(nameStyleProps({ accentColor: null, cosmetics: { name: 'molten-core', font: 'serif', nameFx: 'neon' } }, true))
+      .toMatchObject({ 'data-name-font': 'serif', 'data-name-fx': undefined, 'data-cosmetic-name': undefined, style: undefined });
   });
 });

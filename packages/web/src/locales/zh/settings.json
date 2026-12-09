@@ -73,7 +73,7 @@
     "cardFrom": "顶部",
     "cardTo": "底部",
     "cardClear": "重置颜色",
-    "nameFxCollection": "已装备收藏名称，因此显示其样式而不是效果。",
+    "nameFxCollection": "已装备收藏名称。选择一个效果即可替换其样式。",
     "fonts": {
       "default": "标准",
       "rounded": "圆体",
