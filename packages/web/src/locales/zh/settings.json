@@ -44,7 +44,10 @@
       "frame": "头像边框",
       "name": "名称样式",
       "status": "状态样式",
-      "decoration": "装饰"
+      "decoration": "装饰",
+      "cardColors": "卡片颜色",
+      "font": "名称字体",
+      "nameFx": "名称效果"
     },
     "options": {
       "default": "原始",
@@ -65,7 +68,30 @@
       "stars": "星星",
       "grid": "网格",
       "rings": "圆环"
-    }
+    },
+    "cardSwatch": "颜色 {{from}} 和 {{to}}",
+    "cardFrom": "顶部",
+    "cardTo": "底部",
+    "cardClear": "重置颜色",
+    "nameFxCollection": "已装备收藏名称，因此显示其样式而不是效果。",
+    "fonts": {
+      "default": "标准",
+      "rounded": "圆体",
+      "serif": "衬线",
+      "mono": "等宽",
+      "display": "宽体",
+      "hand": "手写",
+      "pixel": "像素",
+      "script": "花体"
+    },
+    "effects": {
+      "none": "无",
+      "gradient": "渐变",
+      "shimmer": "流光",
+      "neon": "霓虹",
+      "glow": "光晕"
+    },
+    "cardCollection": "已装备收藏效果，它会覆盖在卡片颜色之上。"
   },
   "studio": {
     "title": "你的空间，你的风格",
@@ -262,7 +288,8 @@
         "label": "横幅",
         "change": "更改横幅",
         "uploadFailed": "上传横幅失败",
-        "cropTitle": "裁剪横幅"
+        "cropTitle": "裁剪横幅",
+        "gifTooLarge": "横幅 GIF 不得超过 {{mb}} MB"
       },
       "avatarColor": {
         "label": "头像颜色"

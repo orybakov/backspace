@@ -8,6 +8,7 @@ import i18n, { initI18n } from './i18n';
 import './styles/globals.css';
 import './styles/appearance.css';
 import './styles/profileStudio.css';
+import './styles/profileCard.css';
 import './styles/visualFidelity.css';
 import './styles/winterLights.css';
 import './styles/sakuraBloom.css';

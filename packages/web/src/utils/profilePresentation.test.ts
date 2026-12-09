@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PROFILE_STYLE, encodeProfileStyle, decodeProfileStyle, isProfileStyle, sameProfileStyle } from '@backspace/shared';
+import { DEFAULT_PROFILE_STYLE, encodeProfileStyle, decodeProfileStyle, isProfileStyle, sameProfileStyle, readCardStyle, isCosmetics, readCosmetics, sameCardStyle } from '@backspace/shared';
 import { profilePresentation } from './profilePresentation';
 
 const preset = { ...DEFAULT_PROFILE_STYLE, background: 'aurora', frame: 'halo' } as const;
@@ -30,5 +30,36 @@ describe('bounded Profile Studio contract', () => {
     expect(presentation.style.background).toContain('linear-gradient');
     expect(presentation.style['--profile-accent' as keyof typeof presentation.style]).not.toBe('rgb(0 0 0)');
     expect(profilePresentation({ profileStyle: null, accentColor: null }).style.background).toBeUndefined();
+  });
+});
+
+describe('own card style inside cosmetics', () => {
+  it('keeps valid card fields, drops defaults and anything unsafe', () => {
+    expect(readCardStyle({ cardFrom: '#5865f2', cardTo: '#1e1f22', font: 'pixel', nameFx: 'neon' }))
+      .toEqual({ cardFrom: '#5865f2', cardTo: '#1e1f22', font: 'pixel', nameFx: 'neon' });
+    expect(readCardStyle({ cardFrom: 'red', cardTo: '#FFFFFF', font: 'default', nameFx: 'none' })).toEqual({});
+    expect(readCardStyle({ cardFrom: 'url(x)', font: 'comic', nameFx: '<b>' })).toEqual({});
+    expect(isCosmetics({ cardFrom: '#000000', font: 'serif' })).toBe(true);
+    expect(isCosmetics({ cardFrom: '#000000; background:url(x)' })).toBe(false);
+    expect(isCosmetics({ font: 'default' })).toBe(false);
+    expect(readCosmetics({ frame: 'pine-garland', sound: 'bell', cardFrom: '#123456', bogus: 1 }))
+      .toEqual({ frame: 'pine-garland', sound: 'bell', cardFrom: '#123456' });
+    expect(sameCardStyle({ font: 'serif', frame: 'pine-garland' }, { font: 'serif' })).toBe(true);
+  });
+  it('paints the card from both colours darkened for white text, and applies font and effect', () => {
+    const presentation = profilePresentation({ profileStyle: preset, accentColor: null, cosmetics: { cardFrom: '#ffffff', cardTo: '#ffff00', font: 'hand', nameFx: 'shimmer' } });
+    expect(presentation.className).toContain('profile-card-themed');
+    expect(presentation.className).toContain('profile-font-hand');
+    expect(presentation.className).toContain('profile-fx-shimmer');
+    expect(presentation.className).not.toContain('profile-name-');
+    expect(presentation.style.background).toMatch(/^linear-gradient\(180deg, rgb\(/);
+    expect(presentation.style.background).not.toContain('rgb(255 255 255)');
+    expect(presentation.banner).toContain('linear-gradient');
+  });
+  it('lets a collection name item override the own effect, but not the font', () => {
+    const presentation = profilePresentation({ profileStyle: null, accentColor: null, cosmetics: { name: 'winter-gold', font: 'serif', nameFx: 'neon' } });
+    expect(presentation.className).toContain('profile-font-serif');
+    expect(presentation.className).not.toContain('profile-fx-neon');
+    expect(profilePresentation({ profileStyle: null, accentColor: null, cosmetics: { cardFrom: '#123456' } }).className).not.toContain('profile-card-themed');
   });
 });

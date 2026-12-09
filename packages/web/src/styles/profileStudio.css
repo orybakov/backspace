@@ -52,3 +52,9 @@
   .profile-name-gradient .profile-name { background: none; color: CanvasText; }
   .profile-studio-choice[aria-pressed='true'] { border: 2px solid Highlight; }
 }
+.profile-card-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.profile-card-swatch { width: 34px; height: 34px; border-radius: 10px; border: 1px solid #ffffff22; }
+.profile-card-swatch[aria-pressed='true'] { outline: 2px solid rgb(var(--accent-primary-foreground, var(--accent-primary))); outline-offset: 2px; }
+.profile-card-picker { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; }
+.profile-card-picker input { width: 34px; height: 34px; padding: 0; border: 1px solid #ffffff22; border-radius: 10px; background: none; cursor: pointer; }
+.profile-studio-choices[data-fonts] { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }

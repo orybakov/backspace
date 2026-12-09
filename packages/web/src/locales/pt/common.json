@@ -147,12 +147,10 @@
     "title": "Novidades",
     "ok": "Entendi",
     "items": {
-      "soundboard": "Mesa de sons nas chamadas de voz: oito sons curtos que todos ouvem. Você pode desligar os sons dos outros só para você.",
-      "speaking": "O anel de quem fala e o brilho ao entrar agora usam a cor da sua coleção.",
-      "hats": "Durante eventos todo avatar ganha um acessório sazonal: gorro de Papai Noel agora, sakura na primavera, chapéu de bruxa no Halloween.",
-      "reactions": "A reação que você adiciona sobe flutuando por um instante.",
-      "founder": "Selo de Fundador para todos que chegaram em 2026.",
-      "events": "Dois novos eventos: Summer Neon (julho e agosto) e Halloween (20 de outubro a 3 de novembro)."
+      "cardColors": "Cartão de perfil nas suas duas cores: Configurações, Conta, Estúdio de perfil.",
+      "nameStyle": "Estilos de nome: oito fontes e efeitos (gradiente, brilho, néon, aura).",
+      "gifBanner": "Banners GIF animados: envie um GIF e ele se move no seu cartão.",
+      "badges": "As insígnias no cartão de perfil agora são ícones compactos no canto."
     }
   },
   "desktopPromo": {

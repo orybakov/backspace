@@ -79,7 +79,8 @@
       "founder": "Gründer",
       "since": "Dabei seit {{year}}",
       "frost": "Midnight Frost 2026",
-      "collector": "Sammler"
+      "collector": "Sammler",
+      "more": "{{n}} weitere"
     }
   },
   "activity": {

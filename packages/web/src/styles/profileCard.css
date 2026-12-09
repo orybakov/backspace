@@ -1,0 +1,49 @@
+/* Display-name typefaces (OFL, public/fonts/names/LICENSES.txt). Downloaded only when a visible name uses them. */
+@font-face { font-family: 'BS Name Comfortaa'; src: url('/fonts/names/comfortaa-latin.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'BS Name Comfortaa'; src: url('/fonts/names/comfortaa-cyrillic.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'BS Name Playfair Display'; src: url('/fonts/names/playfair-display-latin.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'BS Name Playfair Display'; src: url('/fonts/names/playfair-display-cyrillic.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'BS Name JetBrains Mono'; src: url('/fonts/names/jetbrains-mono-latin.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'BS Name JetBrains Mono'; src: url('/fonts/names/jetbrains-mono-cyrillic.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'BS Name Unbounded'; src: url('/fonts/names/unbounded-latin.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'BS Name Unbounded'; src: url('/fonts/names/unbounded-cyrillic.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'BS Name Caveat'; src: url('/fonts/names/caveat-latin.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'BS Name Caveat'; src: url('/fonts/names/caveat-cyrillic.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'BS Name Press Start 2P'; src: url('/fonts/names/press-start-2p-latin.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'BS Name Press Start 2P'; src: url('/fonts/names/press-start-2p-cyrillic.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'BS Name Pacifico'; src: url('/fonts/names/pacifico-latin.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'BS Name Pacifico'; src: url('/fonts/names/pacifico-cyrillic.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+.profile-font-rounded .profile-name { font-family: 'BS Name Comfortaa', sans-serif; }
+.profile-font-serif .profile-name { font-family: 'BS Name Playfair Display', Georgia, serif; }
+.profile-font-mono .profile-name { font-family: 'BS Name JetBrains Mono', ui-monospace, monospace; }
+.profile-font-display .profile-name { font-family: 'BS Name Unbounded', sans-serif; }
+.profile-font-hand .profile-name { font-family: 'BS Name Caveat', cursive; }
+.profile-font-pixel .profile-name { font-family: 'BS Name Press Start 2P', ui-monospace, monospace; }
+.profile-font-script .profile-name { font-family: 'BS Name Pacifico', cursive; }
+.profile-font-pixel .profile-name { font-size-adjust: 0.46; line-height: 1.5; font-weight: 400; }
+.profile-font-display .profile-name { font-size-adjust: 0.48; }
+.profile-font-hand .profile-name { font-size-adjust: 0.62; }
+.profile-font-script .profile-name { font-size-adjust: 0.5; font-weight: 400; }
+.profile-fx-gradient .profile-name, .profile-fx-shimmer .profile-name { color: var(--profile-accent); }
+.profile-fx-neon .profile-name { color: #fff; text-shadow: 0 0 2px #fff, 0 0 8px var(--profile-accent), 0 0 18px var(--profile-accent); }
+.profile-fx-glow .profile-name { color: var(--profile-accent); text-shadow: 0 0 10px color-mix(in srgb, var(--profile-accent) 70%, transparent); }
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+  .profile-fx-gradient .profile-name { background: linear-gradient(100deg, var(--profile-accent), #ffe1c2 55%, var(--profile-accent)); background-clip: text; -webkit-background-clip: text; color: transparent; }
+  .profile-fx-shimmer .profile-name { background: linear-gradient(100deg, var(--profile-accent) 0 38%, #fff 50%, var(--profile-accent) 62% 100%) 0 0 / 250% 100%; background-clip: text; -webkit-background-clip: text; color: transparent; animation: profile-name-shimmer 3.2s linear infinite; }
+}
+@keyframes profile-name-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+.profile-fx-neon .profile-name { animation: profile-name-neon 5s steps(1) infinite; }
+@keyframes profile-name-neon { 0%, 46%, 50%, 100% { opacity: 1; } 47%, 49% { opacity: .55; } }
+.profile-card-themed { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--profile-from) 55%, #ffffff 25%); }
+@media (prefers-reduced-motion: reduce) {
+  .profile-fx-shimmer .profile-name, .profile-fx-neon .profile-name { animation: none; }
+}
+@media (forced-colors: active) {
+  .profile-fx-gradient .profile-name, .profile-fx-shimmer .profile-name { background: none; color: CanvasText; }
+  .profile-fx-neon .profile-name, .profile-fx-glow .profile-name { text-shadow: none; }
+}
+.profile-badge-icon[data-badge=admin] { color: #fca5a5; }
+.profile-badge-icon[data-badge=founder] { color: #fcd34d; }
+.profile-badge-icon[data-badge=since] { color: #93c5fd; }
+.profile-badge-icon[data-badge=frost] { color: #a5f3fc; }
+.profile-badge-icon[data-badge=collector] { color: #d8b4fe; }

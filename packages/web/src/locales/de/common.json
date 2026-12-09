@@ -146,12 +146,10 @@
     "title": "Neuigkeiten",
     "ok": "Verstanden",
     "items": {
-      "soundboard": "Geräuschpult in Sprachkanälen: acht kurze Sounds, die alle hören. Sounds anderer kannst du für dich abschalten.",
-      "speaking": "Der Sprechring und das Aufleuchten beim Beitreten haben jetzt die Farbe deiner Kollektion.",
-      "hats": "Während Events trägt jeder Avatar ein saisonales Accessoire: jetzt eine Weihnachtsmütze, im Frühling Sakura, zu Halloween einen Hexenhut.",
-      "reactions": "Eine hinzugefügte Reaktion schwebt kurz nach oben.",
-      "founder": "Gründer-Abzeichen für alle, die 2026 dazugekommen sind.",
-      "events": "Zwei neue Events: Summer Neon (Juli bis August) und Halloween (20. Oktober bis 3. November)."
+      "cardColors": "Profilkarte in zwei eigenen Farben: Einstellungen, Konto, Profilstudio.",
+      "nameStyle": "Namensstile: acht Schriftarten und Effekte (Verlauf, Schimmer, Neonlicht, Leuchten).",
+      "gifBanner": "Animierte GIF-Banner: lade ein GIF hoch und es läuft auf deiner Karte.",
+      "badges": "Abzeichen auf der Profilkarte sind jetzt kompakte Symbole in der Ecke."
     }
   },
   "desktopPromo": {

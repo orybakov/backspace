@@ -69,7 +69,39 @@ export type JoinSound = typeof JOIN_SOUNDS[number];
 export function isJoinSound(value: unknown): value is JoinSound {
   return typeof value === 'string' && (JOIN_SOUNDS as readonly string[]).includes(value);
 }
-export type Cosmetics = { [K in CosmeticSlot]?: Collection['items'][K] } & { sound?: JoinSound };
+/** Display-name typefaces, bundled under `/fonts/names/`. */
+export const NAME_FONTS = ['default', 'rounded', 'serif', 'mono', 'display', 'hand', 'pixel', 'script'] as const;
+export type NameFont = typeof NAME_FONTS[number];
+/** Display-name treatments; a collection name item takes precedence. */
+export const NAME_EFFECTS = ['none', 'gradient', 'shimmer', 'neon', 'glow'] as const;
+export type NameEffect = typeof NAME_EFFECTS[number];
+/** Card theme colours are plain lowercase #rrggbb; anything else is dropped. */
+function isCardColor(value: unknown): value is string {
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/.test(value);
+}
+function isNameFont(value: unknown): value is NameFont {
+  return typeof value === 'string' && value !== 'default' && (NAME_FONTS as readonly string[]).includes(value);
+}
+function isNameEffect(value: unknown): value is NameEffect {
+  return typeof value === 'string' && value !== 'none' && (NAME_EFFECTS as readonly string[]).includes(value);
+}
+export interface CardStyle { cardFrom?: string; cardTo?: string; font?: NameFont; nameFx?: NameEffect }
+export const CARD_STYLE_KEYS = ['cardFrom', 'cardTo', 'font', 'nameFx'] as const;
+const CARD_STYLE_CHECKS: Record<typeof CARD_STYLE_KEYS[number], (value: unknown) => boolean> = {
+  cardFrom: isCardColor, cardTo: isCardColor, font: isNameFont, nameFx: isNameEffect,
+};
+/** Valid card-style fields only; defaults (`default`, `none`) are omitted. */
+export function readCardStyle(raw: unknown): CardStyle {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const record = raw as Record<string, unknown>;
+  return Object.fromEntries(CARD_STYLE_KEYS.filter(key => CARD_STYLE_CHECKS[key](record[key])).map(key => [key, record[key]])) as CardStyle;
+}
+export function sameCardStyle(a: unknown, b: unknown): boolean {
+  const left = readCardStyle(a);
+  const right = readCardStyle(b);
+  return CARD_STYLE_KEYS.every(key => left[key] === right[key]);
+}
+export type Cosmetics = { [K in CosmeticSlot]?: Collection['items'][K] } & { sound?: JoinSound } & CardStyle;
 export const COSMETIC_SLOTS = Object.keys(NEON_REVENANT) as CosmeticSlot[];
 
 export function cosmeticTheme(slot: CosmeticSlot, id: unknown) {
@@ -84,7 +116,9 @@ export function isCosmetics(value: unknown): value is Cosmetics {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   return Object.entries(value).every(([key, id]) => key === 'sound'
     ? isJoinSound(id)
-    : Object.hasOwn(NEON_REVENANT, key) && cosmeticTheme(key as CosmeticSlot, id) !== undefined);
+    : Object.hasOwn(CARD_STYLE_CHECKS, key)
+      ? CARD_STYLE_CHECKS[key as keyof typeof CARD_STYLE_CHECKS](id)
+      : Object.hasOwn(NEON_REVENANT, key) && cosmeticTheme(key as CosmeticSlot, id) !== undefined);
 }
 
 /** Ignore unsupported peer items independently, retaining known slots. */
@@ -97,6 +131,7 @@ export function readCosmetics(raw: unknown): Cosmetics | null {
   const record = raw as Record<string, unknown>;
   const entries: [string, unknown][] = COSMETIC_SLOTS.filter(key => cosmeticTheme(key, record[key])).map(key => [key, record[key]]);
   if (isJoinSound(record.sound)) entries.push(['sound', record.sound]);
+  entries.push(...Object.entries(readCardStyle(record)));
   return entries.length ? Object.fromEntries(entries) as Cosmetics : null;
 }
 

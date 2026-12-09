@@ -44,7 +44,10 @@
       "frame": "Avatar-Rahmen",
       "name": "Namensstil",
       "status": "Statusstil",
-      "decoration": "Dekoration"
+      "decoration": "Dekoration",
+      "cardColors": "Kartenfarben",
+      "font": "Schriftart des Namens",
+      "nameFx": "Namenseffekt"
     },
     "options": {
       "default": "Standard",
@@ -65,7 +68,30 @@
       "stars": "Sterne",
       "grid": "Raster",
       "rings": "Ringe"
-    }
+    },
+    "cardSwatch": "Farben {{from}} und {{to}}",
+    "cardFrom": "Oben",
+    "cardTo": "Unten",
+    "cardClear": "Farben zurücksetzen",
+    "nameFxCollection": "Ein Sammlungsname ist ausgerüstet, daher wird dessen Stil statt des Effekts gezeigt.",
+    "fonts": {
+      "default": "Standard",
+      "rounded": "Rund",
+      "serif": "Mit Serifen",
+      "mono": "Festbreite",
+      "display": "Breit",
+      "hand": "Handschrift",
+      "pixel": "Pixelschrift",
+      "script": "Schreibschrift"
+    },
+    "effects": {
+      "none": "Keiner",
+      "gradient": "Verlauf",
+      "shimmer": "Schimmer",
+      "neon": "Neonlicht",
+      "glow": "Leuchten"
+    },
+    "cardCollection": "Ein Sammlungseffekt ist ausgerüstet und wird über die Kartenfarben gemalt."
   },
   "studio": {
     "title": "Dein Raum. Dein Stil.",
@@ -262,7 +288,8 @@
         "label": "Banner",
         "change": "Banner ändern",
         "uploadFailed": "Banner konnte nicht hochgeladen werden",
-        "cropTitle": "Banner zuschneiden"
+        "cropTitle": "Banner zuschneiden",
+        "gifTooLarge": "Banner-GIF darf höchstens {{mb}} MB groß sein"
       },
       "avatarColor": {
         "label": "Avatarfarbe"

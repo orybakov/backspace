@@ -166,7 +166,8 @@
         "label": "Banner",
         "change": "Alterar banner",
         "uploadFailed": "Falha ao enviar o banner",
-        "cropTitle": "Recortar banner"
+        "cropTitle": "Recortar banner",
+        "gifTooLarge": "O GIF do banner deve ter no máximo {{mb}} MB"
       },
       "avatarColor": {
         "label": "Cor do avatar"
@@ -476,7 +477,10 @@
       "decoration": "Decoração",
       "frame": "Moldura do avatar",
       "name": "Estilo do nome",
-      "status": "Estilo do status"
+      "status": "Estilo do status",
+      "cardColors": "Cores do cartão",
+      "font": "Fonte do nome",
+      "nameFx": "Efeito do nome"
     },
     "hint": "Monte seu cartão pessoal. As alterações ficam na prévia até você salvar.",
     "live": "Ao vivo",
@@ -503,7 +507,30 @@
     "preview": "Prévia ao vivo",
     "publicHint": "É assim que os outros verão seu perfil depois de salvar. As imagens enviadas permanecem quando o estilo é redefinido.",
     "reset": "Redefinir estilo",
-    "title": "Estúdio de perfil"
+    "title": "Estúdio de perfil",
+    "cardSwatch": "Cores {{from}} e {{to}}",
+    "cardFrom": "Topo",
+    "cardTo": "Base",
+    "cardClear": "Redefinir cores",
+    "nameFxCollection": "Um nome de coleção está equipado, então o estilo dele aparece no lugar do efeito.",
+    "fonts": {
+      "default": "Padrão",
+      "rounded": "Arredondada",
+      "serif": "Serifa",
+      "mono": "Monoespaçada",
+      "display": "Larga",
+      "hand": "Manuscrita",
+      "pixel": "Pixelada",
+      "script": "Cursiva"
+    },
+    "effects": {
+      "none": "Nenhum",
+      "gradient": "Gradiente",
+      "shimmer": "Brilho",
+      "neon": "Néon",
+      "glow": "Aura"
+    },
+    "cardCollection": "Um efeito de coleção está equipado e é pintado sobre as cores do cartão."
   },
   "studio": {
     "accent": "Cor de destaque",

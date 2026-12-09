@@ -44,7 +44,10 @@
       "frame": "Avatar frame",
       "name": "Name style",
       "status": "Status style",
-      "decoration": "Decoration"
+      "decoration": "Decoration",
+      "cardColors": "Card colours",
+      "font": "Name font",
+      "nameFx": "Name effect"
     },
     "options": {
       "default": "Original",
@@ -65,7 +68,30 @@
       "stars": "Stars",
       "grid": "Grid",
       "rings": "Rings"
-    }
+    },
+    "cardSwatch": "Colours {{from}} and {{to}}",
+    "cardFrom": "Top",
+    "cardTo": "Bottom",
+    "cardClear": "Reset colours",
+    "nameFxCollection": "A collection name item is equipped, so its style is shown instead of the effect.",
+    "fonts": {
+      "default": "Standard",
+      "rounded": "Rounded",
+      "serif": "Serif",
+      "mono": "Monospace",
+      "display": "Wide",
+      "hand": "Handwritten",
+      "pixel": "Pixel",
+      "script": "Script"
+    },
+    "effects": {
+      "none": "None",
+      "gradient": "Gradient",
+      "shimmer": "Shimmer",
+      "neon": "Neon",
+      "glow": "Glow"
+    },
+    "cardCollection": "A collection effect is equipped and is painted over the card colours."
   },
   "studio": {
     "title": "Make this space yours",
@@ -262,7 +288,8 @@
         "label": "Banner",
         "change": "Change Banner",
         "uploadFailed": "Failed to upload banner",
-        "cropTitle": "Crop Banner"
+        "cropTitle": "Crop Banner",
+        "gifTooLarge": "Banner GIF must be {{mb}} MB or smaller"
       },
       "avatarColor": {
         "label": "Avatar Color"

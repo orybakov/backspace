@@ -83,7 +83,8 @@
       "founder": "Основатель",
       "since": "С нами с {{year}}",
       "frost": "Midnight Frost 2026",
-      "collector": "Коллекционер"
+      "collector": "Коллекционер",
+      "more": "Ещё {{n}}"
     }
   },
   "activity": {

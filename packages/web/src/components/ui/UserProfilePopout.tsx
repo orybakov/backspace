@@ -178,6 +178,7 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
 
       {/* Body */}
       <div className="px-4 pb-4 relative">
+        <ProfileBadges user={user} compact className="absolute right-3 top-2 max-w-[55%] justify-end" />
         {/* Avatar */}
         {/* The picture escalates to the full profile — the card is a preview, and
             clicking the face is the obvious way to ask for the whole thing. It
@@ -207,7 +208,6 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
               {replaceEmojiShortcodes(user.customStatus)}
             </div>
           )}
-          <ProfileBadges user={user} className="mt-2" />
         </div>
 
         {/* Bio */}

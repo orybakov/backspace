@@ -28,19 +28,46 @@ const ICONS: Record<BadgeId, string> = {
   collector: 'M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6-4.5-4.2 6.1-.7L12 3z',
 };
 
-export function ProfileBadges({ user, className = '' }: { user: Parameters<typeof profileBadges>[0]; className?: string }) {
+/** Icon-only row for compact cards: past this many, the rest fold into a "+N" chip. */
+const COMPACT_LIMIT = 4;
+
+export function ProfileBadges({ user, className = '', compact = false }: { user: Parameters<typeof profileBadges>[0]; className?: string; compact?: boolean }) {
   const { t } = useTranslation('social');
   const badges = profileBadges(user);
   if (badges.length === 0) return null;
+  const label = (badge: typeof badges[number]) => t(`profile.badges.${badge.id}`, { year: badge.year });
+  const icon = (id: BadgeId, size: string) => (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className={size} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d={ICONS[id]} />
+    </svg>
+  );
+  if (compact) {
+    const shown = badges.length > COMPACT_LIMIT ? badges.slice(0, COMPACT_LIMIT - 1) : badges;
+    const rest = badges.slice(shown.length);
+    return (
+      <ul className={`profile-badges profile-badges-compact flex flex-wrap items-center gap-1 ${className}`} aria-label={t('profile.badges.label')}>
+        {shown.map(badge => (
+          <li key={badge.id} data-badge={badge.id} title={label(badge)} aria-label={label(badge)}
+            className="profile-badge-icon inline-flex h-6 w-6 items-center justify-center rounded-md border border-white/10 bg-black/25 text-txt-secondary">
+            {icon(badge.id, 'h-3.5 w-3.5')}
+          </li>
+        ))}
+        {rest.length > 0 && (
+          <li title={rest.map(label).join(', ')} aria-label={`${t('profile.badges.more', { n: rest.length })}: ${rest.map(label).join(', ')}`} data-badge="more"
+            className="inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-white/10 bg-black/25 px-1 text-[11px] font-semibold text-txt-secondary">
+            +{rest.length}
+          </li>
+        )}
+      </ul>
+    );
+  }
   return (
     <ul className={`profile-badges flex flex-wrap gap-1.5 ${className}`} aria-label={t('profile.badges.label')}>
       {badges.map(badge => (
         <li key={badge.id} data-badge={badge.id}
           className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[11px] font-medium text-txt-secondary">
-          <svg aria-hidden="true" viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-            <path d={ICONS[badge.id]} />
-          </svg>
-          {t(`profile.badges.${badge.id}`, { year: badge.year })}
+          {icon(badge.id, 'h-3 w-3')}
+          {label(badge)}
         </li>
       ))}
     </ul>

@@ -81,7 +81,8 @@
       "founder": "Fundador",
       "since": "Com a gente desde {{year}}",
       "frost": "Midnight Frost 2026",
-      "collector": "Colecionador"
+      "collector": "Colecionador",
+      "more": "Mais {{n}}"
     }
   },
   "activity": {

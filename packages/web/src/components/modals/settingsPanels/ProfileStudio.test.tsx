@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { DEFAULT_PROFILE_STYLE, type ProfileStyle, type User } from '@backspace/shared';
+import { DEFAULT_PROFILE_STYLE, type CardStyle, type ProfileStyle, type User } from '@backspace/shared';
 import { ProfileStudio } from './ProfileStudio';
 import { useInterfaceScaleStore } from '../../../stores/interfaceScaleStore';
 
@@ -16,8 +16,10 @@ const saved: ProfileStyle = { ...DEFAULT_PROFILE_STYLE, background: 'ocean', fra
 const change = vi.fn();
 function Workbench() {
   const [draft, setDraft] = useState<ProfileStyle | null>(saved);
+  const [card, setCard] = useState<CardStyle>({});
   return <>
-    <ProfileStudio user={user} style={draft} onChange={next => { change(next); setDraft(next); }} onReset={() => setDraft(null)}
+    <ProfileStudio user={user} style={draft} onChange={next => { change(next); setDraft(next); }} onReset={() => { setDraft(null); setCard({}); }}
+      card={card} onCardChange={setCard}
       bannerSrc={null} bannerFallback="#123456" avatarSrc={null}>
       <input aria-label="Existing bio control" defaultValue={user.bio ?? ''} />
     </ProfileStudio>
@@ -91,5 +93,20 @@ describe('Profile Studio workbench', () => {
     expect(within(screen.getByRole('group', { name: 'Background' })).getByRole('button', { name: 'Aurora' })).toHaveFocus();
     await keyboard.keyboard('{Enter}');
     expect(document.querySelector('[data-profile-preview]')!.className).toContain('profile-bg-aurora');
+  });
+  it('previews own card colours, name font and effect without saving', () => {
+    render(<Workbench />);
+    const preview = document.querySelector('[data-profile-preview]')!;
+    fireEvent.click(within(screen.getByRole('group', { name: 'Card colours' })).getByRole('button', { name: 'Colours #eb459e and #3b1a5a' }));
+    expect(preview.className).toContain('profile-card-themed');
+    fireEvent.click(within(screen.getByRole('group', { name: 'Name font' })).getByRole('button', { name: 'Pixel' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Name effect' })).getByRole('button', { name: 'Neon' }));
+    expect(preview.className).toContain('profile-font-pixel');
+    expect(preview.className).toContain('profile-fx-neon');
+    fireEvent.click(screen.getByRole('button', { name: 'Reset colours' }));
+    expect(preview.className).not.toContain('profile-card-themed');
+    fireEvent.click(screen.getByRole('button', { name: 'Reset styling' }));
+    expect(preview.className).not.toContain('profile-font-pixel');
+    expect(change).not.toHaveBeenCalled();
   });
 });

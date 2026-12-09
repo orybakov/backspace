@@ -146,12 +146,10 @@
     "title": "What's new",
     "ok": "Got it",
     "items": {
-      "soundboard": "Soundboard in voice calls: eight short sounds everyone hears. You can turn other people's sounds off for yourself.",
-      "speaking": "The speaking ring and the join glow now take the colour of your collection.",
-      "hats": "During events every avatar gets a seasonal accessory: a Santa hat now, sakura in spring, a witch hat at Halloween.",
-      "reactions": "A reaction you add briefly floats up.",
-      "founder": "Founder badge for everyone who joined in 2026.",
-      "events": "Two new events: Summer Neon (July to August) and Halloween (20 October to 3 November)."
+      "cardColors": "Profile card in your own two colours: pick them in Settings, Account, Profile Studio.",
+      "nameStyle": "Name styles: eight fonts and effects (gradient, shimmer, neon, glow).",
+      "gifBanner": "Animated GIF banners: upload a GIF and it plays on your card.",
+      "badges": "Badges on the profile card are now compact icons in the corner."
     }
   },
   "desktopPromo": {

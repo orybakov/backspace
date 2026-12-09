@@ -14,7 +14,7 @@ import { api } from '../../../api/client';
 import { useTransferStore } from '../../../stores/transferStore';
 import { waitForTransferAttachment } from '../../../utils/waitForTransfer';
 import { getAvatarGradient, adjustColor, mutedGradient, AVATAR_GRADIENT_MAP, BANNER_COLOR_PRESETS } from '../../../utils/gradients';
-import { AVATAR_COLORS, detachedHomeOf, sameProfileStyle, type ProfileStyle, type UpdateUserRequest } from '@backspace/shared';
+import { AVATAR_COLORS, CARD_STYLE_KEYS, detachedHomeOf, readCardStyle, readCosmetics, sameCardStyle, sameProfileStyle, type CardStyle, type ProfileStyle, type UpdateUserRequest } from '@backspace/shared';
 import { PASSWORD_MIN_LENGTH } from '@backspace/shared/src/constants';
 import type { User, ChosenUserStatus, AvatarColor } from '@backspace/shared';
 import { ProfileStudio } from './ProfileStudio';
@@ -39,6 +39,7 @@ export function AccountPanel() {
   const [avatarColorState, setAvatarColorState] = useState<AvatarColor | null>(user?.avatarColor ?? null);
   const [customHex, setCustomHex] = useState(user?.accentColor ?? '');
   const [profileStyle, setProfileStyle] = useState<ProfileStyle | null>(user?.profileStyle ?? null);
+  const [card, setCard] = useState<CardStyle>(() => readCardStyle(user?.cosmetics));
   const savedUser = useRef(user);
   const previousSavedStatus = useRef(savedStatus);
 
@@ -80,6 +81,7 @@ export function AccountPanel() {
     setAvatarColorState(draft => changedAccount || draft === (previous?.avatarColor ?? null) ? user.avatarColor ?? null : draft);
     setCustomHex(draft => changedAccount || draft === (previous?.accentColor ?? '') ? user.accentColor ?? '' : draft);
     setProfileStyle(draft => changedAccount || sameProfileStyle(draft, previous?.profileStyle) ? user.profileStyle ?? null : draft);
+    setCard(draft => changedAccount || sameCardStyle(draft, previous?.cosmetics) ? readCardStyle(user.cosmetics) : draft);
     // Clear uploads only on account switch or confirmation of our own save.
     // An unrelated user_updated never cancels a crop/upload preview.
     if (changedAccount) { avatarOpRef.current++; setUploadingAvatar(false); setPresetsOpen(false); }
@@ -176,7 +178,8 @@ export function AccountPanel() {
     avatarColorState !== (user.avatarColor ?? null) ||
     avatarFilename !== null ||
     bannerFilename !== null ||
-    !sameProfileStyle(profileStyle, user.profileStyle);
+    !sameProfileStyle(profileStyle, user.profileStyle) ||
+    !sameCardStyle(card, user.cosmetics);
 
   // Compute banner display
   const currentBannerUrl = user.banner
@@ -218,6 +221,13 @@ export function AccountPanel() {
   const handleBannerSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    // As with avatars: cropping would freeze an animated GIF, so it goes up unchanged.
+    if (file.type === 'image/gif') {
+      if (bannerInputRef.current) bannerInputRef.current.value = '';
+      if (file.size > ANIMATED_AVATAR_MAX_BYTES) { setError(t('settings:account.profile.banner.gifTooLarge', { mb: ANIMATED_AVATAR_MAX_BYTES / 1024 / 1024 })); return; }
+      void handleBannerCropComplete(file);
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => setBannerCropSrc(reader.result as string);
     reader.readAsDataURL(file);
@@ -268,7 +278,7 @@ export function AccountPanel() {
     const previewUrl = URL.createObjectURL(blob);
     setBannerPreview(previewUrl);
     setBannerCropSrc(null);
-    const file = new File([blob], 'banner.webp', { type: blob.type || 'image/webp' });
+    const file = new File([blob], blob.type === 'image/gif' ? 'banner.gif' : 'banner.webp', { type: blob.type || 'image/webp' });
     setUploadingBanner(true);
     try {
       const tid = await useTransferStore.getState().startUpload(file, { tray: false });
@@ -311,6 +321,12 @@ export function AccountPanel() {
       if (avatarFilename !== null) updates.avatar = avatarFilename;
       if (bannerFilename !== null) updates.banner = bannerFilename;
       if (!sameProfileStyle(profileStyle, user.profileStyle)) updates.profileStyle = profileStyle;
+      if (!sameCardStyle(card, user.cosmetics)) {
+        // Card style shares the cosmetics record with Collectibles: keep the latest equipped items.
+        const equipped: Record<string, unknown> = { ...readCosmetics(useAuthStore.getState().user?.cosmetics ?? user.cosmetics) };
+        for (const key of CARD_STYLE_KEYS) delete equipped[key];
+        updates.cosmetics = readCosmetics({ ...equipped, ...card });
+      }
 
       await updateProfile(updates);
       const saved = useAuthStore.getState().user;
@@ -357,6 +373,7 @@ export function AccountPanel() {
 
   const handleReset = () => {
     setProfileStyle(user.profileStyle ?? null);
+    setCard(readCardStyle(user.cosmetics));
     setDisplayName(user.displayName ?? '');
     setCustomStatus(user.customStatus ?? '');
     setStatus(savedStatus);
@@ -411,7 +428,8 @@ export function AccountPanel() {
         <ProfileStudio
           user={{ ...user, displayName: effectiveDisplayName, customStatus, status, bio, accentColor, avatarColor: effectiveAvatarColor }}
           style={profileStyle} onChange={setProfileStyle}
-          onReset={() => { setProfileStyle(null); setAccentColor(null); setCustomHex(''); setAvatarColorState(null); }}
+          card={card} onCardChange={setCard}
+          onReset={() => { setProfileStyle(null); setCard({}); setAccentColor(null); setCustomHex(''); setAvatarColorState(null); }}
           bannerSrc={displayBannerSrc} bannerFallback={bannerFallback}
           avatarSrc={displayAvatarSrc}
         >
