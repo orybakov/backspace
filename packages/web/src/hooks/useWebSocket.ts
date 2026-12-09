@@ -1,3 +1,4 @@
+import { useEmojiStore } from '../stores/emojiStore';
 import { receiveChannelPoke } from '../components/chat/channelPoke';
 import { useChannelPokeStore } from '../stores/channelPokeStore';
 import { applySpaceMemberUpdate } from '../stores/spaceMemberUpdates';
@@ -1328,6 +1329,9 @@ function handleEvent(origin: string, event: ServerEvent, readyAlreadyDelivered =
       break;
     }
 
+    case 'space_emojis_updated':
+      useEmojiStore.getState().setEmojis(event.spaceId, event.emojis);
+      break;
     case 'space_updated': {
       if (!isHome && event.space.icon) {
         event.space.icon = resolveAssetUrl(event.space.icon, origin) ?? event.space.icon;

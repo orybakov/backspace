@@ -1,3 +1,4 @@
+import type { SpaceEmoji } from '@backspace/shared/src/emojis';
 import type { PersonalSticker } from '@backspace/shared/src/stickers';
 import { isErrorCode, type ErrorCode, type ErrorDetails } from '@backspace/shared/src/errors';
 import type {
@@ -439,6 +440,13 @@ export class BackspaceApiClient {
     };
   };
 
+  spaceEmojis: {
+    list: (spaceId: string) => Promise<SpaceEmoji[]>;
+    upload: (spaceId: string, name: string, image: string) => Promise<SpaceEmoji>;
+    rename: (spaceId: string, id: string, name: string) => Promise<SpaceEmoji>;
+    remove: (spaceId: string, id: string) => Promise<{ success: boolean }>;
+  };
+
   stickers: {
     list: () => Promise<PersonalSticker[]>;
     upload: (data: { name: string; image: string }) => Promise<PersonalSticker>;
@@ -529,6 +537,13 @@ export class BackspaceApiClient {
       const messages = await response.json() as T[];
       return { messages, forward };
     }
+    const emojiPath = (spaceId: string) => `/spaces/${encodeURIComponent(spaceId)}/emojis`;
+    this.spaceEmojis = {
+      list: (spaceId) => request('GET', emojiPath(spaceId)),
+      upload: (spaceId, name, image) => request('POST', emojiPath(spaceId), { name, image }),
+      rename: (spaceId, id, name) => request('PATCH', `${emojiPath(spaceId)}/${encodeURIComponent(id)}`, { name }),
+      remove: (spaceId, id) => request('DELETE', `${emojiPath(spaceId)}/${encodeURIComponent(id)}`),
+    };
     this.stickers = {
       list: () => request('GET', '/stickers'),
       upload: (data) => request('POST', '/stickers', data),

@@ -16,3 +16,7 @@ describe('sticker message text', () => {
     expect(messageTextForPreview('hello')).toBe('hello');
   });
 });
+
+it('uses the custom emoji name in plain previews', () => {
+  expect(messageTextForPreview(`hi <:hello:https://chat.test/api/emojis/assets/${'a'.repeat(64)}.webp>`)).toBe('hi :hello:');
+});

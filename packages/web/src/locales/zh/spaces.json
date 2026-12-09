@@ -1,4 +1,13 @@
 {
+  "emojis": {
+    "title": "表情",
+    "upload": "上传表情",
+    "size": "图片大小不能超过 512 KB",
+    "invalidName": "使用 2–32 个字母、数字或下划线",
+    "confirm": "删除 :{{name}}:？",
+    "name": "名称",
+    "remove": "删除"
+  },
   "create": {
     "title": "创建空间",
     "icon": {

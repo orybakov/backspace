@@ -1,3 +1,4 @@
+import { SpaceEmojisPanel } from './SpaceEmojisPanel';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFormatters } from '../../i18n/formatters';
@@ -597,9 +598,9 @@ function JoinRequestsSection({ spaceId }: { spaceId: string }) {
   );
 }
 
-type SpaceSettingsTab = 'overview' | 'discovery' | 'members' | 'roles' | 'bans';
+type SpaceSettingsTab = 'overview' | 'discovery' | 'members' | 'roles' | 'bans' | 'emojis';
 
-const SPACE_SETTINGS_TABS: readonly SpaceSettingsTab[] = ['overview', 'discovery', 'members', 'roles', 'bans'];
+const SPACE_SETTINGS_TABS: readonly SpaceSettingsTab[] = ['overview', 'discovery', 'members', 'roles', 'bans', 'emojis'];
 
 function isSpaceSettingsTab(value: unknown): value is SpaceSettingsTab {
   return typeof value === 'string' && (SPACE_SETTINGS_TABS as readonly string[]).includes(value);
@@ -623,6 +624,7 @@ export function SpaceSettingsModal() {
   const mySpacePerms = currentSpaceId ? spacePermissions.get(currentSpaceId) : undefined;
   const canManageSpace = hasPermissionBit(mySpacePerms, PermissionBits.MANAGE_SPACE);
   const canManageRoles = hasPermissionBit(mySpacePerms, PermissionBits.MANAGE_ROLES);
+  const canManageEmojis = hasPermissionBit(mySpacePerms, PermissionBits.MANAGE_EXPRESSIONS);
   const canBanMembers = hasPermissionBit(mySpacePerms, PermissionBits.BAN_MEMBERS);
 
   // Reset tab and mobile view when modal opens. A caller may name the tab
@@ -638,6 +640,7 @@ export function SpaceSettingsModal() {
       members: true,
       roles: canManageRoles,
       bans: canBanMembers,
+      emojis: canManageEmojis,
     };
     const deepLinked = isSpaceSettingsTab(requestedTab) && allowed[requestedTab];
     setTab(deepLinked ? requestedTab : 'overview');
@@ -693,6 +696,7 @@ export function SpaceSettingsModal() {
             {canManageRoles && (
               <button onClick={() => handleTabClick('roles')} className={tabClass('roles')}>{t('spaces:settings.nav.tabs.roles')}</button>
             )}
+            {canManageEmojis && <button onClick={() => handleTabClick('emojis')} className={tabClass('emojis')}>{t('spaces:emojis.title')}</button>}
             {canBanMembers && (
               <button onClick={() => handleTabClick('bans')} className={tabClass('bans')}>{t('spaces:settings.nav.tabs.bans')}</button>
             )}
@@ -730,7 +734,8 @@ export function SpaceSettingsModal() {
               {canManageRoles && (
                 <button onClick={() => handleTabClick('roles')} className={tabClass('roles')}>{t('spaces:settings.nav.tabs.roles')}</button>
               )}
-              {canBanMembers && (
+              {canManageEmojis && <button onClick={() => handleTabClick('emojis')} className={tabClass('emojis')}>{t('spaces:emojis.title')}</button>}
+            {canBanMembers && (
                 <button onClick={() => handleTabClick('bans')} className={tabClass('bans')}>{t('spaces:settings.nav.tabs.bans')}</button>
               )}
             </div>
@@ -759,6 +764,7 @@ export function SpaceSettingsModal() {
                 {tab === 'discovery' && canManageSpace && <DiscoveryPanel spaceId={currentSpaceId} />}
                 {tab === 'members' && <MembersPanel spaceId={currentSpaceId} />}
                 {tab === 'roles' && canManageRoles && <RolesPanel spaceId={currentSpaceId} />}
+                {tab === 'emojis' && canManageEmojis && <SpaceEmojisPanel key={currentSpaceId} spaceId={currentSpaceId} />}
                 {tab === 'bans' && canBanMembers && <BansPanel spaceId={currentSpaceId} />}
               </SettingsPanelSuspense>
             </div>

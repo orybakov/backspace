@@ -1,3 +1,4 @@
+import { plainTextForEmojis } from '@backspace/shared/src/emojis';
 import { stickerUrl } from '@backspace/shared/src/stickers';
 import i18n from '../i18n';
 
@@ -19,5 +20,5 @@ export function isStickerMessage(content: string | null | undefined): boolean {
  * returned as it is.
  */
 export function messageTextForPreview(content: string): string {
-  return isStickerMessage(content) ? i18n.t('chat:stickers.sticker') : content;
+  return isStickerMessage(content) ? i18n.t('chat:stickers.sticker') : plainTextForEmojis(content);
 }

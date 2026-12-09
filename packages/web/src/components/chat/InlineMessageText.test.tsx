@@ -57,3 +57,12 @@ describe('InlineMessageText', () => {
     expect(container.textContent).toBe('Sticker');
   });
 });
+
+describe('InlineMessageText custom emoji', () => {
+  it('renders a valid token as an image and leaves code as written', () => {
+    const token = `<:hello:https://chat.test/api/emojis/assets/${'a'.repeat(64)}.webp>`;
+    const { container } = render(<InlineMessageText channelId="c" content={`${token} \`${token}\``} />);
+    expect(container.querySelectorAll('img')).toHaveLength(1);
+    expect(container.textContent).toContain(`\`${token}\``);
+  });
+});

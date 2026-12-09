@@ -1,3 +1,4 @@
+import { plainTextForEmojis } from '@backspace/shared/src/emojis';
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useChatStore, addedRealtimeMessageEvents } from '../stores/chatStore';
@@ -94,7 +95,7 @@ export function NotificationController() {
           const body = isStickerMessage(message.content)
             ? i18n.t('chat:stickers.sticker')
             : message.content
-              ? replaceEmojiShortcodesInMarkdownSource(message.content).replace(/[*_~`>#\-\[\]]/g, '').slice(0, 100)
+              ? replaceEmojiShortcodesInMarkdownSource(plainTextForEmojis(message.content)).replace(/[*_~`>#\-\[\]]/g, '').slice(0, 100)
               : i18n.t('chat:notification.attachmentOnly');
           // The event's channel id is the one the message was filed under; a
           // DM message has no `channelId` of its own (it has `dmChannelId`).

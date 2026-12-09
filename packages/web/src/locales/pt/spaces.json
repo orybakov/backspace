@@ -1,4 +1,13 @@
 {
+  "emojis": {
+    "title": "Emojis",
+    "upload": "Enviar emojis",
+    "size": "As imagens devem ter até 512 KB",
+    "invalidName": "Use 2–32 letras, números ou sublinhados",
+    "confirm": "Excluir :{{name}}:?",
+    "name": "Nome",
+    "remove": "Excluir"
+  },
   "create": {
     "title": "Criar um espaço",
     "icon": {

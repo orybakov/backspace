@@ -1,4 +1,13 @@
 {
+  "emojis": {
+    "title": "Emojis",
+    "upload": "Emoji hochladen",
+    "size": "Bilder dürfen höchstens 512 KB groß sein",
+    "invalidName": "2–32 Buchstaben, Ziffern oder Unterstriche verwenden",
+    "confirm": ":{{name}}: löschen?",
+    "name": "Emoji-Name",
+    "remove": "Löschen"
+  },
   "create": {
     "title": "Space erstellen",
     "icon": {

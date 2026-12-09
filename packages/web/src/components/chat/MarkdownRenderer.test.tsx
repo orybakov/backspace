@@ -178,3 +178,13 @@ describe('MarkdownRenderer', () => {
     expect(container.textContent).toBe('at 10:30:00 on fe80::a:b:c:d');
   });
 });
+
+it('renders custom emoji without autolinking the asset, preserving code and invalid tokens', () => {
+  const token = `<:hello:https://chat.test/api/emojis/assets/${'a'.repeat(64)}.webp>`;
+  const invalid = '<:hello:https://chat.test/nope>';
+  const { container } = render(<MarkdownRenderer content={`**${token}** ${invalid} \`${token}\``} />);
+  expect(container.querySelector('strong img')?.getAttribute('alt')).toBe(':hello:');
+  expect(container.querySelector('code')?.textContent).toBe(token);
+  expect(container.textContent).toContain(invalid);
+  expect(container.querySelectorAll('a')).toHaveLength(0);
+});

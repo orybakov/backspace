@@ -1,3 +1,6 @@
+import { emojiSegmenter } from "../../i18n/formatters";
+import { parseCustomEmojiTokens } from '@backspace/shared/src/emojis';
+import { CustomEmoji } from './CustomEmoji';
 import React, { createContext, useContext } from 'react';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -19,6 +22,8 @@ interface MdastNode {
   type: string;
   lang?: string | null;
   children?: MdastNode[];
+  value?: string;
+  url?: string;
 }
 
 function remarkDefaultCodeLang() {
@@ -64,6 +69,7 @@ function preprocessMentions(raw: string): string {
 // Internal mention schemes reach the badge renderer; neither opens an external URL.
 
 function urlTransform(url: string): string {
+  if (url.startsWith('custom-emoji:')) return url;
   if (url.startsWith('mention://') || url.startsWith('mass-mention://')) return url;
   return defaultUrlTransform(url);
 }
@@ -148,6 +154,10 @@ function buildComponents(): Components {
     // remark-parse autolinks <@userId> into mailto:@userId before plugins run,
     // so we intercept that pattern here instead of using a remark plugin.
     a: ({ href, children }) => {
+      if (href?.startsWith('custom-emoji:')) {
+        const part = parseCustomEmojiTokens(decodeURIComponent(href.slice(13)))[0];
+        if (part?.type === 'emoji') return <CustomEmoji name={part.name} url={part.url} />;
+      }
       if (href?.startsWith('mass-mention://')) {
         return <ChannelMassMentionBadge target={href.slice('mass-mention://'.length)} />;
       }
@@ -261,10 +271,37 @@ interface MarkdownRendererProps {
 
 export const MarkdownRenderer = React.memo(function MarkdownRenderer({ content, channelId = null }: MarkdownRendererProps) {
   useEmojiShortcodeNames();
+  const parts = parseCustomEmojiTokens(content);
+  const segmenter = emojiSegmenter;
+  const native = parts.flatMap(p => p.type === 'text' ? Array.from(segmenter.segment(p.text), x => x.segment).filter(x => x.trim()) : []);
+  const count = native.length + parts.filter(p => p.type === 'emoji').length;
+  if (count >= 1 && count <= 27 && native.every(x => /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u.test(x))) {
+    return <span style={{ fontSize: 48 }}>{parts.map((p, i) => p.type === 'emoji' ? <CustomEmoji key={i} name={p.name} url={p.url} size={48} /> : p.text)}</span>;
+  }
+  const tokens: string[] = [];
+  let prefix = 'CUSTOMEMOJIPLACEHOLDER';
+  while (content.includes(prefix)) prefix += 'X';
+  const source = preprocessMentions(content.replace(/<:[^<>]*>/g, token => `${prefix}${tokens.push(token) - 1}END`));
+  const pattern = new RegExp(`${prefix}(\\d+)END`, 'g');
+  const restore = (value: string) => value.replace(pattern, (_, i: string) => tokens[Number(i)] ?? '');
+  function remarkCustomEmojis() {
+    return (tree: MdastNode) => {
+      function visit(node: MdastNode) {
+        if (node.value !== undefined) node.value = restore(node.value);
+        if (!node.children) return;
+        node.children = node.children.flatMap(child => {
+          visit(child);
+          if (child.type !== 'text' || !child.value) return [child];
+          return parseCustomEmojiTokens(child.value).map(p => p.type === 'emoji' ? { type: 'link', url: `custom-emoji:${p.raw}`, children: [{ type: 'text', value: `:${p.name}:` }] } : { type: 'text', value: p.text });
+        });
+      }
+      visit(tree);
+    };
+  }
   return (
     <MentionChannelContext.Provider value={channelId}>
-      <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS} urlTransform={urlTransform}>
-        {preprocessMentions(content)}
+      <ReactMarkdown remarkPlugins={[...REMARK_PLUGINS, remarkCustomEmojis]} components={MARKDOWN_COMPONENTS} urlTransform={urlTransform}>
+        {source}
       </ReactMarkdown>
     </MentionChannelContext.Provider>
   );

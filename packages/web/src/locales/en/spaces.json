@@ -1,4 +1,13 @@
 {
+  "emojis": {
+    "title": "Emoji",
+    "upload": "Upload emoji",
+    "size": "Images must be at most 512 KB",
+    "invalidName": "Use 2–32 letters, digits or underscores",
+    "confirm": "Delete :{{name}}:?",
+    "name": "Name",
+    "remove": "Delete"
+  },
   "create": {
     "title": "Create a Space",
     "icon": {
