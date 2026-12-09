@@ -10,6 +10,7 @@ import { useInstanceUpdateBadge } from '../../hooks/useInstanceUpdateBadge';
 import { useHubUpdateState } from '../../hooks/useHubUpdateState';
 import { BackspaceMark } from '../projectHub/BackspaceMark';
 import { HubUpdateDot } from '../projectHub/HubUpdateDot';
+import { NewDot, SETTINGS_FEATURES, useAnyNewFeature } from '../ui/NewBadge';
 
 /**
  * A row on the You screen. `badge` is drawn at the trailing edge, before the
@@ -31,6 +32,7 @@ export function MobileYouScreen() {
   const logout = useAuthStore((s) => s.logout);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const updateBadge = useInstanceUpdateBadge();
+  const settingsHaveNew = useAnyNewFeature(SETTINGS_FEATURES);
   const hubUpdate = useHubUpdateState();
 
   if (!user) return null;
@@ -99,6 +101,7 @@ export function MobileYouScreen() {
           {updateBadge && (
             <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-accent-amber" />
           )}
+          {!updateBadge && settingsHaveNew && <NewDot className="top-0.5 right-0.5" />}
         </button>
       </header>
 

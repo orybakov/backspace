@@ -33,6 +33,7 @@ import { BackspaceMark } from '../projectHub/BackspaceMark';
 import { HubUpdateDot } from '../projectHub/HubUpdateDot';
 import { DropdownItem } from '../modals/settingsPanels/_shared/SettingsPickerPrimitives';
 import type { UserSettingsTab } from '../modals/UserSettings';
+import { NewDot, SETTINGS_FEATURES, useAnyNewFeature } from '../ui/NewBadge';
 import { ChannelMutedIndicator } from '../notifications/ChannelMutedIndicator';
 
 export function ChannelSidebar() {
@@ -886,6 +887,7 @@ function UserAreaPanel({
   const setInputDevice = useVoiceStore((s) => s.setInputDevice);
   const setOutputDevice = useVoiceStore((s) => s.setOutputDevice);
   const updateBadge = useInstanceUpdateBadge();
+  const settingsHaveNew = useAnyNewFeature(SETTINGS_FEATURES);
   const shownStatus = useShownStatus(user, '', user.status);
 
   // Shared hook drives lists, permission state, and live devicechange refresh.
@@ -1251,6 +1253,7 @@ function UserAreaPanel({
             {updateBadge && (
               <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-accent-amber" />
             )}
+            {!updateBadge && settingsHaveNew && <NewDot className="top-0.5 right-0.5" />}
           </button>
         </div>
       </div>
