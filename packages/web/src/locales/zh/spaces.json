@@ -453,6 +453,7 @@
       "moveMembers": "移动成员",
       "stream": "视频推流",
       "disconnectMembers": "断开成员连接",
+      "manageExpressions": "管理表情和贴纸",
       "mentionEveryone": "提及 @everyone、@here 和身份组"
     },
     "tristate": {

@@ -462,6 +462,7 @@
       "moveMembers": "Перемещение участников",
       "stream": "Трансляция",
       "disconnectMembers": "Отключение участников",
+      "manageExpressions": "Управлять эмодзи и стикерами",
       "mentionEveryone": "Упоминать @everyone, @here и роли"
     },
     "tristate": {

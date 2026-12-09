@@ -459,6 +459,7 @@
       "moveMembers": "Mover membros",
       "stream": "Transmitir",
       "disconnectMembers": "Desconectar membros",
+      "manageExpressions": "Gerenciar emojis e figurinhas",
       "mentionEveryone": "Mencionar @everyone, @here e cargos"
     },
     "tristate": {

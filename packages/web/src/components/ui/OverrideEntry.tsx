@@ -33,6 +33,7 @@ export function usePermissionNames(): Record<PermissionKey, string> {
     SEND_MESSAGES: t('spaces:permissions.names.sendMessages'),
     MANAGE_MESSAGES: t('spaces:permissions.names.manageMessages'),
     ATTACH_FILES: t('spaces:permissions.names.attachFiles'),
+    MANAGE_EXPRESSIONS: t('spaces:permissions.names.manageExpressions'),
     MENTION_EVERYONE: t('spaces:permissions.names.mentionEveryone'),
     READ_MESSAGE_HISTORY: t('spaces:permissions.names.readMessageHistory'),
     ADD_REACTIONS: t('spaces:permissions.names.addReactions'),

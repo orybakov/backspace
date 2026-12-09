@@ -277,6 +277,13 @@ export const ERROR_CODES = [
   'sticker_not_found',
   'sticker_collection_full',
   'sticker_name_invalid',
+
+  // Space emoji
+  'emoji_invalid_image',
+  'emoji_name_invalid',
+  'emoji_name_taken',
+  'emoji_limit_reached',
+  'emoji_not_found',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

@@ -456,6 +456,7 @@
       "moveMembers": "Mitglieder verschieben",
       "stream": "Streamen",
       "disconnectMembers": "Mitglieder trennen",
+      "manageExpressions": "Emojis und Sticker verwalten",
       "mentionEveryone": "@everyone, @here und Rollen erwähnen"
     },
     "tristate": {

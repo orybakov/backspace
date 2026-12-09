@@ -456,6 +456,7 @@
       "moveMembers": "Move Members",
       "stream": "Stream",
       "disconnectMembers": "Disconnect Members",
+      "manageExpressions": "Manage Expressions",
       "mentionEveryone": "Mention @everyone, @here and Roles"
     },
     "tristate": {
