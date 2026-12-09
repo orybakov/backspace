@@ -63,6 +63,10 @@
     "noSpaces": "Nenhum espaço em comum"
   },
   "profile": {
+    "games": {
+      "title": "Coleção de jogos",
+      "hint": "Lista pública dos seus jogos favoritos. Adicione títulos manualmente (até {{max}}, com {{length}} caracteres cada)."
+    },
     "tabs": {
       "about": "Sobre",
       "mutualFriends": "Amigos em comum",

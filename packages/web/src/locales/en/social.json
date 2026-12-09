@@ -61,6 +61,10 @@
     "noSpaces": "No mutual spaces"
   },
   "profile": {
+    "games": {
+      "title": "Game collection",
+      "hint": "Public list of your favorite games. Add titles manually (up to {{max}}, {{length}} characters each)."
+    },
     "tabs": {
       "about": "About",
       "mutualFriends": "Mutual Friends",

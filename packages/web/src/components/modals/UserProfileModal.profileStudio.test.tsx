@@ -1,4 +1,4 @@
-import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PROFILE_STYLE, type User } from '@backspace/shared';
@@ -22,6 +22,15 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); useUIStore.getState().closeModal(); useSpaceStore.setState({ userViews: new Map() }); });
 describe('public Profile Studio modal real-store integration', () => {
+  it('shows public game titles only while the collection is nonempty', async () => {
+    vi.spyOn(api.users, 'get').mockResolvedValue({ ...native, cosmetics: { games: ['Portal 2'] } });
+    useUIStore.getState().openModal('userProfile', { userId: native.id, user: native });
+    render(<MemoryRouter><UserProfileModal /></MemoryRouter>);
+    await waitFor(() => expect(screen.getByText('Portal 2')).toBeTruthy());
+    expect(screen.getByText('Game collection')).toBeTruthy();
+    act(() => { useSpaceStore.getState().upsertUserView({ ...native, cosmetics: null }, ''); });
+    expect(screen.queryByText('Game collection')).toBeNull();
+  });
   it('refreshes stale native Discover snapshot and reacts to canonical WS style/reset', async () => {
     const get = vi.spyOn(api.users, 'get').mockResolvedValue({ ...native, profileStyle: style });
     useUIStore.getState().openModal('userProfile', { userId: native.id, user: native });

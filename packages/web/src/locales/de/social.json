@@ -61,6 +61,10 @@
     "noSpaces": "Keine gemeinsamen Spaces"
   },
   "profile": {
+    "games": {
+      "title": "Spielesammlung",
+      "hint": "Öffentliche Liste deiner Lieblingsspiele. Füge Titel manuell hinzu (bis zu {{max}}, je {{length}} Zeichen)."
+    },
     "tabs": {
       "about": "Info",
       "mutualFriends": "Gemeinsame Freunde",

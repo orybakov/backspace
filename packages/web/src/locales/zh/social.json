@@ -59,6 +59,10 @@
     "noSpaces": "无共同空间"
   },
   "profile": {
+    "games": {
+      "title": "游戏收藏",
+      "hint": "公开的最爱游戏列表。手动添加名称（最多 {{max}} 个，每个 {{length}} 字符）。"
+    },
     "tabs": {
       "about": "个人介绍",
       "mutualFriends": "共同好友",

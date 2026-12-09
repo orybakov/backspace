@@ -14,7 +14,7 @@ import { api } from '../../../api/client';
 import { useTransferStore } from '../../../stores/transferStore';
 import { waitForTransferAttachment } from '../../../utils/waitForTransfer';
 import { getAvatarGradient, adjustColor, mutedGradient, AVATAR_GRADIENT_MAP, BANNER_COLOR_PRESETS } from '../../../utils/gradients';
-import { AVATAR_COLORS, CARD_STYLE_KEYS, detachedHomeOf, readCardStyle, readCosmetics, sameCardStyle, sameProfileStyle, type CardStyle, type CosmeticsUpdate, type ProfileStyle, type UpdateUserRequest } from '@backspace/shared';
+import { AVATAR_COLORS, CARD_STYLE_KEYS, GAME_COLLECTION_MAX, GAME_TITLE_MAX, isGameCollection, readGameCollection, sameGameCollection, detachedHomeOf, readCardStyle, readCosmetics, sameCardStyle, sameProfileStyle, type CardStyle, type CosmeticsUpdate, type ProfileStyle, type UpdateUserRequest } from '@backspace/shared';
 import { PASSWORD_MIN_LENGTH } from '@backspace/shared/src/constants';
 import type { User, ChosenUserStatus, AvatarColor } from '@backspace/shared';
 import { ProfileStudio } from './ProfileStudio';
@@ -24,7 +24,7 @@ import { NewBadge, useNewFeature } from '../../ui/NewBadge';
 const BIO_MAX_LENGTH = 190;
 
 export function AccountPanel() {
-  const { t } = useTranslation(['settings', 'common']);
+  const { t } = useTranslation(['settings', 'common', 'social']);
   const user = useAuthStore((s) => s.user);
   // The chosen status lives on the account that owns it, which is not this
   // page's account when it is a replicated row (utils/selfStatus.ts).
@@ -40,6 +40,8 @@ export function AccountPanel() {
   const [customHex, setCustomHex] = useState(user?.accentColor ?? '');
   const [profileStyle, setProfileStyle] = useState<ProfileStyle | null>(user?.profileStyle ?? null);
   const [card, setCard] = useState<CardStyle>(() => readCardStyle(user?.cosmetics));
+  const [games, setGames] = useState(() => readGameCollection(user?.cosmetics));
+  const [gameTitle, setGameTitle] = useState('');
   const savedUser = useRef(user);
   const previousSavedStatus = useRef(savedStatus);
 
@@ -82,6 +84,8 @@ export function AccountPanel() {
     setAvatarColorState(draft => changedAccount || draft === (previous?.avatarColor ?? null) ? user.avatarColor ?? null : draft);
     setCustomHex(draft => changedAccount || draft === (previous?.accentColor ?? '') ? user.accentColor ?? '' : draft);
     setProfileStyle(draft => changedAccount || sameProfileStyle(draft, previous?.profileStyle) ? user.profileStyle ?? null : draft);
+    setGames(draft => changedAccount || sameGameCollection(draft, readGameCollection(previous?.cosmetics)) ? readGameCollection(user.cosmetics) : draft);
+    if (changedAccount) setGameTitle('');
     // Per field: a colour changed in another tab is adopted while a font edit here survives.
     setCard(draft => {
       const before = readCardStyle(previous?.cosmetics);
@@ -191,7 +195,8 @@ export function AccountPanel() {
     avatarFilename !== null ||
     bannerFilename !== null ||
     !sameProfileStyle(profileStyle, user.profileStyle) ||
-    !sameCardStyle(card, user.cosmetics);
+    !sameCardStyle(card, user.cosmetics) ||
+    !sameGameCollection(games, readGameCollection(user.cosmetics));
 
   // Compute banner display
   const currentBannerUrl = user.banner
@@ -341,10 +346,11 @@ export function AccountPanel() {
         const latest = useAuthStore.getState().user;
         const saved = readCosmetics(latest?.id === user.id ? latest.cosmetics : user.cosmetics);
         const savedCard = readCardStyle(user.cosmetics);
-        const update: Record<string, unknown> = Object.fromEntries(Object.entries(saved ?? {}).filter(([key]) => key !== 'tag' && !(CARD_STYLE_KEYS as readonly string[]).includes(key)));
+        const update: Record<string, unknown> = Object.fromEntries(Object.entries(saved ?? {}).filter(([key]) => key !== 'tag' && key !== 'games' && !(CARD_STYLE_KEYS as readonly string[]).includes(key)));
         for (const key of CARD_STYLE_KEYS) if (card[key] !== savedCard[key]) update[key] = card[key] ?? null;
         updates.cosmetics = update as CosmeticsUpdate;
       }
+      if (!sameGameCollection(games, readGameCollection(user.cosmetics))) updates.cosmetics = { ...updates.cosmetics, games };
       await updateProfile(updates);
       const saved = useAuthStore.getState().user;
       if (saved?.id === user.id) {
@@ -391,6 +397,8 @@ export function AccountPanel() {
   const handleReset = () => {
     setProfileStyle(user.profileStyle ?? null);
     setCard(readCardStyle(user.cosmetics));
+    setGames(readGameCollection(user.cosmetics));
+    setGameTitle('');
     setDisplayName(user.displayName ?? '');
     setCustomStatus(user.customStatus ?? '');
     setStatus(savedStatus);
@@ -760,6 +768,25 @@ export function AccountPanel() {
 
         </ProfileStudio>
       </div>
+
+      <section className="rounded-lg bg-white/[0.03] border border-white/[0.04] p-3.5 space-y-2">
+        <label htmlFor="account-game-title" className="block text-sm font-semibold">{t('social:profile.games.title')}</label>
+        <p className="text-xs text-txt-secondary">{t('social:profile.games.hint', { max: GAME_COLLECTION_MAX, length: GAME_TITLE_MAX })}</p>
+        <ul className="space-y-1">
+          {games.map(title => <li key={title} className="flex items-center gap-2">
+            <span className="flex-1 break-all text-sm">{title}</span>
+            <button type="button" className="text-xs text-txt-secondary hover:text-txt-primary" aria-label={`${t('common:actions.remove')}: ${title}`} onClick={() => setGames(current => current.filter(game => game !== title))}>{t('common:actions.remove')}</button>
+          </li>)}
+        </ul>
+        <form className="flex gap-2" onSubmit={event => {
+          event.preventDefault();
+          const next = [...games, gameTitle.trim()];
+          if (isGameCollection(next)) { setGames(next); setGameTitle(''); }
+        }}>
+          <input id="account-game-title" className="input-standard flex-1 min-w-0" value={gameTitle} maxLength={GAME_TITLE_MAX} disabled={games.length >= GAME_COLLECTION_MAX} onChange={event => setGameTitle(event.target.value)} />
+          <button type="submit" className="px-3 rounded bg-accent-primary text-white disabled:opacity-40" disabled={!isGameCollection([...games, gameTitle.trim()])}>{t('common:actions.add')}</button>
+        </form>
+      </section>
 
       {/* ── Password ── */}
       <div>

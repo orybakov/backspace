@@ -50,7 +50,7 @@ export function CollectiblesPanel({ user }: { user: User }) {
   }
   async function apply() {
     setBusy(true); setFeedback('');
-    try { const outfit = { ...equipped }; delete outfit.tag; await save({ cosmetics: readCosmetics(outfit) }); setChoices({}); setFeedback(t('collectibles.saved')); }
+    try { const outfit = { ...equipped }; delete outfit.tag; delete outfit.games; await save({ cosmetics: readCosmetics(outfit) }); setChoices({}); setFeedback(t('collectibles.saved')); }
     catch (error) { setFeedback(describeError(error)); }
     finally { setBusy(false); }
   }
@@ -122,6 +122,7 @@ function JoinSoundPicker({ user, busy, setBusy }: { user: User; busy: boolean; s
     const rest = { ...readCosmetics(useAuthStore.getState().user?.cosmetics ?? user.cosmetics) };
     delete rest.sound;
     delete rest.tag;
+    delete rest.games;
     try { await save({ cosmetics: readCosmetics(sound ? { ...rest, sound } : rest) }); }
     catch (err) { setError(describeError(err)); }
     finally { setBusy(false); }
@@ -157,6 +158,7 @@ function SpaceTagPicker({ user, busy, setBusy }: { user: User; busy: boolean; se
   async function pick(spaceId: string | null) {
     setBusy(true); setError('');
     const rest = { ...readCosmetics(useAuthStore.getState().user?.cosmetics ?? user.cosmetics) };
+    delete rest.games;
     try { await save({ cosmetics: { ...rest, tag: spaceId ? { spaceId } : null } }); }
     catch (err) { setError(describeError(err)); }
     finally { setBusy(false); }

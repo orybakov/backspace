@@ -180,6 +180,15 @@ describe('Profile Studio — existing PATCH flow', () => {
     expect(row().bio).toBe('Keep me');
     expect((await patch({ cosmetics: NEON_REVENANT }, federatedToken())).statusCode).toBe(403);
   });
+  it('validates game titles, preserves legacy outfit changes and explicitly clears games', async () => {
+    const games = ['Portal 2', 'Hades'];
+    await patch({ cosmetics: NEON_REVENANT });
+    expect((await patch({ cosmetics: { games } })).json().cosmetics).toEqual({ ...NEON_REVENANT, games });
+    expect(JSON.parse(row().cosmetics!).games).toEqual(games);
+    expect((await patch({ cosmetics: { games: ['Hades', 'hades'] }, bio: 'discard' })).statusCode).toBe(400);
+    expect((await patch({ cosmetics: null })).json().cosmetics).toEqual({ games });
+    expect((await patch({ cosmetics: { games: [] } })).json().cosmetics).toBeNull();
+  });
   it('detached owner saves style; omission preserves; null resets and broadcasts', async () => {
     vi.mocked(connectionManager.sendToUser).mockClear();
     const save = await patch({ profileStyle: style });

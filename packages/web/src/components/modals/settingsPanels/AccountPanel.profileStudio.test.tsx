@@ -18,6 +18,21 @@ beforeEach(() => { useAuthStore.setState({ user: { ...user }, error: null }); })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); useAuthStore.setState({ user: null }); });
 const aurora = () => within(screen.getByRole('group', { name: 'Background' })).getByRole('button', { name: 'Aurora' });
 describe('real AccountPanel Profile Studio integration', () => {
+  it('adds manual titles, rejects duplicates, and saves only the game list', async () => {
+    const update = vi.spyOn(api.users, 'update').mockImplementation(async data => ({ ...user, ...data }) as User);
+    render(<AccountPanel />);
+    const input = screen.getByLabelText('Game collection');
+    fireEvent.change(input, { target: { value: '  Portal 2  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    fireEvent.change(input, { target: { value: 'portal 2' } });
+    expect(screen.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ cosmetics: { games: ['Portal 2'] } }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Remove: Portal 2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(update).toHaveBeenLastCalledWith({ cosmetics: { games: [] } }));
+  });
   it('preserves every local draft through unrelated same-account WS changes and saves with the real action', async () => {
     const update = vi.spyOn(api.users, 'update').mockImplementation(async data => ({ ...useAuthStore.getState().user!, ...data }) as User);
     render(<AccountPanel />);

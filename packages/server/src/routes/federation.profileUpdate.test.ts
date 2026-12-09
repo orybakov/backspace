@@ -83,6 +83,19 @@ function styleEvent(version: number, profileStyle?: ProfileStyle | null): Federa
 function stub() { return testDb.select().from(schema.users).where(eq(schema.users.id, 'stub-1')).get()!; }
 
 describe('Profile Studio federation contract', () => {
+  it('stores game collections from federation snapshots and clears them on newer snapshots', async () => {
+    const fed = await import('./federation.js');
+    const event = styleEvent(2000);
+    event.profileUpdate!.cosmetics = { games: ['Portal 2', 'Hades'] };
+    await fed.processProfileUpdateEvent(event, 'orbit.ddns.net', testDb, [], []);
+    expect(JSON.parse(stub().cosmetics!)).toEqual(event.profileUpdate!.cosmetics);
+    await fed.processProfileUpdateEvent(styleEvent(3000), 'orbit.ddns.net', testDb, [], []);
+    expect(JSON.parse(stub().cosmetics!)).toEqual(event.profileUpdate!.cosmetics);
+    const clear = styleEvent(4000);
+    clear.profileUpdate!.cosmetics = { games: [] };
+    await fed.processProfileUpdateEvent(clear, 'orbit.ddns.net', testDb, [], []);
+    expect(stub().cosmetics).toBeNull();
+  });
   it('sets, preserves legacy omission, resets, ignores stale, never rehydrates reset', async () => {
     const fed = await import('./federation.js');
     await fed.processProfileUpdateEvent(styleEvent(2000, STYLE), 'orbit.ddns.net', testDb, [], []);
