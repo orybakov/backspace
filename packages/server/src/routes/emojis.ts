@@ -102,11 +102,14 @@ export async function emojiRoutes(app: FastifyInstance): Promise<void> {
       if (!canManage(request.userId, spaceId)) return denied(reply);
       const db = getDb();
       const now = Date.now();
-      db.insert(schema.emojiAssets).values({ id: assetId, createdAt: now, releasedAt: null })
-        .onConflictDoUpdate({ target: schema.emojiAssets.id, set: { createdAt: now, releasedAt: null } }).run();
-      renameSync(temporaryPath, assetPath(assetId));
       const row = { id: generateSnowflake(), spaceId, assetId, name, createdBy: request.userId, createdAt: now };
-      db.insert(schema.spaceEmojis).values(row).run();
+      // One transaction: a failed insert or rename leaves neither an unreferenced asset row nor a reset release date.
+      db.transaction(tx => {
+        tx.insert(schema.emojiAssets).values({ id: assetId, createdAt: now, releasedAt: null })
+          .onConflictDoUpdate({ target: schema.emojiAssets.id, set: { createdAt: now, releasedAt: null } }).run();
+        tx.insert(schema.spaceEmojis).values(row).run();
+        renameSync(temporaryPath, assetPath(assetId));
+      });
       broadcast(spaceId);
       return serialize(row);
     } finally {

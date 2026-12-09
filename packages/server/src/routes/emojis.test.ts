@@ -3,7 +3,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -82,6 +82,20 @@ describe('space emojis', () => {
     const result = await upload();
     expect(result.statusCode).toBe(409);
     expect(result.json()).toMatchObject({ code: 'emoji_limit_reached', details: { max: MAX_SPACE_EMOJIS } });
+  });
+  it('rolls back the asset and entry when publishing the file fails', async () => {
+    const emoji = (await upload()).json();
+    await app.inject({ method: 'DELETE', url: `${url}/${emoji.id}`, headers: { authorization: 'alice' } });
+    const released = db.select().from(schema.emojiAssets).get()?.releasedAt;
+    expect(released).not.toBeNull();
+    // A non-empty directory at the final path makes the rename fail.
+    const final = path.join(settings.uploadDir, 'emojis', `${emoji.assetId}.webp`);
+    await rm(final);
+    await mkdir(path.join(final, 'blocker'), { recursive: true });
+    expect((await upload()).statusCode).toBe(500);
+    expect(db.select().from(schema.emojiAssets).get()?.releasedAt).toBe(released);
+    expect(db.select().from(schema.spaceEmojis).all()).toEqual([]);
+    expect((await readdir(path.join(settings.uploadDir, 'emojis'))).filter(name => name.endsWith('.tmp'))).toEqual([]);
   });
 });
 

@@ -68,11 +68,14 @@ export async function spaceStickerRoutes(app: FastifyInstance): Promise<void> {
       if (!canManage(request.userId, spaceId)) return denied(reply);
       const db = getDb();
       const now = Date.now();
-      db.insert(schema.stickerAssets).values({ id: assetId, createdAt: now })
-        .onConflictDoUpdate({ target: schema.stickerAssets.id, set: { createdAt: now } }).run();
-      renameSync(temporaryPath, assetPath(assetId));
       const row = { id: generateSnowflake(), spaceId, assetId, name, createdBy: request.userId, createdAt: now };
-      db.insert(schema.spaceStickers).values(row).run();
+      // One transaction: a failed insert or rename leaves neither an unreferenced asset row nor a reset release date.
+      db.transaction(tx => {
+        tx.insert(schema.stickerAssets).values({ id: assetId, createdAt: now })
+          .onConflictDoUpdate({ target: schema.stickerAssets.id, set: { createdAt: now } }).run();
+        tx.insert(schema.spaceStickers).values(row).run();
+        renameSync(temporaryPath, assetPath(assetId));
+      });
       broadcast(spaceId);
       return serialize(row);
     } finally {
