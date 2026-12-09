@@ -1,12 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { StickerPicker } from './StickerPicker';
-import React, { useRef, useEffect, useState, useMemo } from 'react';
-import Picker from '@emoji-mart/react';
-import { loadEmojiData } from '../../utils/emojiData';
-
-import { useEmojiStore } from '../../stores/emojiStore';
-import { useSpaceStore } from '../../stores/spaceStore';
-import { parseCustomEmojiTokens } from '@backspace/shared/src/emojis';
+import { useRef, useEffect, useState } from 'react';
+import { ExpressionPicker } from './expressionPicker/ExpressionPicker';
 
 interface EmojiPickerProps {
   onEmojiSelect: (emoji: { native: string }) => void;
@@ -31,22 +26,6 @@ function HeartIcon({ className = 'w-4 h-4' }: { className?: string }) {
 export function EmojiPicker({ onEmojiSelect, mobile = false, stickers = true }: EmojiPickerProps) {
   const { t } = useTranslation('chat');
   const [showStickers, setShowStickers] = useState(false);
-  const spaces = useSpaceStore(s => s.spaces);
-  const bySpace = useEmojiStore(s => s.emojisBySpace);
-  const { custom, tokens } = useMemo(() => {
-    const tokens = new Map<string, string>();
-    const custom = spaces.flatMap(space => {
-      const emojis = (bySpace[space.id] ?? []).flatMap(emoji => {
-        const part = parseCustomEmojiTokens(emoji.token)[0];
-        if (part?.type !== 'emoji') return [];
-        const id = `space_${space.id}_${emoji.id}`;
-        tokens.set(id, emoji.token);
-        return [{ id, name: emoji.name, keywords: [emoji.name], skins: [{ src: part.url }] }];
-      });
-      return emojis.length ? [{ id: space.id, name: space.name, icon: { src: space.icon || emojis[0]!.skins[0]!.src }, emojis }] : [];
-    });
-    return { custom, tokens };
-  }, [spaces, bySpace]);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Prevent keyboard events from bubbling out (e.g. Enter submitting the chat input)
@@ -58,21 +37,7 @@ export function EmojiPicker({ onEmojiSelect, mobile = false, stickers = true }: 
     return () => el.removeEventListener('keydown', stop);
   }, []);
 
-  // emoji-mart's Picker computes its own internal width from
-  // `perLine * emojiButtonSize` UNLESS `dynamicWidth` is set, in which case
-  // it stretches to its parent's width. On mobile we want full-viewport.
-  // The mobile sheet wraps this picker in `flex-1 min-h-0 flex flex-col`,
-  // so we make the wrapper fill that space and tell the picker to expand.
-  //
-  // The `<em-emoji-picker>` custom element has no intrinsic stretch behavior:
-  // even with `dynamicWidth: true` it ships with `display: flex` but no
-  // `width: 100%`, so it shrinks to its perLine*emojiButtonSize content width
-  // unless we force it to fill. The `emoji-picker-wrapper--mobile` modifier
-  // applies that override (see globals.css) — desktop keeps the legacy
-  // intrinsic-width sizing.
-  const wrapperClass = mobile
-    ? 'emoji-picker-wrapper emoji-picker-wrapper--mobile flex-1 min-h-0 w-full overflow-hidden'
-    : 'emoji-picker-wrapper flex flex-col';
+  const wrapperClass = mobile ? 'flex flex-col flex-1 min-h-0 w-full overflow-hidden' : 'flex flex-col w-[480px] h-[440px] max-w-[calc(100vw-16px)] max-h-[calc(100*var(--app-dvh)-24px)] min-h-0';
 
   return (
     <div ref={containerRef} className={wrapperClass}>
@@ -106,25 +71,7 @@ export function EmojiPicker({ onEmojiSelect, mobile = false, stickers = true }: 
           </button>
         </div>
       )}
-      {stickers && showStickers ? <StickerPicker mobile={mobile} onSelect={token => onEmojiSelect({ native: token })} /> : <Picker
-        data={loadEmojiData}
-        custom={custom}
-        onEmojiSelect={(emoji: { id: string; native?: string }) => {
-          const native = tokens.get(emoji.id) ?? emoji.native;
-          if (native) onEmojiSelect({ native });
-        }}
-        theme="dark"
-        set="native"
-        skinTonePosition="search"
-        previewPosition="none"
-        navPosition="bottom"
-        perLine={mobile ? 8 : 10}
-        maxFrequentRows={2}
-        emojiSize={mobile ? 28 : 24}
-        emojiButtonSize={mobile ? 40 : 32}
-        dynamicWidth={mobile ? true : false}
-        categories={['frequent', 'people', 'nature', 'foods', 'activity', 'places', 'objects', 'symbols', 'flags', ...custom.map(category => category.id)]}
-      />}
+      {stickers && showStickers ? <StickerPicker mobile={mobile} onSelect={token => onEmojiSelect({ native: token })} /> : <ExpressionPicker onSelect={value => onEmojiSelect({ native: value })} />}
     </div>
   );
 }

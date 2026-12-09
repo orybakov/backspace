@@ -1,4 +1,20 @@
 {
+  "expressionPicker": {
+    "search": "Pesquisar emojis",
+    "empty": "Nada encontrado",
+    "preview": "Passe o cursor sobre um emoji",
+    "fromSpace": "de {{space}}",
+    "categories": {
+      "people": "Carinhas e pessoas",
+      "nature": "Natureza",
+      "foods": "Comida e bebida",
+      "activity": "Atividades",
+      "places": "Viagens e lugares",
+      "objects": "Objetos",
+      "symbols": "Símbolos",
+      "flags": "Bandeiras"
+    }
+  },
   "message": {
     "edit": {
       "hint": "esc para <cancel>cancelar</cancel> • enter para <save>salvar</save>"

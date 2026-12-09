@@ -13,10 +13,7 @@ vi.mock('../../api/client', async importOriginal => ({
   api: { stickers: { list: vi.fn(), remove: vi.fn(), collect: vi.fn(), rename: vi.fn() } },
 }));
 vi.mock('../../stores/authStore', () => ({ useAuthStore: (selector: (s: unknown) => unknown) => selector({ user: { id: 'alice' } }) }));
-// emoji-mart's search input stops every key from bubbling out of the picker.
-vi.mock('@emoji-mart/react', () => ({
-  default: () => <input aria-label="Search emoji" onKeyDown={event => event.nativeEvent.stopImmediatePropagation()} />,
-}));
+vi.mock('../../utils/emojiData', () => ({ loadEmojiData: async () => ({ categories: [], emojis: {} }) }));
 
 const sticker = { id: 'a'.repeat(64), name: 'Happy', token: `sticker:https://chat.test/api/stickers/assets/${'a'.repeat(64)}.webp` };
 

@@ -4,7 +4,7 @@ import { useSpaceStore } from '../../stores/spaceStore';
 import { useEmojiStore } from '../../stores/emojiStore';
 import { EmojiPicker } from './EmojiPicker';
 import { ReactionPickerPopover } from './ReactionPickerPopover';
-vi.mock('@emoji-mart/react', () => ({ default: ({ custom, onEmojiSelect }: { custom: { emojis: { id: string; name: string }[] }[]; onEmojiSelect: (emoji: { id: string }) => void }) => <button onClick={() => onEmojiSelect(custom[0]!.emojis[0]!)}>{custom[0]?.emojis[0]?.name}</button> }));
+vi.mock('../../utils/emojiData', () => ({ loadEmojiData: async () => ({ categories: [], emojis: {} }) }));
 it('passes custom token through the picker and reaction popover', () => {
   const spaces = useSpaceStore.getState().spaces;
   const token = `<:party:https://example.com/api/emojis/assets/${'a'.repeat(64)}.webp>`;
