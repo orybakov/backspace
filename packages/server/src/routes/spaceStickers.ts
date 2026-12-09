@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { and, eq } from 'drizzle-orm';
 import { createHash, randomUUID } from 'node:crypto';
-import { renameSync } from 'node:fs';
+import { renameSync, rmSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { MAX_SPACE_STICKERS, MAX_STICKER_BYTES, MAX_STICKER_NAME_LENGTH, normalizeStickerName } from '@backspace/shared/src/stickers.js';
 import { getDb, schema } from '../db/index.js';
@@ -60,21 +60,24 @@ export async function spaceStickerRoutes(app: FastifyInstance): Promise<void> {
     const assetId = createHash('sha256').update(encoded).digest('hex');
     await mkdir(stickerAssetDir(), { recursive: true });
     const temporaryPath = `${assetPath(assetId)}.${randomUUID()}.tmp`;
-    await writeFile(temporaryPath, encoded);
-    // Publish and insert synchronously so a concurrent delete or janitor cannot race publication.
-    const db = getDb();
-    const now = Date.now();
-    db.insert(schema.stickerAssets).values({ id: assetId, createdAt: now })
-      .onConflictDoUpdate({ target: schema.stickerAssets.id, set: { createdAt: now } }).run();
-    renameSync(temporaryPath, assetPath(assetId));
-    const failure = checkNew(spaceId);
-    if (failure || !canManage(request.userId, spaceId)) {
-      return failure ? conflict(reply) : denied(reply);
+    try {
+      await writeFile(temporaryPath, encoded);
+      // Recheck before publication, then publish and insert synchronously.
+      const failure = checkNew(spaceId);
+      if (failure) return conflict(reply);
+      if (!canManage(request.userId, spaceId)) return denied(reply);
+      const db = getDb();
+      const now = Date.now();
+      db.insert(schema.stickerAssets).values({ id: assetId, createdAt: now })
+        .onConflictDoUpdate({ target: schema.stickerAssets.id, set: { createdAt: now } }).run();
+      renameSync(temporaryPath, assetPath(assetId));
+      const row = { id: generateSnowflake(), spaceId, assetId, name, createdBy: request.userId, createdAt: now };
+      db.insert(schema.spaceStickers).values(row).run();
+      broadcast(spaceId);
+      return serialize(row);
+    } finally {
+      rmSync(temporaryPath, { force: true });
     }
-    const row = { id: generateSnowflake(), spaceId, assetId, name, createdBy: request.userId, createdAt: now };
-    db.insert(schema.spaceStickers).values(row).run();
-    broadcast(spaceId);
-    return serialize(row);
   });
   app.patch<{ Params: { spaceId: string; stickerId: string }; Body: { name: string } }>('/api/spaces/:spaceId/stickers/:stickerId', {
     preHandler: authenticate,

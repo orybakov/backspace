@@ -792,6 +792,6 @@ Space emoji animations are limited to 300 frames. Deleting a space releases each
 
 ## 16. Space stickers
 
-Space members can list stickers; members with `MANAGE_EXPRESSIONS` can upload, rename and delete them. Each space has up to 60 entries; duplicate names are allowed. Uploads share the personal sticker encoding, 5 MiB limit, 512 × 512 WebP format, 30-per-account minute upload budget, SHA-256 asset storage and public token endpoint. Renaming does not change the token.
+Space members can list stickers; members with `MANAGE_EXPRESSIONS` can upload, rename and delete them. Each space has up to 60 entries; duplicate names are allowed. Uploads share the personal sticker encoding, 5 MiB limit, 512 × 512 WebP format, 30-per-account minute upload budget, SHA-256 asset storage and public token endpoint. Renaming does not change the token. A member can use stickers from their spaces in all of their spaces and DMs.
 
-The janitor retains assets referenced by any space sticker, personal collection, local message or reaction. Deleting a space cascades its catalog entries; unreferenced assets are removed by the ordinary 24-hour upload grace rule, not a new grace period at deletion.
+The janitor retains assets referenced by any space sticker, personal collection, local message or reaction. Deleting a space cascades its catalog entries; unreferenced assets are removed by the ordinary 24-hour upload grace rule, not a new grace period at deletion. As with personal stickers, the server does not know about references on other instances: if a sticker is deleted and its asset has no local references, the janitor will remove the file after the grace period, and messages on other instances will show a broken image.

@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { and, eq, asc } from 'drizzle-orm';
 import sharp from 'sharp';
 import { createHash, randomUUID } from 'node:crypto';
-import { renameSync } from 'node:fs';
+import { renameSync, rmSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { MAX_SPACE_EMOJIS, MAX_EMOJI_BYTES, MAX_EMOJI_DIMENSION, EMOJI_ASSET_ID_PATTERN, EMOJI_UPLOADS_PER_MINUTE, normalizeEmojiName, type SpaceEmoji } from '@backspace/shared/src/emojis.js';
 import { getDb, schema } from '../db/index.js';
@@ -94,22 +94,24 @@ export async function emojiRoutes(app: FastifyInstance): Promise<void> {
     const assetId = createHash('sha256').update(encoded).digest('hex');
     await mkdir(emojiAssetDir(), { recursive: true });
     const temporaryPath = `${assetPath(assetId)}.${randomUUID()}.tmp`;
-    await writeFile(temporaryPath, encoded);
-    // Publish and insert synchronously so a concurrent delete or janitor cannot race publication.
-    const db = getDb();
-    const now = Date.now();
-    db.insert(schema.emojiAssets).values({ id: assetId, createdAt: now, releasedAt: null })
-      .onConflictDoUpdate({ target: schema.emojiAssets.id, set: { createdAt: now, releasedAt: null } }).run();
-    renameSync(temporaryPath, assetPath(assetId));
-    const failure = checkNew(spaceId, name);
-    if (failure || !canManage(request.userId, spaceId)) {
-      releaseIfUnused(assetId);
-      return failure ? conflict(reply, failure) : denied(reply);
+    try {
+      await writeFile(temporaryPath, encoded);
+      // Recheck before publication, then publish and insert synchronously.
+      const failure = checkNew(spaceId, name);
+      if (failure) return conflict(reply, failure);
+      if (!canManage(request.userId, spaceId)) return denied(reply);
+      const db = getDb();
+      const now = Date.now();
+      db.insert(schema.emojiAssets).values({ id: assetId, createdAt: now, releasedAt: null })
+        .onConflictDoUpdate({ target: schema.emojiAssets.id, set: { createdAt: now, releasedAt: null } }).run();
+      renameSync(temporaryPath, assetPath(assetId));
+      const row = { id: generateSnowflake(), spaceId, assetId, name, createdBy: request.userId, createdAt: now };
+      db.insert(schema.spaceEmojis).values(row).run();
+      broadcast(spaceId);
+      return serialize(row);
+    } finally {
+      rmSync(temporaryPath, { force: true });
     }
-    const row = { id: generateSnowflake(), spaceId, assetId, name, createdBy: request.userId, createdAt: now };
-    db.insert(schema.spaceEmojis).values(row).run();
-    broadcast(spaceId);
-    return serialize(row);
   });
   app.patch<{ Params: { spaceId: string; emojiId: string }; Body: { name: string } }>('/api/spaces/:spaceId/emojis/:emojiId', {
     preHandler: authenticate,

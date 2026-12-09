@@ -3,7 +3,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -25,6 +25,8 @@ vi.mock('../utils/auth.js', () => ({
   },
 }));
 vi.mock('../ws/handler.js', () => ({ connectionManager: { sendToSpace: vi.fn() } }));
+import { PermissionBits, permissionsToString } from '../utils/permissions.js';
+import { stickerAssetDir } from '../utils/stickerAssets.js';
 import { spaceStickerRoutes } from './spaceStickers.js';
 import { stickerRoutes, _resetStickerUploadLimit } from './stickers.js';
 import { connectionManager } from '../ws/handler.js';
@@ -87,12 +89,32 @@ describe('space stickers', () => {
     expect(db.select().from(schema.stickerAssets).get()?.id).toBe(sticker.assetId);
     expect((await app.inject({ url: assetUrl })).statusCode).toBe(200);
   });
+  it('allows a non-owner with MANAGE_EXPRESSIONS to upload', async () => {
+    db.insert(schema.roles).values({ id: 'expressions', spaceId: 'space', name: 'Expressions', position: 1, permissions: permissionsToString(PermissionBits.MANAGE_EXPRESSIONS), createdAt: 1 }).run();
+    db.insert(schema.memberRoles).values({ spaceId: 'space', userId: 'bob', roleId: 'expressions' }).run();
+    const response = await upload('Happy', 'bob');
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json()).toMatchObject({ name: 'Happy', createdBy: 'bob', spaceId: 'space' });
+  });
+  it('scopes sticker mutations to their space', async () => {
+    db.insert(schema.spaces).values({ id: 'other', name: 'Other', ownerId: 'bob', createdAt: 1 }).run();
+    db.insert(schema.stickerAssets).values({ id: 'a', createdAt: 1 }).run();
+    const sticker = { id: 'other-sticker', spaceId: 'other', assetId: 'a', name: 'Original', createdBy: 'bob', createdAt: 1 };
+    db.insert(schema.spaceStickers).values(sticker).run();
+    expect((await app.inject({ method: 'PATCH', url: `${url}/${sticker.id}`, headers: { authorization: 'alice' }, payload: { name: 'Changed' } })).statusCode).toBe(404);
+    expect(db.select().from(schema.spaceStickers).all()).toEqual([sticker]);
+    expect((await app.inject({ method: 'DELETE', url: `${url}/${sticker.id}`, headers: { authorization: 'alice' } })).statusCode).toBe(404);
+    expect(db.select().from(schema.spaceStickers).all()).toEqual([sticker]);
+    expect(connectionManager.sendToSpace).not.toHaveBeenCalled();
+  });
   it('enforces the space limit', async () => {
+    await mkdir(stickerAssetDir(), { recursive: true });
     db.insert(schema.stickerAssets).values({ id: 'a', createdAt: 1 }).run();
     for (let i = 0; i < MAX_SPACE_STICKERS; i++) db.insert(schema.spaceStickers).values({ id: String(i), spaceId: 'space', assetId: 'a', name: `name${i}`, createdAt: 1 }).run();
     const result = await upload();
     expect(result.statusCode).toBe(409);
     expect(result.json()).toMatchObject({ code: 'sticker_limit_reached', details: { max: MAX_SPACE_STICKERS } });
+    expect(await readdir(stickerAssetDir())).toEqual([]);
   });
 });
 
