@@ -707,6 +707,14 @@
     "massNote": "@here reaches the same members as @everyone. Mentions of you by name always notify you."
   },
   "stickers": {
+    "format": "Only PNG, JPEG, WebP and GIF are supported",
+    "limitSkipped": "Limit of {{max}} stickers: skipped {{files}}",
+    "loading": "Loading…",
+    "loadFailed": "Failed to load stickers",
+    "retry": "Retry",
+    "empty": "There are no stickers in this space yet",
+    "nameOf": "Name of sticker {{name}}",
+    "removeOf": "Delete {{name}}",
     "title": "Stickers",
     "hint": "PNG, JPEG, WebP or GIF up to 5 MB.",
     "upload": "Upload stickers",

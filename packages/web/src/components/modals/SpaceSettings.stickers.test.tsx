@@ -16,6 +16,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { SpaceSettingsModal } from './SpaceSettings';
 import { useSpaceStore, type TaggedSpace } from '../../stores/spaceStore';
 import { useSettingsStore } from '../../stores/settingsStore';
+import { useStickerStore } from '../../stores/stickerStore';
 import { useUIStore } from '../../stores/uiStore';
 import { api } from '../../api/client';
 import { PermissionBits, permissionsToString } from '../../utils/permissions';
@@ -45,6 +46,8 @@ function seed(permissions: bigint): void {
 }
 
 beforeEach(() => {
+  useStickerStore.setState({ stickersBySpace: {}, statusBySpace: {} });
+  vi.spyOn(api.spaceStickers, 'list').mockResolvedValue([]);
   vi.spyOn(api.explore, 'getJoinRequests').mockResolvedValue([]);
   useUIStore.setState({ activeModal: null, modalData: {}, isMobile: false });
 });

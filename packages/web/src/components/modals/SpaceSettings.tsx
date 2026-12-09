@@ -625,7 +625,7 @@ export function SpaceSettingsModal() {
   const mySpacePerms = currentSpaceId ? spacePermissions.get(currentSpaceId) : undefined;
   const canManageSpace = hasPermissionBit(mySpacePerms, PermissionBits.MANAGE_SPACE);
   const canManageRoles = hasPermissionBit(mySpacePerms, PermissionBits.MANAGE_ROLES);
-  const canManageEmojis = hasPermissionBit(mySpacePerms, PermissionBits.MANAGE_EXPRESSIONS);
+  const canManageExpressions = hasPermissionBit(mySpacePerms, PermissionBits.MANAGE_EXPRESSIONS);
   const canBanMembers = hasPermissionBit(mySpacePerms, PermissionBits.BAN_MEMBERS);
 
   // Reset tab and mobile view when modal opens. A caller may name the tab
@@ -641,8 +641,8 @@ export function SpaceSettingsModal() {
       members: true,
       roles: canManageRoles,
       bans: canBanMembers,
-      emojis: canManageEmojis,
-      stickers: canManageEmojis,
+      emojis: canManageExpressions,
+      stickers: canManageExpressions,
     };
     const deepLinked = isSpaceSettingsTab(requestedTab) && allowed[requestedTab];
     setTab(deepLinked ? requestedTab : 'overview');
@@ -698,8 +698,8 @@ export function SpaceSettingsModal() {
             {canManageRoles && (
               <button onClick={() => handleTabClick('roles')} className={tabClass('roles')}>{t('spaces:settings.nav.tabs.roles')}</button>
             )}
-            {canManageEmojis && <button onClick={() => handleTabClick('emojis')} className={tabClass('emojis')}>{t('spaces:emojis.title')}</button>}
-              {canManageEmojis && <button onClick={() => handleTabClick('stickers')} className={tabClass('stickers')}>{t('spaces:stickers.title')}</button>}
+            {canManageExpressions && <button onClick={() => handleTabClick('emojis')} className={tabClass('emojis')}>{t('spaces:emojis.title')}</button>}
+              {canManageExpressions && <button onClick={() => handleTabClick('stickers')} className={tabClass('stickers')}>{t('spaces:stickers.title')}</button>}
             {canBanMembers && (
               <button onClick={() => handleTabClick('bans')} className={tabClass('bans')}>{t('spaces:settings.nav.tabs.bans')}</button>
             )}
@@ -737,8 +737,8 @@ export function SpaceSettingsModal() {
               {canManageRoles && (
                 <button onClick={() => handleTabClick('roles')} className={tabClass('roles')}>{t('spaces:settings.nav.tabs.roles')}</button>
               )}
-              {canManageEmojis && <button onClick={() => handleTabClick('emojis')} className={tabClass('emojis')}>{t('spaces:emojis.title')}</button>}
-              {canManageEmojis && <button onClick={() => handleTabClick('stickers')} className={tabClass('stickers')}>{t('spaces:stickers.title')}</button>}
+              {canManageExpressions && <button onClick={() => handleTabClick('emojis')} className={tabClass('emojis')}>{t('spaces:emojis.title')}</button>}
+              {canManageExpressions && <button onClick={() => handleTabClick('stickers')} className={tabClass('stickers')}>{t('spaces:stickers.title')}</button>}
             {canBanMembers && (
                 <button onClick={() => handleTabClick('bans')} className={tabClass('bans')}>{t('spaces:settings.nav.tabs.bans')}</button>
               )}
@@ -768,8 +768,8 @@ export function SpaceSettingsModal() {
                 {tab === 'discovery' && canManageSpace && <DiscoveryPanel spaceId={currentSpaceId} />}
                 {tab === 'members' && <MembersPanel spaceId={currentSpaceId} />}
                 {tab === 'roles' && canManageRoles && <RolesPanel spaceId={currentSpaceId} />}
-                {tab === 'emojis' && canManageEmojis && <SpaceEmojisPanel key={currentSpaceId} spaceId={currentSpaceId} />}
-                {tab === 'stickers' && canManageEmojis && <SpaceStickersPanel key={currentSpaceId} spaceId={currentSpaceId} />}
+                {tab === 'emojis' && canManageExpressions && <SpaceEmojisPanel key={currentSpaceId} spaceId={currentSpaceId} />}
+                {tab === 'stickers' && canManageExpressions && <SpaceStickersPanel key={currentSpaceId} spaceId={currentSpaceId} />}
                 {tab === 'bans' && canBanMembers && <BansPanel spaceId={currentSpaceId} />}
               </SettingsPanelSuspense>
             </div>

@@ -694,6 +694,14 @@
     "massNote": "@here 与 @everyone 通知的成员相同。直接提及你的消息始终会通知你。"
   },
   "stickers": {
+    "format": "Only PNG, JPEG, WebP and GIF are supported",
+    "limitSkipped": "Limit of {{max}} stickers: skipped {{files}}",
+    "loading": "Loading…",
+    "loadFailed": "Failed to load stickers",
+    "retry": "Retry",
+    "empty": "There are no stickers in this space yet",
+    "nameOf": "Name of sticker {{name}}",
+    "removeOf": "Delete {{name}}",
     "title": "贴纸",
     "hint": "支持最大 5 MB 的 PNG、JPEG、WebP 或 GIF。",
     "upload": "上传贴纸",

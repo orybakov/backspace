@@ -720,6 +720,14 @@
     "massNote": "@here alcança os mesmos membros que @everyone. Menções diretas a você sempre notificam."
   },
   "stickers": {
+    "format": "Only PNG, JPEG, WebP and GIF are supported",
+    "limitSkipped": "Limit of {{max}} stickers: skipped {{files}}",
+    "loading": "Loading…",
+    "loadFailed": "Failed to load stickers",
+    "retry": "Retry",
+    "empty": "There are no stickers in this space yet",
+    "nameOf": "Name of sticker {{name}}",
+    "removeOf": "Delete {{name}}",
     "title": "Figurinhas",
     "hint": "PNG, JPEG, WebP ou GIF até 5 MB.",
     "upload": "Enviar figurinhas",
