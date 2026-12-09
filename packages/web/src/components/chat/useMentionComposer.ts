@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type RefObject, type ChangeEvent, type KeyboardEvent } from 'react';
+import { useEffect, useCallback, useMemo, useState, type RefObject, type ChangeEvent, type KeyboardEvent } from 'react';
 import { useComposerStore } from '../../stores/composerStore';
 import { useSpaceStore } from '../../stores/spaceStore';
 import {
@@ -8,7 +8,11 @@ import {
   type ChannelUser,
 } from '../../utils/channelUser';
 import { spaceMemberName } from '../../utils/identity';
-import { composerMentions, mentionInsertion, type ComposerMentions } from './composerMentions';
+import { composerMentions, EmojiPlaceholders, mentionInsertion, type ComposerMentions } from './composerMentions';
+
+import { useEmojiStore } from '../../stores/emojiStore';
+import { emojiTrigger, exactEmoji, emojiMatches, type EmojiCandidate } from './composerEmojis';
+import { loadEmojiData, getLoadedEmojiData } from '../../utils/emojiData';
 
 interface MentionState {
   query: string;
@@ -31,6 +35,17 @@ interface Options {
  */
 export function useMentionComposer({ channelId, draftText, textareaRef }: Options) {
   const [mentionState, setMentionState] = useState<MentionState | null>(null);
+  const [emojiState, setEmojiState] = useState<MentionState | null>(null);
+  const [emojiData, setEmojiData] = useState(getLoadedEmojiData);
+  const spaces = useSpaceStore(s => s.spaces);
+  const bySpace = useEmojiStore(s => s.emojisBySpace);
+  const emojis = useMemo(() => spaces.flatMap(space => (bySpace[space.id] ?? []).map(emoji => ({ ...emoji, spaceName: space.name }))), [spaces, bySpace]);
+  useEffect(() => {
+    if (!emojiState || emojiData) return;
+    let active = true;
+    void loadEmojiData().then(data => { if (active) setEmojiData(data); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [emojiState, emojiData]);
   const setDraft = useComposerStore((s) => s.setDraft);
   const mentionCandidates = useChannelMentionCandidates(channelId);
   // Labels come from the channel's people, as the sent message's badges do,
@@ -41,6 +56,7 @@ export function useMentionComposer({ channelId, draftText, textareaRef }: Option
   // resolves them in the sent message; a DM has none.
   const spaceId = useSpaceStore((s) => s.channelToSpaceMap.get(channelId));
   const roles = useSpaceStore((s) => s.roles);
+  const [placeholders] = useState(() => new EmojiPlaceholders());
   const modelFor = useCallback(
     (value: string): ComposerMentions =>
       composerMentions(
@@ -55,8 +71,9 @@ export function useMentionComposer({ channelId, draftText, textareaRef }: Option
           const role = spaceId === undefined ? undefined : roles.find((r) => r.id === roleId && r.spaceId === spaceId);
           return role ? role.name.replace(/^@/, '') : null;
         },
+        true, placeholders,
       ),
-    [resolveUser, spaceId, roles],
+    [resolveUser, spaceId, roles, placeholders],
   );
   const mentionModel = useMemo(() => modelFor(draftText), [modelFor, draftText]);
   // The popover's rows; keyboard navigation indexes the same list.
@@ -90,7 +107,35 @@ export function useMentionComposer({ channelId, draftText, textareaRef }: Option
     [mentionState, draftText, setDraft, channelId, mentionModel, modelFor, textareaRef],
   );
 
+  const emojiCandidates = useMemo(() => emojiState ? emojiMatches(emojis, emojiState.query, emojiData, spaceId) : [], [emojiState, emojis, emojiData, spaceId]);
+  const selectEmoji = (candidate: EmojiCandidate) => {
+    if (!emojiState) return;
+    const textarea = textareaRef.current;
+    const cursor = textarea ? mentionModel.toWire(textarea.selectionStart, true) : draftText.length;
+    const trigger = emojiTrigger(draftText, cursor);
+    if (!trigger || trigger.startIndex !== emojiState.startIndex || trigger.closed) { setEmojiState(null); return; }
+    const value = draftText.slice(0, trigger.startIndex) + candidate.insertion + draftText.slice(cursor);
+    setDraft(channelId, value);
+    setEmojiState(null);
+    const caret = modelFor(value).toDisplay(trigger.startIndex + candidate.insertion.length);
+    requestAnimationFrame(() => { textarea?.focus(); textarea?.setSelectionRange(caret, caret); });
+  };
   const handleMentionKey = (e: KeyboardEvent): boolean => {
+    if (emojiState) {
+      if (e.key === 'Escape') { e.preventDefault(); setEmojiState(null); return true; }
+      if (emojiCandidates.length) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          setEmojiState({ ...emojiState, selectedIndex: Math.max(0, Math.min(emojiCandidates.length - 1, emojiState.selectedIndex + (e.key === 'ArrowDown' ? 1 : -1))) });
+          return true;
+        }
+        if (e.key === 'Enter' || e.key === 'Tab') {
+          e.preventDefault();
+          selectEmoji(emojiCandidates[Math.min(emojiState.selectedIndex, emojiCandidates.length - 1)]!);
+          return true;
+        }
+      }
+    }
     // Mention popover keyboard navigation
     if (mentionState && mentionMatches.length > 0) {
       if (e.key === 'ArrowDown') {
@@ -125,7 +170,16 @@ export function useMentionComposer({ channelId, draftText, textareaRef }: Option
 
   /** The textarea changed: store the draft it now means and open or close the picker. */
   const updateMention = (e: ChangeEvent<HTMLTextAreaElement>): void => {
-    const { value, wireCursor } = mentionModel.update(e.target.value, e.target.selectionStart);
+    let { value, wireCursor } = mentionModel.update(e.target.value, e.target.selectionStart, (e.nativeEvent as InputEvent).inputType);
+    const trigger = emojiTrigger(value, wireCursor);
+    if (trigger?.closed && !(e.nativeEvent as InputEvent).isComposing) {
+      const exact = exactEmoji(emojis, trigger.query, spaceId);
+      if (exact) {
+        value = value.slice(0, trigger.startIndex) + exact.token + value.slice(wireCursor);
+        wireCursor = trigger.startIndex + exact.token.length;
+      }
+    }
+    setEmojiState(trigger && !trigger.closed ? { query: trigger.query, startIndex: trigger.startIndex, selectedIndex: 0 } : null);
     const shown = modelFor(value);
     // When the edit touched a mention, the whole token went and the shown text
     // is not what the textarea holds. React then writes the new text and the
@@ -160,5 +214,5 @@ export function useMentionComposer({ channelId, draftText, textareaRef }: Option
     }
   };
 
-  return { mentionState, setMentionState, mentionMatches, mentionModel, modelFor, selectMention, handleMentionKey, updateMention };
+  return { emojiState, setEmojiState, emojiCandidates, selectEmoji, mentionState, setMentionState, mentionMatches, mentionModel, modelFor, selectMention, handleMentionKey, updateMention };
 }

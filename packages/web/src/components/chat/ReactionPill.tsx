@@ -1,3 +1,4 @@
+import { EmojiText } from './CustomEmoji';
 import { stickerUrl } from '@backspace/shared/src/stickers';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -149,13 +150,13 @@ export function ReactionPill({ emoji, reactions, origin, onToggle }: ReactionPil
         style={{ padding: '2px 8px', fontSize: '13px', lineHeight: 1 }}
       >
         {imageUrl ? <img src={imageUrl} alt={t('chat:stickers.sticker')} className="w-7 h-7 object-contain" />
-          : <span style={{ fontSize: '14px', lineHeight: 1 }}>{emoji}</span>}
+          : <span style={{ fontSize: '14px', lineHeight: 1 }}><EmojiText text={emoji} /></span>}
         <span className={`font-semibold ${mine ? 'text-accent-mint' : 'text-txt-secondary'}`} style={{ fontSize: '12px' }}>
           {fmt.formatNumber(reactions.length)}
         </span>
         {burst > 0 && (
           <span key={burst} aria-hidden="true" className="reaction-burst" onAnimationEnd={() => setBurst(0)}>
-            {imageUrl ? <img src={imageUrl} alt="" className="w-6 h-6 object-contain" /> : emoji}
+            {imageUrl ? <img src={imageUrl} alt="" className="w-6 h-6 object-contain" /> : <EmojiText text={emoji} />}
           </span>
         )}
       </button>
@@ -172,7 +173,7 @@ export function ReactionPill({ emoji, reactions, origin, onToggle }: ReactionPil
           {imageUrl ? <div className="w-full p-4">
             <img src={imageUrl} alt={t('chat:stickers.preview')} className="w-full h-40 object-contain" />
           </div>
-            : <span className="text-[16px] leading-none flex-shrink-0">{emoji}</span>}
+            : <span className="text-[16px] leading-none flex-shrink-0"><EmojiText text={emoji} /></span>}
           <span className={`text-[13px] leading-[18px] text-txt-secondary [overflow-wrap:anywhere] ${imageUrl ? 'w-full border-t border-border-soft px-3 py-2.5 text-center' : ''}`}>
             {before}
             <span className="font-medium text-txt-primary">{names}</span>

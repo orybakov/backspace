@@ -5,17 +5,15 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
 import path from 'node:path';
 import {
-  MAX_PERSONAL_STICKERS, MAX_STICKER_BYTES, MAX_STICKER_NAME_LENGTH, STICKER_ID_PATTERN, STICKER_PREFIX,
+  MAX_PERSONAL_STICKERS, MAX_STICKER_BYTES, MAX_STICKER_NAME_LENGTH, STICKER_ID_PATTERN,
   STICKER_UPLOADS_PER_MINUTE, normalizeStickerName, type PersonalSticker,
 } from '@backspace/shared/src/stickers.js';
 import { getDb, schema } from '../db/index.js';
 import { authenticate } from '../utils/auth.js';
-import { getOurOrigin } from '../utils/federationAuth.js';
-import { stickerAssetPath as assetPath } from '../utils/stickerAssets.js';
+import { stickerAssetPath as assetPath, tokenFor } from '../utils/stickerAssets.js';
 import { sendError } from '../utils/httpErrors.js';
 import { createFixedWindowLimit } from '../utils/fixedWindowLimit.js';
 
-const tokenFor = (id: string) => `${STICKER_PREFIX}${getOurOrigin()}/api/stickers/assets/${id}.webp`;
 const MAX_STICKER_MB = MAX_STICKER_BYTES / (1024 * 1024);
 const nameSchema = { type: 'string', minLength: 1, maxLength: MAX_STICKER_NAME_LENGTH } as const;
 const idParamsSchema = {
@@ -31,7 +29,7 @@ const MAX_DECODED_PIXELS = 16_777_216;
  * counts on its own). Every upload is a full decode and re-encode, so the
  * budget is per account and not only the per-address HTTP limit.
  */
-const uploadLimit = createFixedWindowLimit({ max: STICKER_UPLOADS_PER_MINUTE, windowMs: 60_000 });
+export const uploadLimit = createFixedWindowLimit({ max: STICKER_UPLOADS_PER_MINUTE, windowMs: 60_000 });
 
 /** Tests only: forget every account's upload window. */
 export function _resetStickerUploadLimit(): void {

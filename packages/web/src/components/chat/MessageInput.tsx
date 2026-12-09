@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { useChatStore } from '../../stores/chatStore';
 import { isDmChannel, useIsDmChannel, getChannelOrigin, useSpaceStore } from '../../stores/spaceStore';
 import { wsSend } from '../../hooks/useWebSocket';
+import { EmojiAutocomplete } from './EmojiAutocomplete';
 import { MentionPopover } from './MentionPopover';
 import { TypingIndicator } from './TypingIndicator';
 import { InputPopover, type InputPopoverTab } from './InputPopover';
@@ -122,7 +123,7 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
   }, [composerState.stagedTransferIds, transfers]);
 
   const draftText = composerState.draftText;
-  const { mentionState, setMentionState, mentionMatches, mentionModel, modelFor,
+  const { emojiState, setEmojiState, emojiCandidates, selectEmoji, mentionState, setMentionState, mentionMatches, mentionModel, modelFor,
     selectMention, handleMentionKey, updateMention } = useMentionComposer({ channelId, draftText, textareaRef });
 
   const remaining = MAX_MESSAGE_LENGTH - draftText.length;
@@ -149,7 +150,8 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
   useEffect(() => {
     setActivePopover(null);
     setMentionState(null);
-  }, [channelId, setMentionState]);
+    setEmojiState(null);
+  }, [channelId, setMentionState, setEmojiState]);
 
   // Sync this channel's chatStore reply target into composerStore so reload restores it.
   // chatStore holds the live MessageWithUser; composerStore stores a flat snapshot.
@@ -316,6 +318,7 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
     if (hasUnshippable) return;
 
     setMentionState(null);
+    setEmojiState(null);
     setActivePopover(null);
 
     // Clear typing timeout
@@ -490,7 +493,7 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
   };
 
   const handleEmojiSelect = useCallback(
-    (emoji: { native: string }) => {
+    (emoji: { native: string }, keepOpen?: boolean) => {
       const textarea = textareaRef.current;
       if (!textarea) {
         setDraft(channelId, draftText + emoji.native);
@@ -506,10 +509,13 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
 
       // Restore cursor position after the emoji
       const newCursorPos = modelFor(newContent).toDisplay(wireCursor);
-      requestAnimationFrame(() => {
+      if (keepOpen) {
+        // React commits the controlled value before the next discrete key event.
+        textarea.value = modelFor(newContent).text;
+        textarea.setSelectionRange(newCursorPos, newCursorPos);
+      } else requestAnimationFrame(() => {
         textarea.focus();
-        textarea.selectionStart = newCursorPos;
-        textarea.selectionEnd = newCursorPos;
+        textarea.setSelectionRange(newCursorPos, newCursorPos);
       });
     },
     [draftText, setDraft, channelId, mentionModel, modelFor],
@@ -808,6 +814,8 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
           />
         )}
 
+        {emojiState && emojiCandidates.length > 0 && <EmojiAutocomplete candidates={emojiCandidates} selectedIndex={emojiState.selectedIndex} onSelect={selectEmoji} anchorRef={mentionAnchorRef} />}
+
         <StagedTransferTiles
           stagedTransfers={stagedTransfers}
           previewUrls={previewUrlsRef.current}
@@ -846,7 +854,7 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
           <MentionTextarea
             textareaRef={textareaRef}
             mentionAnchorRef={mentionAnchorRef}
-            mentionStart={mentionState?.startIndex}
+            mentionStart={mentionState?.startIndex ?? emojiState?.startIndex}
             model={mentionModel}
             onChange={handleChange}
             onKeyDown={handleKeyDown}

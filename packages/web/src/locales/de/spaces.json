@@ -1,4 +1,14 @@
 {
+  "emojis": {
+    "hint": "PNG, JPEG, WebP oder GIF bis 512 KB. Animationen bleiben erhalten.",
+    "title": "Emojis",
+    "upload": "Emoji hochladen",
+    "size": "Bilder dürfen höchstens 512 KB groß sein",
+    "invalidName": "2–32 Buchstaben, Ziffern oder Unterstriche verwenden",
+    "confirm": ":{{name}}: löschen?",
+    "name": "Emoji-Name",
+    "remove": "Löschen"
+  },
   "create": {
     "title": "Space erstellen",
     "icon": {
@@ -456,6 +466,7 @@
       "moveMembers": "Mitglieder verschieben",
       "stream": "Streamen",
       "disconnectMembers": "Mitglieder trennen",
+      "manageExpressions": "Emojis und Sticker verwalten",
       "mentionEveryone": "@everyone, @here und Rollen erwähnen"
     },
     "tristate": {
@@ -695,5 +706,23 @@
     "suppressRoles": "Rollenerwähnungen unterdrücken",
     "massHeading": "Gruppenerwähnungen",
     "massNote": "@here erreicht dieselben Mitglieder wie @everyone. Erwähnungen von dir mit Namen benachrichtigen dich immer."
+  },
+  "stickers": {
+    "format": "Only PNG, JPEG, WebP and GIF are supported",
+    "limitSkipped": "Limit of {{max}} stickers: skipped {{files}}",
+    "loading": "Loading…",
+    "loadFailed": "Failed to load stickers",
+    "retry": "Retry",
+    "empty": "There are no stickers in this space yet",
+    "nameOf": "Name of sticker {{name}}",
+    "removeOf": "Delete {{name}}",
+    "title": "Sticker",
+    "hint": "PNG, JPEG, WebP oder GIF bis 5 MB.",
+    "upload": "Sticker hochladen",
+    "size": "PNG, JPEG, WebP oder GIF bis 5 MB verwenden",
+    "invalidName": "Einen sichtbaren Namen mit 1–100 Zeichen verwenden",
+    "confirm": "{{name}} löschen?",
+    "name": "Sticker-Name",
+    "remove": "Löschen"
   }
 }

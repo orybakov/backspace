@@ -192,3 +192,5 @@ export function useFormatters(): Formatters {
   const language = instance.resolvedLanguage ?? instance.language;
   return useMemo(() => formatters, [language]);
 }
+
+export const emojiSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });

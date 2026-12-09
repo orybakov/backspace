@@ -1,11 +1,15 @@
+import { selectionToPlainText, copyEmojiSelection } from '../../utils/selectionText';
+import { composerMentions, EmojiPlaceholders } from './composerMentions';
+import { MentionTextarea } from './MentionTextarea';
 import { isStickerMessage } from '../../utils/stickerMessages';
 import { StickerMessage } from './StickerMessage';
 import { useAuthorMenu } from './useAuthorMenu';
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { formatters, useFormatters } from '../../i18n/formatters';
 import type { MessageWithUser, Embed, Reaction, User } from '@backspace/shared';
+import { parseCustomEmojiTokens } from '@backspace/shared/src/emojis';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { InlineMessageText } from './InlineMessageText';
 import { Avatar } from '../ui/Avatar';
@@ -132,6 +136,17 @@ function isGifOnlyMessage(content: string | null): boolean {
  * Returns the original posted URL when a message is a single URL that resolved
  * to an image embed, or null if the message should render normally.
  */
+/**
+ * Embeds that unfurl the asset URL of a custom emoji drawn inline. A current
+ * server resolves none, but a message stored earlier or hosted on an older
+ * instance can carry one, and the emoji is already shown.
+ */
+export function visibleEmbeds(content: string | null, embeds: Embed[] | undefined): Embed[] {
+  if (!embeds?.length) return [];
+  const emojiUrls = new Set(parseCustomEmojiTokens(content ?? '').flatMap(part => part.type === 'emoji' ? [part.url] : []));
+  return emojiUrls.size ? embeds.filter(embed => !emojiUrls.has(embed.url)) : embeds;
+}
+
 function getImageEmbedSourceUrl(content: string | null, embeds: Embed[]): string | null {
   if (!content) return null;
   const trimmed = content.trim();
@@ -149,6 +164,9 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   const { t } = useTranslation(['chat', 'common']);
   const fmt = useFormatters();
   const [editContent, setEditContent] = useState(message.content ?? '');
+  const editPlaceholders = useRef<EmojiPlaceholders>();
+  const editCaretFrame = useRef<number>();
+  const editAnchorRef = useRef<HTMLSpanElement>(null);
   const [isHovered, setIsHovered] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   // The reaction picker, and what opened it: the "+" of the hover bar, or the
@@ -174,17 +192,28 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   const showInteractions = !pending;
   const isEditing = !pending && editingMessageId === message.id;
 
+  const editModel = useMemo(() => {
+    if (!isEditing) return null;
+    editPlaceholders.current ??= new EmojiPlaceholders();
+    return composerMentions(editContent, () => null, () => null, true, editPlaceholders.current);
+  }, [isEditing, editContent]);
   useEffect(() => {
-    if (!isEditing) return;
+    if (!isEditing) {
+      editPlaceholders.current = undefined;
+      return;
+    }
     const content = message.content ?? '';
     setEditContent(content);
     const frame = requestAnimationFrame(() => {
       const textarea = editTextareaRef.current;
       if (!textarea) return;
       textarea.focus();
-      textarea.setSelectionRange(content.length, content.length);
+      textarea.setSelectionRange(textarea.value.length, textarea.value.length);
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      if (editCaretFrame.current !== undefined) cancelAnimationFrame(editCaretFrame.current);
+    };
   }, [isEditing, message.content]);
 
   const transfersForRow = useTransferStore((s) => s.transfers);
@@ -305,6 +334,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   // A sticker draws its own image: no edit (its content is a token, not
   // text), and no embed (an older instance unfurls the asset URL into one).
   const isSticker = isStickerMessage(message.content);
+  const embeds = visibleEmbeds(message.content, message.embeds);
   const canEdit = isAuthor && !isSticker;
   const imageEmbedSourceUrl = isGifOnly ? null : getImageEmbedSourceUrl(message.content, message.embeds || []);
   // sourceUrl: the original URL for context menu Copy/Open Link actions
@@ -314,9 +344,9 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
 
   const closeReactionPicker = useCallback(() => setReactionPicker(null), []);
 
-  const handleReactionEmojiSelect = useCallback((emoji: { native: string }) => {
+  const handleReactionEmojiSelect = useCallback((emoji: { native: string }, keepOpen?: boolean) => {
     addReaction(message.id, emoji.native);
-    setReactionPicker(null);
+    if (!keepOpen) setReactionPicker(null);
   }, [addReaction, message.id]);
 
   const handleContextMenu = (e: React.MouseEvent) => {
@@ -327,7 +357,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
     }
     e.preventDefault();
     e.stopPropagation();
-    const selectedText = window.getSelection()?.toString() ?? '';
+    const selectedText = selectionToPlainText(window.getSelection());
 
     // Detect if the right-click target is a content image (not an avatar or embed thumbnail)
     const imgEl = (e.target as HTMLElement).closest('img') as HTMLImageElement | null;
@@ -396,6 +426,8 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   };
 
   const handleEditSubmit = async (e: React.KeyboardEvent) => {
+    // IME confirmation/cancellation belongs to the composition, not the editor.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       if (editContent.trim()) {
@@ -597,15 +629,30 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
 
         {isEditing ? (
           <div className="mt-1 w-full">
-            <textarea
-              ref={editTextareaRef}
-              value={editContent}
-              onChange={(e) => setEditContent(e.target.value)}
+            <div className="flex rounded-lg bg-surface-input border border-white/[0.06] shadow-input shadow-inner transition-colors focus-within:ring-2 focus-within:ring-accent-primary focus-within:border-accent-primary/30">
+            <MentionTextarea
+              textareaRef={editTextareaRef}
+              mentionAnchorRef={editAnchorRef}
+              model={editModel!}
+              onChange={(e) => {
+                if (editCaretFrame.current !== undefined) cancelAnimationFrame(editCaretFrame.current);
+                const { value, wireCursor } = editModel!.update(e.target.value, e.target.selectionStart, (e.nativeEvent as InputEvent).inputType);
+                setEditContent(value);
+                const shown = composerMentions(value, () => null, () => null, true, editPlaceholders.current);
+                if (shown.text !== e.target.value && !(e.nativeEvent as InputEvent).isComposing) {
+                  const caret = shown.toDisplay(wireCursor);
+                  editCaretFrame.current = requestAnimationFrame(() => {
+                    const textarea = editTextareaRef.current;
+                    if (textarea?.value === shown.text) textarea.setSelectionRange(caret, caret);
+                  });
+                }
+              }}
               onKeyDown={handleEditSubmit}
-              className="input-standard w-full p-3 rounded-lg resize-none text-[15px] leading-[1.5] shadow-inner"
+              className="input-embedded relative block w-full p-3 resize-none text-[15px] leading-[1.5]"
               rows={2}
               autoFocus
             />
+            </div>
             <p className="text-[12px] text-txt-tertiary mt-1.5 ml-1">
               <Trans
                 t={t}
@@ -666,9 +713,9 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
                 )}
 
                 {/* Embeds */}
-                {!isEditing && !isSticker && message.embeds && message.embeds.length > 0 && (
+                {!isEditing && !isSticker && embeds.length > 0 && (
                   <div className="flex flex-col gap-2 mt-1">
-                    {message.embeds.map((embed) => (
+                    {embeds.map((embed) => (
                       <EmbedRenderer key={embed.id} embed={embed} />
                     ))}
                   </div>
@@ -869,7 +916,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   );
 
   return (
-    <div data-context-menu onContextMenu={handleContextMenu}>
+    <div data-context-menu onCopy={copyEmojiSelection} onContextMenu={handleContextMenu}>
       {content}
     </div>
   );

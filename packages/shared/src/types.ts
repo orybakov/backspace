@@ -1,5 +1,7 @@
 export * from './profileStyle.js';
 export * from './cosmetics.js';
+import type { SpaceSticker } from './stickers.js';
+import type { SpaceEmoji } from './emojis.js';
 import type { Cosmetics, CosmeticsUpdate } from './cosmetics.js';
 import type { ProfileStyle } from './profileStyle.js';
 import type { ErrorCode, ErrorDetails } from './errors.js';
@@ -233,6 +235,8 @@ export interface JoinRequest {
 }
 
 export interface SpaceWithChannelsAndMembers extends Space {
+  emojis?: SpaceEmoji[];
+  stickers?: SpaceSticker[];
   channels: Channel[];
   categories: ChannelCategory[];
   members: MemberWithUser[];
@@ -790,6 +794,8 @@ export type ServerEvent =
   | { type: 'channel_updated'; channel: Channel; spaceId: string }
   | { type: 'channel_deleted'; channelId: string; spaceId: string }
   | { type: 'space_updated'; space: Space }
+  | { type: 'space_stickers_updated'; spaceId: string; stickers: SpaceSticker[] }
+  | { type: 'space_emojis_updated'; spaceId: string; emojis: SpaceEmoji[] }
   | { type: 'join_request_received'; request: JoinRequest }
   | { type: 'join_request_accepted'; request: JoinRequest; space: SpaceWithChannelsAndMembers }
   | { type: 'join_request_declined'; request: JoinRequest }

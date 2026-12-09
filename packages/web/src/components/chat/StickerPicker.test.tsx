@@ -6,6 +6,7 @@ import { api, HttpError } from '../../api/client';
 import { uploadSticker } from './stickerUpload';
 import { MAX_PERSONAL_STICKERS } from '@backspace/shared/src/stickers';
 import { useContextMenuStore } from '../../stores/contextMenuStore';
+import { useStickerStore } from '../../stores/stickerStore';
 import { PickerEscapeScope } from './pickerEscape';
 
 vi.mock('../../api/client', async importOriginal => ({
@@ -14,12 +15,18 @@ vi.mock('../../api/client', async importOriginal => ({
 }));
 vi.mock('./stickerUpload', () => ({ uploadSticker: vi.fn() }));
 vi.mock('../../stores/authStore', () => ({ useAuthStore: (selector: (s: unknown) => unknown) => selector({ user: { id: 'alice' } }) }));
+const spaces = vi.hoisted(() => ({ rows: [] as { id: string; name: string }[] }));
+vi.mock('../../stores/spaceStore', () => ({ useSpaceStore: (selector: (s: unknown) => unknown) => selector({ spaces: spaces.rows }),
+  getApiForOrigin: () => ({ uploads: { url: (name: string) => `/api/uploads/${name}` } }),
+}));
 const preview = vi.hoisted(() => vi.fn());
 vi.mock('../../stores/uiStore', () => ({ useUIStore: (selector: (s: unknown) => unknown) => selector({ openImagePreview: preview }) }));
 const sticker = { id: 'a'.repeat(64), name: 'Happy', token: `sticker:https://chat.test/api/stickers/assets/${'a'.repeat(64)}.webp` };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  spaces.rows = [];
+  useStickerStore.setState({ stickersBySpace: {} });
   vi.stubGlobal('URL', class extends URL {
     static createObjectURL = vi.fn(() => 'blob:sticker-preview');
     static revokeObjectURL = vi.fn();
@@ -257,4 +264,29 @@ describe('filterStickers', () => {
     expect(filterStickers([sticker], 'APP')).toEqual([sticker]);
     expect(filterStickers([sticker], 'sad')).toEqual([]);
   });
+});
+
+it('shows space stickers even without personal stickers and searches and selects them', async () => {
+  vi.mocked(api.stickers.list).mockResolvedValue([]);
+  spaces.rows = [{ id: 's', name: 'My space' }];
+  useStickerStore.setState({ stickersBySpace: { s: [{ ...sticker, spaceId: 's', assetId: sticker.id, createdAt: 1, createdBy: null }] } });
+  const onSelect = vi.fn();
+  render(<StickerPicker onSelect={onSelect} />);
+  expect(await screen.findByText('My space')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Happy' }));
+  expect(onSelect).toHaveBeenCalledWith(sticker.token);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'absent' } });
+  expect(screen.queryByRole('button', { name: 'Happy' })).not.toBeInTheDocument();
+});
+
+it('shows space stickers while the personal collection is still loading, with the space icon', async () => {
+  vi.mocked(api.stickers.list).mockReturnValue(new Promise(() => {}));
+  spaces.rows = [{ id: 's', name: 'My space', icon: 'icon.png' } as { id: string; name: string }];
+  useStickerStore.setState({ stickersBySpace: { s: [{ ...sticker, spaceId: 's', assetId: sticker.id, createdAt: 1, createdBy: null }] } });
+  const onSelect = vi.fn();
+  const { container } = render(<StickerPicker onSelect={onSelect} />);
+  expect(screen.getByRole('status', { name: /./ })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Happy' }));
+  expect(onSelect).toHaveBeenCalledWith(sticker.token);
+  expect([...container.querySelectorAll('h3 img')].map(img => img.getAttribute('src'))).toEqual(['/api/uploads/icon.png']);
 });

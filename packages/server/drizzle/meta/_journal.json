@@ -239,6 +239,20 @@
       "when": 1796690000001,
       "tag": "0033_neon_collectibles",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1796805639172,
+      "tag": "0034_space_emojis",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1796820218798,
+      "tag": "0035_space_stickers",
+      "breakpoints": true
     }
   ]
 }

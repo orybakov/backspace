@@ -19,6 +19,8 @@
     "./src/errors.js": "./src/errors.ts",
     "./src/dmSystemEvents": "./src/dmSystemEvents.ts",
     "./src/dmSystemEvents.js": "./src/dmSystemEvents.ts",
+    "./src/emojis": "./src/emojis.ts",
+    "./src/emojis.js": "./src/emojis.ts",
     "./src/stickers": "./src/stickers.ts",
     "./src/stickers.js": "./src/stickers.ts",
     "./src/channelSystemEvents": "./src/channelSystemEvents.ts",
@@ -28,9 +30,11 @@
   },
   "scripts": {
     "build": "tsc",
+    "test": "vitest run src",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "typescript": "^5.4.0"
+    "typescript": "^5.4.0",
+    "vitest": "^4.1.12"
   }
 }

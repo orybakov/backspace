@@ -1,3 +1,4 @@
+import { copyEmojiSelection } from '../../utils/selectionText';
 import React, { useEffect, useLayoutEffect, useRef, useCallback, useState, useMemo } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { formatters } from '../../i18n/formatters';
@@ -1105,6 +1106,7 @@ export function MessageList({ channelId, jumpToMessageId, onJumpHandled }: Messa
         ref={containerRef}
         className="h-full overflow-y-auto overflow-x-hidden no-scrollbar"
         onScroll={handleScroll}
+        onCopy={copyEmojiSelection}
       >
         {hasMore && (
           <div style={{ height: PAGINATION_SLOT_HEIGHT_PX }}>

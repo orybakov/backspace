@@ -1,3 +1,5 @@
+import { useStickerStore, populateStickerReady } from '../stores/stickerStore';
+import { useEmojiStore, populateEmojiReady } from '../stores/emojiStore';
 import { receiveChannelPoke } from '../components/chat/channelPoke';
 import { useChannelPokeStore } from '../stores/channelPokeStore';
 import { applySpaceMemberUpdate } from '../stores/spaceMemberUpdates';
@@ -248,6 +250,11 @@ function isLoadedRosterSpace(spaceId: string, origin: string): boolean {
   return (spaces.find(s => s.id === spaceId)?._instanceOrigin ?? '') === origin;
 }
 
+/** Whether the client holds space `spaceId` from `origin`. */
+function isKnownSpace(spaceId: string, origin: string): boolean {
+  return useSpaceStore.getState().spaces.some(s => s.id === spaceId && (s._instanceOrigin ?? '') === origin);
+}
+
 /**
  * `readyAlreadyDelivered`: this socket has delivered a `ready` before. A later
  * one on the same socket is a state refresh (instances up to 1.7.0 send one
@@ -309,6 +316,8 @@ function handleEvent(origin: string, event: ServerEvent, readyAlreadyDelivered =
 
       // The DM part goes through the merge module, whose pin rule moves a
       // conversation first listed from a sibling to its home copy.
+      populateStickerReady(useSpaceStore.getState().spaces.filter(s => s._instanceOrigin === origin).map(s => s.id), event.spaces);
+      populateEmojiReady(useSpaceStore.getState().spaces.filter(s => s._instanceOrigin === origin).map(s => s.id), event.spaces);
       populateFromReady(origin, event.spaces, event.folders, event.dmChannels, event.spaceLayout, event.layoutUpdatedAt);
       // Pending messages restored at boot wait for the ready that lists their channel.
       notePendingOriginReady(origin);
@@ -1328,6 +1337,13 @@ function handleEvent(origin: string, event: ServerEvent, readyAlreadyDelivered =
       break;
     }
 
+    // A late update for a space this client has left must not bring its catalog back.
+    case 'space_stickers_updated':
+      if (isKnownSpace(event.spaceId, origin)) useStickerStore.getState().setStickers(event.spaceId, event.stickers);
+      break;
+    case 'space_emojis_updated':
+      if (isKnownSpace(event.spaceId, origin)) useEmojiStore.getState().setEmojis(event.spaceId, event.emojis);
+      break;
     case 'space_updated': {
       if (!isHome && event.space.icon) {
         event.space.icon = resolveAssetUrl(event.space.icon, origin) ?? event.space.icon;

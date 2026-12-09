@@ -13,10 +13,7 @@ vi.mock('../../api/client', async importOriginal => ({
   api: { stickers: { list: vi.fn(), remove: vi.fn(), collect: vi.fn(), rename: vi.fn() } },
 }));
 vi.mock('../../stores/authStore', () => ({ useAuthStore: (selector: (s: unknown) => unknown) => selector({ user: { id: 'alice' } }) }));
-// emoji-mart's search input stops every key from bubbling out of the picker.
-vi.mock('@emoji-mart/react', () => ({
-  default: () => <input aria-label="Search emoji" onKeyDown={event => event.nativeEvent.stopImmediatePropagation()} />,
-}));
+vi.mock('../../utils/emojiData', () => ({ loadEmojiData: async () => ({ categories: [], emojis: {} }) }));
 
 const sticker = { id: 'a'.repeat(64), name: 'Happy', token: `sticker:https://chat.test/api/stickers/assets/${'a'.repeat(64)}.webp` };
 
@@ -151,38 +148,21 @@ describe('an Escape the picker leaves alone', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  /** Builds emoji-mart's shadow root next to the mocked search: its skin tone menu and a category button. */
-  function emojiMartShadow(): { skinRadio: HTMLInputElement; categoryButton: HTMLButtonElement } {
-    const host = document.createElement('em-emoji-picker');
-    screen.getByLabelText('Search emoji').after(host);
-    const root = host.attachShadow({ mode: 'open' });
-    const menu = document.createElement('div');
-    menu.className = 'menu';
-    menu.setAttribute('role', 'radiogroup');
-    const skinRadio = document.createElement('input');
-    skinRadio.type = 'radio';
-    menu.append(skinRadio);
-    const categoryButton = document.createElement('button');
-    root.append(menu, categoryButton);
-    return { skinRadio, categoryButton };
-  }
-
-  function escapeFrom(target: Element): KeyboardEvent {
-    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
-    target.dispatchEvent(event);
-    return event;
-  }
-
-  it.each(emojiHosts)('one typed in emoji-mart\'s skin tone menu in $name, which emoji-mart closes itself', host => {
+  it.each(emojiHosts)('closes skin tone menu before $name', host => {
     const onClose = vi.fn();
     useUIStore.setState({ isMobile: host.mobile });
     render(host.render(onClose));
-    const { skinRadio, categoryButton } = emojiMartShadow();
-
-    expect(escapeFrom(skinRadio).defaultPrevented).toBe(false);
+    const tone = screen.getByRole('button', { name: 'Skin tone' });
+    fireEvent.click(tone);
+    const option = screen.getByRole('button', { name: 'Skin tone 1' });
+    option.focus();
+    fireEvent.keyDown(option, { key: 'Escape' });
+    expect(option).not.toBeInTheDocument();
+    expect(tone).toHaveFocus();
     expect(onClose).not.toHaveBeenCalled();
-
-    expect(escapeFrom(categoryButton).defaultPrevented).toBe(true);
+    fireEvent.keyDown(tone, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledOnce();
   });
 });
+
+vi.mock('../../audio/AudioManager', () => ({ AudioManager: { getInstance: vi.fn() } }));

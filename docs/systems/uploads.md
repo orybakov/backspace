@@ -781,3 +781,17 @@ This spec covers **local** file storage and serving. The boundary:
 | `attachments` record creation | `sourceUrl`, `federationStatus`, `federationMeta` fields |
 
 The `attachments` table contains federation-specific columns (`sourceUrl`, `federationStatus`, `federationMeta`) that are populated by the federation file download worker, not by the upload pipeline.
+
+## 15. Space emoji
+
+Space members can list custom emoji; members with `MANAGE_EXPRESSIONS` can upload, rename and delete them. Names are trimmed, unique within a space, and contain 2–32 ASCII letters, digits or underscores. Each space holds at most 200 entries. Uploads accept PNG, JPEG, GIF and WebP up to 512 KiB, with 30 uploads per account per minute. Sharp re-encodes all frames to WebP fitting 128 × 128; the encoded result may not exceed 512 KiB.
+
+Assets are immutable SHA-256-addressed files in `uploads/emojis`. Messages and reactions use `<:name:https://origin/api/emojis/assets/<sha256>.webp>` tokens. Renaming changes only the catalog entry. Deletion releases the asset when no space entry uses it. The storage janitor removes released assets after at least 90 days only when no local space entry, channel/DM message or reaction references them; temporary files older than an hour are removed too. If an emoji is used only on a foreign instance, the asset will be removed after 90 days following its removal from the space (on the next cleanup), and those remote messages may show a missing image.
+
+Space emoji animations are limited to 300 frames. Deleting a space releases each of its emoji assets that is no longer registered in any other space; the normal 90-day grace period and message/reaction reference checks still apply.
+
+## 16. Space stickers
+
+Space members can list stickers; members with `MANAGE_EXPRESSIONS` can upload, rename and delete them. Each space has up to 60 entries; duplicate names are allowed. Uploads share the personal sticker encoding, 5 MiB limit, 512 × 512 WebP format, 30-per-account minute upload budget, SHA-256 asset storage and public token endpoint. Renaming does not change the token. A member can use stickers from their spaces in all of their spaces and DMs.
+
+The janitor retains assets referenced by any space sticker, personal collection, local message or reaction. Deleting a space cascades its catalog entries; unreferenced assets are removed by the ordinary 24-hour upload grace rule, not a new grace period at deletion. As with personal stickers, the server does not know about references on other instances: if a sticker is deleted and its asset has no local references, the janitor will remove the file after the grace period, and messages on other instances will show a broken image.

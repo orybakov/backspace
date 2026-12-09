@@ -71,6 +71,7 @@ describe('legacy custom migrations', () => {
     const columns = (db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name);
     expect(columns).toEqual(expect.arrayContaining(['chosen_status', 'detached_home_instance', 'profile_style', 'cosmetics']));
     expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'personal_stickers'").get()).toBeTruthy();
+    expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'space_stickers'").get()).toBeTruthy();
     expect(db.prepare('SELECT id, profile_style, cosmetics FROM users ORDER BY id').all()).toEqual([
       { id: 'a', profile_style: '{"s":1}', cosmetics: '{"frame":"x"}' },
       { id: 'b', profile_style: null, cosmetics: '{"name":"y"}' },

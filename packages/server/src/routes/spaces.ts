@@ -1,3 +1,4 @@
+import { releaseIfUnused } from '../utils/emojiAssets.js';
 import { MAX_OWNER_TITLE_LENGTH, normalizeOwnerTitle } from '@backspace/shared/src/constants.js';
 import { updateSpaceMemberRoutes, roleGrantRefusal } from './spaceMemberUpdate.js';
 import path from 'path';
@@ -700,6 +701,7 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
 
     // Delete all channels (messages cascade), members, folder refs, read states, then space atomically
     db.transaction((tx) => {
+      const emojiAssetIds = tx.select({ id: schema.spaceEmojis.assetId }).from(schema.spaceEmojis).where(eq(schema.spaceEmojis.spaceId, id)).all();
       // Clean up read_states for all channels in this space (no FK cascade — channelId is plain text)
       if (channelIds.length > 0) {
         tx.delete(schema.readStates).where(inArray(schema.readStates.channelId, channelIds)).run();
@@ -708,6 +710,7 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
       tx.delete(schema.spaceMembers).where(eq(schema.spaceMembers.spaceId, id)).run();
       tx.delete(schema.spaceFolderMembers).where(eq(schema.spaceFolderMembers.spaceId, id)).run();
       tx.delete(schema.spaces).where(eq(schema.spaces.id, id)).run();
+      for (const asset of emojiAssetIds) releaseIfUnused(asset.id, tx);
     });
 
     // A listed space just left the served document.

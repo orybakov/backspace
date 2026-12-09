@@ -74,5 +74,13 @@
   "Spaces",
   "commit {{commit}} · ",
   "Sticker",
-  "Original"
+  "Original",
+  "Only PNG, JPEG, WebP and GIF are supported",
+  "Limit of {{max}} stickers: skipped {{files}}",
+  "Loading…",
+  "Failed to load stickers",
+  "Retry",
+  "There are no stickers in this space yet",
+  "Name of sticker {{name}}",
+  "Delete {{name}}"
 ]

@@ -226,8 +226,14 @@
   "sticker_invalid_image": "Envie uma imagem PNG, JPEG, WebP ou GIF de no máximo {{max}} MB.",
   "sticker_not_local": "Esta figurinha está guardada em outro servidor, por isso não foi adicionada à sua coleção.",
   "sticker_not_found": "Essa figurinha não existe mais.",
+  "sticker_limit_reached": "Este espaço atingiu o limite de {{max}} figurinhas.",
   "sticker_collection_full": "Sua coleção está cheia com {{max}} figurinhas. Remova uma para adicionar outra.",
   "sticker_name_invalid": "O nome da figurinha pode ter de 1 a {{max}} caracteres em uma linha, com pelo menos um caractere visível e sem caracteres de controle.",
+  "emoji_invalid_image": "Envie uma imagem de no máximo {{max}} KB.",
+  "emoji_name_invalid": "Os nomes de emojis devem conter de 2 a 32 letras latinas, dígitos ou sublinhados.",
+  "emoji_name_taken": "Esse nome de emoji já está em uso.",
+  "emoji_limit_reached": "Este espaço atingiu o limite de {{max}} emojis.",
+  "emoji_not_found": "Esse emoji não existe mais.",
   "cosmetics_invalid": "Item ou espaço de cosmético desconhecido.",
   "profile_style_invalid": "Este estilo de perfil não é compatível. Escolha uma predefinição disponível."
 }

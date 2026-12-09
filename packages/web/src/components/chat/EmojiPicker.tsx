@@ -1,11 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { StickerPicker } from './StickerPicker';
-import React, { useRef, useEffect, useState } from 'react';
-import Picker from '@emoji-mart/react';
-import { loadEmojiData } from '../../utils/emojiData';
+import { useState } from 'react';
+import { ExpressionPicker } from './expressionPicker/ExpressionPicker';
 
 interface EmojiPickerProps {
-  onEmojiSelect: (emoji: { native: string }) => void;
+  onEmojiSelect: (emoji: { native: string }, keepOpen?: boolean) => void;
+  onClose?: () => void;
   /**
    * Mobile rendering: stretch the picker to fill its container width
    * (the parent bottom-sheet provides the viewport-wide bounds), use
@@ -24,38 +24,13 @@ function HeartIcon({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
-export function EmojiPicker({ onEmojiSelect, mobile = false, stickers = true }: EmojiPickerProps) {
+export function EmojiPicker({ onEmojiSelect, mobile = false, stickers = true, onClose }: EmojiPickerProps) {
   const { t } = useTranslation('chat');
   const [showStickers, setShowStickers] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  // Prevent keyboard events from bubbling out (e.g. Enter submitting the chat input)
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const stop = (e: KeyboardEvent) => e.stopPropagation();
-    el.addEventListener('keydown', stop);
-    return () => el.removeEventListener('keydown', stop);
-  }, []);
-
-  // emoji-mart's Picker computes its own internal width from
-  // `perLine * emojiButtonSize` UNLESS `dynamicWidth` is set, in which case
-  // it stretches to its parent's width. On mobile we want full-viewport.
-  // The mobile sheet wraps this picker in `flex-1 min-h-0 flex flex-col`,
-  // so we make the wrapper fill that space and tell the picker to expand.
-  //
-  // The `<em-emoji-picker>` custom element has no intrinsic stretch behavior:
-  // even with `dynamicWidth: true` it ships with `display: flex` but no
-  // `width: 100%`, so it shrinks to its perLine*emojiButtonSize content width
-  // unless we force it to fill. The `emoji-picker-wrapper--mobile` modifier
-  // applies that override (see globals.css) — desktop keeps the legacy
-  // intrinsic-width sizing.
-  const wrapperClass = mobile
-    ? 'emoji-picker-wrapper emoji-picker-wrapper--mobile flex-1 min-h-0 w-full overflow-hidden'
-    : 'emoji-picker-wrapper flex flex-col';
+  const wrapperClass = mobile ? 'flex flex-col flex-1 min-h-0 w-full overflow-hidden' : 'flex flex-col w-[480px] h-[440px] max-w-[calc(100*var(--app-vw)-16px)] max-h-[calc(100*var(--app-dvh)-24px)] min-h-0';
 
   return (
-    <div ref={containerRef} className={wrapperClass}>
+    <div onKeyDown={e => e.stopPropagation()} className={wrapperClass}>
       {stickers && (
         <div className="flex shrink-0 items-center gap-1 px-2 pt-2 pb-1">
           <button
@@ -86,21 +61,7 @@ export function EmojiPicker({ onEmojiSelect, mobile = false, stickers = true }: 
           </button>
         </div>
       )}
-      {stickers && showStickers ? <StickerPicker mobile={mobile} onSelect={token => onEmojiSelect({ native: token })} /> : <Picker
-        data={loadEmojiData}
-        onEmojiSelect={onEmojiSelect}
-        theme="dark"
-        set="native"
-        skinTonePosition="search"
-        previewPosition="none"
-        navPosition="bottom"
-        perLine={mobile ? 8 : 10}
-        maxFrequentRows={2}
-        emojiSize={mobile ? 28 : 24}
-        emojiButtonSize={mobile ? 40 : 32}
-        dynamicWidth={mobile ? true : false}
-        categories={['frequent', 'people', 'nature', 'foods', 'activity', 'places', 'objects', 'symbols', 'flags']}
-      />}
+      {stickers && showStickers ? <StickerPicker mobile={mobile} onSelect={token => onEmojiSelect({ native: token })} /> : <ExpressionPicker mobile={mobile} onClose={onClose} onSelect={(value, keepOpen) => keepOpen ? onEmojiSelect({ native: value }, true) : onEmojiSelect({ native: value })} />}
     </div>
   );
 }

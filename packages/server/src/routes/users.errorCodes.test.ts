@@ -101,6 +101,8 @@ describe('user routes send error codes', () => {
     testDb.insert(schema.spaces).values({
       id: 'space-1', name: 'Mine', ownerId: LOCAL_ID, createdAt: Date.now(),
     }).run();
+    testDb.insert(schema.emojiAssets).values({ id: 'asset', createdAt: 1 }).run();
+    testDb.insert(schema.spaceEmojis).values({ id: 'emoji', spaceId: 'space-1', assetId: 'asset', name: 'Happy', createdAt: 1 }).run();
     const res = await app.inject({
       method: 'DELETE', url: '/api/users/@me', headers: auth(),
       payload: { username: LOCAL_USERNAME, password: LOCAL_PASSWORD },
@@ -110,6 +112,8 @@ describe('user routes send error codes', () => {
       code: 'account_deletion_blocked_owned_spaces',
       ownedSpaces: [{ id: 'space-1', name: 'Mine' }],
     });
+    expect(testDb.select().from(schema.spaceEmojis).all()).toHaveLength(1);
+    expect(testDb.select().from(schema.emojiAssets).get()?.releasedAt).toBeNull();
   });
 
   it('PATCH @me with nothing to change is no_fields_to_update', async () => {

@@ -1,3 +1,4 @@
+import { EmojiText } from './CustomEmoji';
 import { MassMentionBadge } from './MassMentionBadge';
 import { MentionBadge } from './MentionBadge';
 import { replaceEmojiShortcodesInMarkdownSource, useEmojiShortcodeNames } from '../../utils/emojiShortcodes';
@@ -29,7 +30,7 @@ export function InlineMessageText({ content, channelId }: InlineMessageTextProps
           case 'user': return <MentionBadge key={i} userId={part.userId} channelId={channelId} interactive={false} />;
           case 'role': return <MassMentionBadge key={i} roleId={part.roleId} channelId={channelId} />;
           case 'everyone': return <MassMentionBadge key={i} keyword={part.keyword} channelId={channelId} />;
-          case 'text': return replaceEmojiShortcodesInMarkdownSource(part.text);
+          case 'text': return part.text.split(/(```[\s\S]*?```|`[^`]+`)/g).map((text, j) => j % 2 ? text : <EmojiText key={j} text={replaceEmojiShortcodesInMarkdownSource(text)} />);
         }
       })}
     </>

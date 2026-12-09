@@ -7,7 +7,7 @@ import { layoutPixels, layoutRect } from '../../platform/interfaceScale';
 
 export interface ReactionPickerPopoverProps {
   anchorEl: HTMLElement | null;
-  onEmojiSelect: (emoji: { native: string }) => void;
+  onEmojiSelect: (emoji: { native: string }, keepOpen?: boolean) => void;
   onClose: () => void;
 }
 
@@ -118,7 +118,7 @@ export function ReactionPickerPopover({
     >
       <div className="glass rounded-xl overflow-hidden max-h-[calc(100*var(--app-dvh)-16px)] flex flex-col">
         <PickerEscapeScope onClose={onClose}>
-          <EmojiPicker onEmojiSelect={onEmojiSelect} />
+          <EmojiPicker onEmojiSelect={onEmojiSelect} onClose={onClose} />
         </PickerEscapeScope>
       </div>
     </div>,

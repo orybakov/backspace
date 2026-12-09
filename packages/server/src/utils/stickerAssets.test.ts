@@ -44,7 +44,7 @@ afterEach(async () => {
 
 describe('cleanupUnusedStickerAssets', () => {
   it('keeps every asset something on this instance names and removes the rest', () => {
-    for (let n = 1; n <= 7; n += 1) addAsset(idOf(n));
+    for (let n = 1; n <= 8; n += 1) addAsset(idOf(n));
     db.insert(schema.personalStickers).values({ userId: 'alice', stickerId: idOf(1), name: 'Kept', createdAt: 1 }).run();
     sqlite.prepare("INSERT INTO messages (id, channel_id, user_id, content, created_at) VALUES ('m1', 'channel', 'alice', ?, 1)").run(tokenOf(idOf(2)));
     sqlite.prepare("INSERT INTO dm_messages (id, dm_channel_id, user_id, content, created_at) VALUES ('d1', 'dm', 'alice', ?, 1)").run(tokenOf(idOf(3), 'https://peer.test'));
@@ -53,15 +53,36 @@ describe('cleanupUnusedStickerAssets', () => {
     // Text that mentions an asset URL is not a sticker and keeps nothing.
     sqlite.prepare("INSERT INTO messages (id, channel_id, user_id, content, created_at) VALUES ('m2', 'channel', 'alice', ?, 1)").run(`look ${tokenOf(idOf(6))}`);
 
+    db.insert(schema.spaceStickers).values({ id: "space-sticker", spaceId: "space", assetId: idOf(8), name: "Shared", createdAt: 1 }).run();
     const dry = cleanupUnusedStickerAssets(true, NOW);
     expect(dry).toEqual({ deletedFiles: 2, freedBytes: 20, errors: [] });
     expect(fs.existsSync(stickerAssetPath(idOf(6)))).toBe(true);
 
     const result = cleanupUnusedStickerAssets(false, NOW);
     expect(result).toEqual({ deletedFiles: 2, freedBytes: 20, errors: [] });
-    for (const n of [1, 2, 3, 4, 5]) expect(fs.existsSync(stickerAssetPath(idOf(n)))).toBe(true);
+    for (const n of [1, 2, 3, 4, 5, 8]) expect(fs.existsSync(stickerAssetPath(idOf(n)))).toBe(true);
     for (const n of [6, 7]) expect(fs.existsSync(stickerAssetPath(idOf(n)))).toBe(false);
-    expect(db.select().from(schema.stickerAssets).all().map(row => row.id).sort()).toEqual([1, 2, 3, 4, 5].map(idOf));
+    expect(db.select().from(schema.stickerAssets).all().map(row => row.id).sort()).toEqual([1, 2, 3, 4, 5, 8].map(idOf));
+  });
+
+  it('keeps the row for a file that cannot be removed and retries later', () => {
+    addAsset(idOf(1));
+    addAsset(idOf(2));
+    const remove = fs.rmSync;
+    const spy = vi.spyOn(fs, 'rmSync').mockImplementation((file, options) => {
+      if (file === stickerAssetPath(idOf(1))) throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
+      return remove(file, options);
+    });
+    try {
+      const result = cleanupUnusedStickerAssets(false, NOW);
+      expect(result).toEqual({ deletedFiles: 1, freedBytes: 10, errors: [`Failed to delete sticker ${idOf(1)}: permission denied`] });
+      expect(db.select().from(schema.stickerAssets).all().map(row => row.id)).toEqual([idOf(1)]);
+      expect(fs.existsSync(stickerAssetPath(idOf(1)))).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(cleanupUnusedStickerAssets(false, NOW).deletedFiles).toBe(1);
+    expect(db.select().from(schema.stickerAssets).all()).toEqual([]);
   });
 
   it('leaves assets inside the grace period alone', () => {

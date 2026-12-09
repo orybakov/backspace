@@ -131,8 +131,9 @@ describe('MarkdownRenderer', () => {
       <MarkdownRenderer content={'on fire :heart_on_fire: and **bold :sparkles:**'} />,
     );
 
-    expect(container.textContent).toBe('on fire ❤️‍🔥 and bold ✨');
-    expect(container.querySelector('strong')!.textContent).toBe('bold ✨');
+    expect(container.textContent).toBe('on fire  and bold ');
+    expect(container.querySelector('img')?.alt).toBe('❤️‍🔥');
+    expect(container.querySelector('strong img')?.getAttribute('alt')).toBe('✨');
   });
 
   it('leaves shortcodes inside code spans and fenced blocks as typed', () => {
@@ -156,12 +157,14 @@ describe('MarkdownRenderer', () => {
 
   it('keeps backslash-escaped colons literal', () => {
     const { container } = render(<MarkdownRenderer content={'\\:smile\\: but :smile:'} />);
-    expect(container.textContent).toBe(':smile: but 😄');
+    expect(container.textContent).toBe(':smile: but ');
+    expect(container.querySelector('img')?.alt).toBe('😄');
   });
 
   it('keeps a colon written as an entity literal', () => {
     const { container } = render(<MarkdownRenderer content={'&#58;smile: but :smile:'} />);
-    expect(container.textContent).toBe(':smile: but 😄');
+    expect(container.textContent).toBe(':smile: but ');
+    expect(container.querySelector('img')?.alt).toBe('😄');
   });
 
   it('converts shortcodes in a labelled link but not in an angle-bracket autolink', () => {
@@ -177,4 +180,35 @@ describe('MarkdownRenderer', () => {
     const { container } = render(<MarkdownRenderer content={'at 10:30:00 on fe80::a:b:c:d'} />);
     expect(container.textContent).toBe('at 10:30:00 on fe80::a:b:c:d');
   });
+});
+
+it('renders custom emoji without autolinking the asset, preserving code and invalid tokens', () => {
+  const token = `<:hello:https://chat.test/api/emojis/assets/${'a'.repeat(64)}.webp>`;
+  const invalid = '<:hello:https://chat.test/nope>';
+  const { container } = render(<MarkdownRenderer content={`**${token}** ${invalid} \`${token}\``} />);
+  expect(container.querySelector('strong img')?.getAttribute('alt')).toBe(':hello:');
+  expect(container.querySelector('code')?.textContent).toBe(token);
+  expect(container.textContent).toContain(invalid);
+  expect(container.querySelectorAll('a')).toHaveLength(0);
+});
+
+it('keeps custom emoji links, alt text, escaped tokens and code literal', () => {
+  const token = `<:hello:https://chat.test/api/emojis/assets/${'a'.repeat(64)}.webp>`;
+  const { container } = render(<MarkdownRenderer content={`[x](custom-emoji:%E0%A4%A) [${token}](https://example.com) ![${token}](https://example.com/a.png) \\${token}\n\n\`\`\`\n${token}\n\`\`\``} />);
+  expect(container.querySelectorAll('a')).toHaveLength(1);
+  expect(container.querySelector('a')?.textContent).toBe(':hello:');
+  expect(container.querySelectorAll('img')).toHaveLength(1);
+  expect(container.querySelector('img')?.alt).toBe(':hello:');
+  expect(container.textContent).toContain(token);
+  expect(container.querySelector('code')?.textContent).toBe(token);
+});
+
+it('restores custom emoji tokens in reference identifiers and link titles', () => {
+  const token = `<:x:https://chat.test/api/emojis/assets/${'a'.repeat(64)}.webp>`;
+  const { container } = render(<MarkdownRenderer content={`[a][${token}]\n\n[${token}]: https://example.com "${token}"`} />);
+  const link = container.querySelector('a');
+  expect(link?.textContent).toBe('a');
+  expect(link?.getAttribute('href')).toBe('https://example.com');
+  expect(link?.getAttribute('title')).toBe(token);
+  expect(container.innerHTML).not.toContain('CUSTOMEMOJIPLACEHOLDER');
 });

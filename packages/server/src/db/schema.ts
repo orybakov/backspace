@@ -809,3 +809,32 @@ export const personalStickers = sqliteTable('personal_stickers', {
   name: text('name').notNull(),
   createdAt: integer('created_at').notNull(),
 }, (table) => ({ pk: primaryKey({ columns: [table.userId, table.stickerId] }) }));
+
+export const emojiAssets = sqliteTable('emoji_assets', {
+  id: text('id').primaryKey(),
+  createdAt: integer('created_at').notNull(),
+  releasedAt: integer('released_at'),
+});
+
+export const spaceEmojis = sqliteTable('space_emojis', {
+  id: text('id').primaryKey(),
+  spaceId: text('space_id').notNull().references(() => spaces.id, { onDelete: 'cascade' }),
+  assetId: text('asset_id').notNull().references(() => emojiAssets.id),
+  name: text('name').notNull(),
+  createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: integer('created_at').notNull(),
+}, (table) => ({
+  spaceName: uniqueIndex('space_emojis_space_name_idx').on(table.spaceId, table.name),
+  space: index('space_emojis_space_idx').on(table.spaceId),
+}));
+
+export const spaceStickers = sqliteTable('space_stickers', {
+  id: text('id').primaryKey(),
+  spaceId: text('space_id').notNull().references(() => spaces.id, { onDelete: 'cascade' }),
+  assetId: text('asset_id').notNull().references(() => stickerAssets.id),
+  name: text('name').notNull(),
+  createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: integer('created_at').notNull(),
+}, (table) => ({
+  space: index('space_stickers_space_idx').on(table.spaceId),
+}));

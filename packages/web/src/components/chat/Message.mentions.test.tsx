@@ -1,9 +1,11 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DmChannel, MessageWithUser, User } from '@backspace/shared';
 import { useAuthStore } from '../../stores/authStore';
 import { useSpaceStore } from '../../stores/spaceStore';
+import { EMOJI_PLACEHOLDER } from './composerMentions';
 import { Message } from './Message';
+import { useChatStore } from '../../stores/chatStore';
 
 vi.mock('../../hooks/useWebSocket', () => ({ wsSend: vi.fn() }));
 vi.mock('../../audio/AudioManager', () => ({
@@ -105,4 +107,33 @@ describe('Message mention highlight (#332)', () => {
     render(<Message message={message} isCompact={false} isFirstInGroup previousMessageId={null} />);
     expect(rowOf(message).className).not.toContain('border-l-accent-amber');
   });
+});
+
+it('edits custom emoji as its image while saving the original wire token', async () => {
+  const token = `<:Happy:https://orbit.example/api/emojis/assets/${'a'.repeat(64)}.webp>`;
+  const message = { ...dmMessage(`hi ${token}`), userId: meOnOrbit.id, user: meOnOrbit };
+  const original = useChatStore.getState().editMessage;
+  const editMessage = vi.fn().mockResolvedValue(undefined);
+  useChatStore.setState({ editingMessageId: message.id, editMessage });
+  try {
+    render(<Message message={message} isCompact={false} isFirstInGroup previousMessageId={null} />);
+    const editor = screen.getByRole('textbox');
+    expect(editor).toHaveValue('hi ' + EMOJI_PLACEHOLDER);
+    expect(document.querySelector(`img[src="https://orbit.example/api/emojis/assets/${'a'.repeat(64)}.webp"]`)).not.toBeNull();
+    fireEvent.change(editor, { target: { value: 'hi 🙂', selectionStart: 5 } });
+    expect(editor).toHaveValue('hi 🙂');
+    fireEvent.input(editor, { inputType: 'historyUndo', target: { value: 'hi ' + EMOJI_PLACEHOLDER, selectionStart: 4 } });
+    expect(editor).toHaveValue('hi ' + EMOJI_PLACEHOLDER);
+    fireEvent.change(editor, { target: { value: 'hi ' + EMOJI_PLACEHOLDER + ' again', selectionStart: 10 } });
+    for (const key of ['Enter', 'Escape']) {
+      fireEvent.keyDown(editor, { key, isComposing: true });
+      fireEvent.keyDown(editor, { key, keyCode: 229 });
+      expect(editMessage).not.toHaveBeenCalled();
+      expect(useChatStore.getState().editingMessageId).toBe(message.id);
+    }
+    fireEvent.keyDown(editor, { key: 'Enter' });
+    await waitFor(() => expect(editMessage).toHaveBeenCalledWith(message.id, `hi ${token} again`, remoteDm.id));
+  } finally {
+    useChatStore.setState({ editingMessageId: null, editMessage: original });
+  }
 });

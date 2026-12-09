@@ -1,3 +1,4 @@
+import { plainTextForEmojis } from '@backspace/shared/src/emojis';
 import React from 'react';
 import type { ContextMenuItem } from '../../stores/contextMenuStore';
 import type { MessageWithUser } from '@backspace/shared';
@@ -198,7 +199,7 @@ export function buildMessageMenuItems(params: MessageMenuParams): ContextMenuIte
       </svg>
     ),
     onClick: () => {
-      navigator.clipboard.writeText(message.content ?? '');
+      navigator.clipboard.writeText(plainTextForEmojis(message.content ?? ''));
     },
   });
 

@@ -1,3 +1,5 @@
+import { listSpaceStickers } from '../utils/stickerAssets.js';
+import { listSpaceEmojis } from '../utils/emojiAssets.js';
 import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from 'ws';
 import { verifyJwt } from '../utils/auth.js';
@@ -1723,6 +1725,8 @@ export function buildReadyPayload(userId: string): {
       }
 
       spaces.push({
+        emojis: listSpaceEmojis(spaceRow.id),
+        stickers: listSpaceStickers(spaceRow.id),
         id: spaceRow.id,
         name: spaceRow.name,
         icon: spaceRow.icon,

@@ -1,4 +1,5 @@
 import { stickerUrl } from '@backspace/shared/src/stickers.js';
+import { parseCustomEmojiTokens } from '@backspace/shared/src/emojis.js';
 import { eq, inArray } from 'drizzle-orm';
 import sharp from 'sharp';
 import type { Embed } from '@backspace/shared';
@@ -74,7 +75,9 @@ export function extractUrls(content: string | null): string[] {
 
   // A sticker already has its own renderer; do not also unfurl its asset URL.
   if (stickerUrl(content)) return [];
-  const matches = content.match(/https?:\/\/[^\s<>"{}|\\^`[\]]+/g);
+  // A custom emoji draws its asset inline; its URL is not a link to unfurl.
+  const text = parseCustomEmojiTokens(content).map(part => part.type === 'text' ? part.text : ' ').join('');
+  const matches = text.match(/https?:\/\/[^\s<>"{}|\\^`[\]]+/g);
   if (!matches) return [];
 
   // Deduplicate while preserving order

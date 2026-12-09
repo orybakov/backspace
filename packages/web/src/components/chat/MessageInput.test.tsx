@@ -385,3 +385,22 @@ describe('MessageInput staged attachment controls', () => {
     expect(useTransferStore.getState().transfers.get(otherTransfer.id)).toEqual(otherTransfer);
   });
 });
+
+it('keeps picker focus and inserts twice at the draft caret with Shift+Enter', async () => {
+  useComposerStore.getState().setDraft('dm-1', 'ab');
+  render(<MessageInput channelId="dm-1" channelName="general" />);
+  const input = screen.getByRole('textbox') as HTMLTextAreaElement;
+  input.focus();
+  input.setSelectionRange(1, 1);
+  fireEvent.click(screen.getByRole('button', { name: 'Emoji picker' }));
+  expect(screen.getByRole('button', { name: 'Emoji', pressed: true })).toBeInTheDocument();
+  const search = screen.getByLabelText('Search emoji');
+  fireEvent.change(search, { target: { value: 'wave' } });
+  const cell = await screen.findByRole('button', { name: 'wave' });
+  cell.focus();
+  fireEvent.keyDown(cell, { key: 'Enter', shiftKey: true });
+  expect(cell).toHaveFocus();
+  fireEvent.keyDown(cell, { key: 'Enter', shiftKey: true });
+  expect(cell).toHaveFocus();
+  expect(input).toHaveValue('a👋👋b');
+});
