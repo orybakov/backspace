@@ -73,12 +73,13 @@ export function MentionTextarea({ model, textareaRef, mentionAnchorRef, mentionS
       </div>
     </div>
     {/* The mirror paints the text; the textarea keeps only its caret,
-        selection and placeholder. */}
+        selection and placeholder; its selection stays transparent too, or the
+        global ::selection color would show the emoji placeholders. */}
     {emojiNames.length > 0 && <span id={descriptionId} className="sr-only">{emojiNames.join(' ')}</span>}
     <textarea {...props} aria-describedby={[props['aria-describedby'], emojiNames.length ? descriptionId : undefined].filter(Boolean).join(' ') || undefined} ref={textareaRef} value={model.text}
       onCopy={event => { copyDraft(event, model, false); props.onCopy?.(event); }}
       onCut={event => { copyDraft(event, model, true); props.onCut?.(event); }}
-      className={`${props.className ?? ''} text-transparent caret-txt-primary`}
+      className={`${props.className ?? ''} text-transparent caret-txt-primary [&::selection]:text-transparent`}
       onScroll={event => {
         if (mirrorRef.current) mirrorRef.current.style.transform = 'translateY(-' + event.currentTarget.scrollTop + 'px)';
         props.onScroll?.(event);
