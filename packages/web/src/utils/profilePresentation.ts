@@ -41,7 +41,7 @@ export function profilePresentation(user: Pick<User, 'profileStyle' | 'accentCol
   const nameClasses = [
     card.font ? `profile-font-${card.font}` : '',
     card.nameFx && !collectionName ? `profile-fx-${card.nameFx}` : '',
-    card.font || card.nameFx ? '' : `profile-name-${preset.name}`,
+    card.font || card.nameFx || collectionName ? '' : `profile-name-${preset.name}`,
   ].filter(Boolean).join(' ');
   return {
     className: `profile-surface profile-bg-${preset.background} profile-decor-${preset.decoration} ${nameClasses} profile-status-${preset.status}${theme ? ' profile-card-themed' : ''} ${layers}`,

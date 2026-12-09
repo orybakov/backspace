@@ -45,7 +45,7 @@ export function ProfileBadges({ user, className = '', compact = false }: { user:
     const shown = badges.length > COMPACT_LIMIT ? badges.slice(0, COMPACT_LIMIT - 1) : badges;
     const rest = badges.slice(shown.length);
     return (
-      <ul className={`profile-badges profile-badges-compact flex flex-wrap items-center gap-1 ${className}`} aria-label={t('profile.badges.label')}>
+      <ul className={`profile-badges profile-badges-compact flex flex-nowrap items-center gap-1 ${className}`} aria-label={t('profile.badges.label')}>
         {shown.map(badge => (
           <li key={badge.id} data-badge={badge.id} title={label(badge)} aria-label={label(badge)}
             className="profile-badge-icon inline-flex h-6 w-6 items-center justify-center rounded-md border border-white/10 bg-black/25 text-txt-secondary">

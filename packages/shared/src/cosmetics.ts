@@ -102,6 +102,8 @@ export function sameCardStyle(a: unknown, b: unknown): boolean {
   return CARD_STYLE_KEYS.every(key => left[key] === right[key]);
 }
 export type Cosmetics = { [K in CosmeticSlot]?: Collection['items'][K] } & { sound?: JoinSound } & CardStyle;
+/** What a client may send: card fields can be null to clear them. */
+export type CosmeticsUpdate = Omit<Cosmetics, keyof CardStyle> & { [K in keyof CardStyle]?: CardStyle[K] | null };
 export const COSMETIC_SLOTS = Object.keys(NEON_REVENANT) as CosmeticSlot[];
 
 export function cosmeticTheme(slot: CosmeticSlot, id: unknown) {
@@ -117,7 +119,8 @@ export function isCosmetics(value: unknown): value is Cosmetics {
   return Object.entries(value).every(([key, id]) => key === 'sound'
     ? isJoinSound(id)
     : Object.hasOwn(CARD_STYLE_CHECKS, key)
-      ? CARD_STYLE_CHECKS[key as keyof typeof CARD_STYLE_CHECKS](id)
+      // null clears that card field (see mergeCosmetics).
+      ? id === null || CARD_STYLE_CHECKS[key as keyof typeof CARD_STYLE_CHECKS](id)
       : Object.hasOwn(NEON_REVENANT, key) && cosmeticTheme(key as CosmeticSlot, id) !== undefined);
 }
 
@@ -133,6 +136,20 @@ export function readCosmetics(raw: unknown): Cosmetics | null {
   if (isJoinSound(record.sound)) entries.push(['sound', record.sound]);
   entries.push(...Object.entries(readCardStyle(record)));
   return entries.length ? Object.fromEntries(entries) as Cosmetics : null;
+}
+
+/**
+ * Apply a saved cosmetics update. Collection items and the join sound are
+ * replaced as sent; card-style fields are merged per key (null clears), so
+ * clients that predate them, or panels that only manage collection items,
+ * never wipe the card.
+ */
+export function mergeCosmetics(previous: unknown, update: unknown): Cosmetics | null {
+  const record = update && typeof update === 'object' && !Array.isArray(update) ? update as Record<string, unknown> : {};
+  const card: Record<string, unknown> = { ...readCardStyle(readCosmetics(previous)) };
+  for (const key of CARD_STYLE_KEYS) if (Object.hasOwn(record, key)) card[key] = record[key];
+  const items = Object.fromEntries(Object.entries(readCosmetics(update) ?? {}).filter(([key]) => !(CARD_STYLE_KEYS as readonly string[]).includes(key)));
+  return readCosmetics({ ...items, ...card });
 }
 
 export function encodeCosmetics(value: Cosmetics | null): string | null {

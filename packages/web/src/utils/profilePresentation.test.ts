@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PROFILE_STYLE, encodeProfileStyle, decodeProfileStyle, isProfileStyle, sameProfileStyle, readCardStyle, isCosmetics, readCosmetics, sameCardStyle } from '@backspace/shared';
+import { DEFAULT_PROFILE_STYLE, encodeProfileStyle, decodeProfileStyle, isProfileStyle, sameProfileStyle, readCardStyle, isCosmetics, readCosmetics, sameCardStyle, mergeCosmetics } from '@backspace/shared';
 import { profilePresentation } from './profilePresentation';
 
 const preset = { ...DEFAULT_PROFILE_STYLE, background: 'aurora', frame: 'halo' } as const;
@@ -61,5 +61,19 @@ describe('own card style inside cosmetics', () => {
     expect(presentation.className).toContain('profile-font-serif');
     expect(presentation.className).not.toContain('profile-fx-neon');
     expect(profilePresentation({ profileStyle: null, accentColor: null, cosmetics: { cardFrom: '#123456' } }).className).not.toContain('profile-card-themed');
+  });
+});
+
+describe('mergeCosmetics', () => {
+  it('keeps card fields when an update does not mention them (old clients, Collectibles)', () => {
+    expect(mergeCosmetics({ frame: 'pine-garland', cardFrom: '#111111', cardTo: '#222222', font: 'serif' }, { frame: 'observatory' }))
+      .toEqual({ frame: 'observatory', cardFrom: '#111111', cardTo: '#222222', font: 'serif' });
+    expect(mergeCosmetics({ cardFrom: '#111111', cardTo: '#222222' }, null)).toEqual({ cardFrom: '#111111', cardTo: '#222222' });
+  });
+  it('merges card fields per key and clears with null', () => {
+    expect(mergeCosmetics({ frame: 'pine-garland', cardFrom: '#111111', cardTo: '#222222', font: 'serif' }, { frame: 'pine-garland', font: null, nameFx: 'neon' }))
+      .toEqual({ frame: 'pine-garland', cardFrom: '#111111', cardTo: '#222222', nameFx: 'neon' });
+    expect(isCosmetics({ font: null, cardFrom: null })).toBe(true);
+    expect(isCosmetics({ frame: null })).toBe(false);
   });
 });

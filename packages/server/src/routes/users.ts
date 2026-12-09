@@ -8,7 +8,7 @@ import { connectionManager } from '../ws/handler.js';
 import type { UpdateUserRequest, VerifyPasswordRequest, VerifyPasswordResponse, ChangePasswordRequest, ChangePasswordResponse, DeleteAccountRequest, FederationCredentialRequest, FederationCredentialResponse, ReplicatedInstance, SpaceLayoutItem, SpaceFolder, FederationIdentityDeleteRequest, FederationIdentityDeleteResponse, FederationIdentityDeleteResult, FederationProfileUpdatePayload } from '@backspace/shared';
 import { AVATAR_COLORS, isChosenUserStatus, type ChosenUserStatus } from '@backspace/shared';
 import { PASSWORD_MIN_LENGTH } from '@backspace/shared/src/constants.js';
-import { isCosmetics, encodeCosmetics, isProfileStyle, encodeProfileStyle, readCosmetics, decodeProfileStyle } from '@backspace/shared';
+import { isCosmetics, encodeCosmetics, mergeCosmetics, isProfileStyle, encodeProfileStyle, readCosmetics, decodeProfileStyle } from '@backspace/shared';
 import { sanitizeUser } from '../utils/sanitize.js';
 import { applyChosenStatus } from '../ws/presence.js';
 import { presenceUpdateFor } from '../ws/presenceEvent.js';
@@ -251,7 +251,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       }
     }
 
-    if (cosmetics !== undefined) updateData.cosmetics = encodeCosmetics(cosmetics);
+    if (cosmetics !== undefined) updateData.cosmetics = encodeCosmetics(mergeCosmetics(preUpdateUser.cosmetics, cosmetics));
     if (profileStyle !== undefined) updateData.profileStyle = encodeProfileStyle(profileStyle);
 
     if (displayName !== undefined) {

@@ -14,7 +14,7 @@ import { api } from '../../../api/client';
 import { useTransferStore } from '../../../stores/transferStore';
 import { waitForTransferAttachment } from '../../../utils/waitForTransfer';
 import { getAvatarGradient, adjustColor, mutedGradient, AVATAR_GRADIENT_MAP, BANNER_COLOR_PRESETS } from '../../../utils/gradients';
-import { AVATAR_COLORS, CARD_STYLE_KEYS, detachedHomeOf, readCardStyle, readCosmetics, sameCardStyle, sameProfileStyle, type CardStyle, type ProfileStyle, type UpdateUserRequest } from '@backspace/shared';
+import { AVATAR_COLORS, CARD_STYLE_KEYS, detachedHomeOf, readCardStyle, readCosmetics, sameCardStyle, sameProfileStyle, type CardStyle, type CosmeticsUpdate, type ProfileStyle, type UpdateUserRequest } from '@backspace/shared';
 import { PASSWORD_MIN_LENGTH } from '@backspace/shared/src/constants';
 import type { User, ChosenUserStatus, AvatarColor } from '@backspace/shared';
 import { ProfileStudio } from './ProfileStudio';
@@ -53,6 +53,7 @@ export function AccountPanel() {
   const [presetsIsNew, markPresetsSeen] = useNewFeature('avatar-presets');
   // Bumped whenever the avatar draft is replaced or discarded, so a slower upload cannot land on top.
   const avatarOpRef = useRef(0);
+  const bannerOpRef = useRef(0);
 
   // Banner upload state
   const [bannerPreview, setBannerPreview] = useState<string | null>(null);
@@ -81,10 +82,21 @@ export function AccountPanel() {
     setAvatarColorState(draft => changedAccount || draft === (previous?.avatarColor ?? null) ? user.avatarColor ?? null : draft);
     setCustomHex(draft => changedAccount || draft === (previous?.accentColor ?? '') ? user.accentColor ?? '' : draft);
     setProfileStyle(draft => changedAccount || sameProfileStyle(draft, previous?.profileStyle) ? user.profileStyle ?? null : draft);
-    setCard(draft => changedAccount || sameCardStyle(draft, previous?.cosmetics) ? readCardStyle(user.cosmetics) : draft);
+    // Per field: a colour changed in another tab is adopted while a font edit here survives.
+    setCard(draft => {
+      const before = readCardStyle(previous?.cosmetics);
+      const after = readCardStyle(user.cosmetics);
+      if (changedAccount) return after;
+      const next: CardStyle = {};
+      for (const key of CARD_STYLE_KEYS) {
+        const value = draft[key] === before[key] ? after[key] : draft[key];
+        if (value !== undefined) (next as Record<string, unknown>)[key] = value;
+      }
+      return sameCardStyle(next, draft) ? draft : next;
+    });
     // Clear uploads only on account switch or confirmation of our own save.
     // An unrelated user_updated never cancels a crop/upload preview.
-    if (changedAccount) { avatarOpRef.current++; setUploadingAvatar(false); setPresetsOpen(false); }
+    if (changedAccount) { avatarOpRef.current++; bannerOpRef.current++; setUploadingAvatar(false); setUploadingBanner(false); setPresetsOpen(false); }
     if (changedAccount || (avatarFilename !== null && (avatarFilename || null) === user.avatar)) {
       if (avatarPreview) URL.revokeObjectURL(avatarPreview);
       setAvatarPreview(null); setAvatarFilename(null);
@@ -274,22 +286,22 @@ export function AccountPanel() {
   };
 
   const handleBannerCropComplete = async (blob: Blob) => {
-    if (bannerPreview) URL.revokeObjectURL(bannerPreview);
-    const previewUrl = URL.createObjectURL(blob);
-    setBannerPreview(previewUrl);
+    // Bumped by remove/reset/account switch, so a slower upload cannot land on top.
+    const op = ++bannerOpRef.current;
     setBannerCropSrc(null);
     const file = new File([blob], blob.type === 'image/gif' ? 'banner.gif' : 'banner.webp', { type: blob.type || 'image/webp' });
     setUploadingBanner(true);
     try {
       const tid = await useTransferStore.getState().startUpload(file, { tray: false });
       const { filename } = await waitForTransferAttachment(tid);
+      if (op !== bannerOpRef.current) return;
+      const previewUrl = URL.createObjectURL(blob);
+      setBannerPreview(previous => { if (previous) URL.revokeObjectURL(previous); return previewUrl; });
       setBannerFilename(filename);
     } catch {
-      setError(t('settings:account.profile.banner.uploadFailed'));
-      setBannerPreview(null);
-      URL.revokeObjectURL(previewUrl);
+      if (op === bannerOpRef.current) setError(t('settings:account.profile.banner.uploadFailed'));
     } finally {
-      setUploadingBanner(false);
+      if (op === bannerOpRef.current) setUploadingBanner(false);
     }
   };
 
@@ -302,6 +314,8 @@ export function AccountPanel() {
   };
 
   const handleRemoveBanner = () => {
+    bannerOpRef.current++;
+    setUploadingBanner(false);
     if (bannerPreview) URL.revokeObjectURL(bannerPreview);
     setBannerPreview(null);
     setBannerFilename('');
@@ -322,12 +336,15 @@ export function AccountPanel() {
       if (bannerFilename !== null) updates.banner = bannerFilename;
       if (!sameProfileStyle(profileStyle, user.profileStyle)) updates.profileStyle = profileStyle;
       if (!sameCardStyle(card, user.cosmetics)) {
-        // Card style shares the cosmetics record with Collectibles: keep the latest equipped items.
-        const equipped: Record<string, unknown> = { ...readCosmetics(useAuthStore.getState().user?.cosmetics ?? user.cosmetics) };
-        for (const key of CARD_STYLE_KEYS) delete equipped[key];
-        updates.cosmetics = readCosmetics({ ...equipped, ...card });
+        // Send only the card fields edited here (null clears); the server merges them
+        // per field. Collection items ride along unchanged from the latest saved record.
+        const latest = useAuthStore.getState().user;
+        const saved = readCosmetics(latest?.id === user.id ? latest.cosmetics : user.cosmetics);
+        const savedCard = readCardStyle(user.cosmetics);
+        const update: Record<string, unknown> = Object.fromEntries(Object.entries(saved ?? {}).filter(([key]) => !(CARD_STYLE_KEYS as readonly string[]).includes(key)));
+        for (const key of CARD_STYLE_KEYS) if (card[key] !== savedCard[key]) update[key] = card[key] ?? null;
+        updates.cosmetics = update as CosmeticsUpdate;
       }
-
       await updateProfile(updates);
       const saved = useAuthStore.getState().user;
       if (saved?.id === user.id) {
@@ -384,7 +401,9 @@ export function AccountPanel() {
     if (avatarPreview) URL.revokeObjectURL(avatarPreview);
     if (bannerPreview) URL.revokeObjectURL(bannerPreview);
     avatarOpRef.current++;
+    bannerOpRef.current++;
     setUploadingAvatar(false);
+    setUploadingBanner(false);
     setAvatarPreview(null);
     setAvatarFilename(null);
     setBannerPreview(null);

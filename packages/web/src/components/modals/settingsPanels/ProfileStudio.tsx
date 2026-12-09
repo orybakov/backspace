@@ -69,6 +69,8 @@ export function ProfileStudio({ user, style, onChange, onReset, card, onCardChan
     const next: CardStyle = { ...card, ...patch };
     for (const key of Object.keys(next) as (keyof CardStyle)[]) if (next[key] === undefined) delete next[key];
     onCardChange(next);
+    // Choosing a font or effect retires the hidden legacy name preset.
+    if (('font' in patch || 'nameFx' in patch) && value.name !== 'default') onChange({ ...value, name: 'default' });
   };
   const colors = card.cardFrom && card.cardTo ? [card.cardFrom, card.cardTo] as const : null;
   const sample = (group: keyof typeof groups, id: string): ReactNode => {

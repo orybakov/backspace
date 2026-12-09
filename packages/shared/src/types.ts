@@ -1,6 +1,6 @@
 export * from './profileStyle.js';
 export * from './cosmetics.js';
-import type { Cosmetics } from './cosmetics.js';
+import type { Cosmetics, CosmeticsUpdate } from './cosmetics.js';
 import type { ProfileStyle } from './profileStyle.js';
 import type { ErrorCode, ErrorDetails } from './errors.js';
 
@@ -912,7 +912,7 @@ export interface UpdateUserRequest {
   avatarColor?: string;
   bio?: string;
   profileStyle?: ProfileStyle | null;
-  cosmetics?: Cosmetics | null;
+  cosmetics?: CosmeticsUpdate | null;
   customStatus?: string;
   status?: ChosenUserStatus;
   replicatedInstances?: ReplicatedInstance[];
