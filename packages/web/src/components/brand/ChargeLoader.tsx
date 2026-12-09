@@ -50,7 +50,7 @@ export function ChargeLoader({
       {/* Fixed local geometry and a sanitised useId() only; no external input reaches the markup. */}
       <div className="swc-art" aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />
       {showWordmark && <div className="swc-name" aria-hidden="true">{SHWIFT_NAME}</div>}
-      <div className="swc-status" aria-hidden="true">
+      <div className="swc-status">
         {state.ready ? t('app.charged') : state.mode === 'progress' ? `${state.percent}%` : t('app.charging')}
       </div>
     </div>

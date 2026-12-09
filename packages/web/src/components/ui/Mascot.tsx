@@ -28,14 +28,14 @@ const STROKE = { fill: 'none', stroke: INK, strokeWidth: 4.5, strokeLinecap: 'ro
 export const MASCOT_VIEWBOX = '36 0 210 230';
 
 function OpenEyes() {
-  // The pupil twins stay invisible: Shwik's eyes are solid ellipses, and the
-  // animation hook expects a white/pupil pair per eye for its blink.
+  // Shwik's eyes are solid ellipses, drawn as the "pupil" so the animation
+  // hook's blink and look-around move them; the "white" twins stay invisible.
   return (
     <>
-      <ellipse data-eye="white" data-side="left" cx="163" cy="58" rx="4.8" ry="7.5" fill={INK} />
-      <ellipse data-eye="pupil" data-side="left" cx="163" cy="58" rx="4.8" ry="7.5" fill="none" />
-      <ellipse data-eye="white" data-side="right" cx="189" cy="53" rx="4.8" ry="7.5" fill={INK} />
-      <ellipse data-eye="pupil" data-side="right" cx="189" cy="53" rx="4.8" ry="7.5" fill="none" />
+      <ellipse data-eye="white" data-side="left" cx="163" cy="58" rx="4.8" ry="7.5" fill="none" />
+      <ellipse data-eye="pupil" data-side="left" cx="163" cy="58" rx="4.8" ry="7.5" fill={INK} />
+      <ellipse data-eye="white" data-side="right" cx="189" cy="53" rx="4.8" ry="7.5" fill="none" />
+      <ellipse data-eye="pupil" data-side="right" cx="189" cy="53" rx="4.8" ry="7.5" fill={INK} />
     </>
   );
 }

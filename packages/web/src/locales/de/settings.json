@@ -417,7 +417,7 @@
       "description": "Unter Wayland verwaltet das System alle Backspace-Tastenkürzel. Weise Tasten in den Systemeinstellungen für Tastenkürzel unter Backspace zu, ändere oder entferne sie dort. Lokale Browser-/X11-Belegungen werden hier nicht verwendet.",
       "idle": "Die erstmalige Registrierung aller verfügbaren Aktionen wird vorbereitet.",
       "pending": "Verbindung zum Desktop-Portal wird hergestellt. Wenn ein Systemdialog erscheint, weise den gewünschten Aktionen Tastenkürzel zu.",
-      "ready": "Backspace ist registriert. Öffne die Systemeinstellungen für Tastenkürzel, um Belegungen zu ändern oder zu entfernen. Die Liste unten ist schreibgeschützt und wird bei der Rückkehr zu Backspace aktualisiert.",
+      "ready": "Backspace ist registriert. Öffne die Systemeinstellungen für Tastenkürzel, um Belegungen zu ändern oder zu entfernen. Die Liste unten ist schreibgeschützt und wird bei der Rückkehr zu Shwift aktualisiert.",
       "unavailable": "Das Portal ist nicht verfügbar, die Berechtigung wurde verweigert oder die Sitzung wurde beendet. Ein Global-Shortcuts-Portal-Backend ist erforderlich. Lokale Belegungen sind unter Wayland deaktiviert.",
       "retry": "Tastenkürzel registrieren oder neu verbinden",
       "assigned": "System-Tastenkürzel: {{shortcut}}",
