@@ -12,3 +12,10 @@ it('retries a ZWJ sequence without variation selectors, then falls back to text'
   expect(img()).toBeNull();
   expect(container.textContent).toBe('👁️‍🗨️');
 });
+
+it('does not retry the same URL when the stripped name is identical', () => {
+  const { container } = render(<Twemoji emoji={'❤️'} />);
+  fireEvent.error(container.querySelector('img')!);
+  expect(container.querySelector('img')).toBeNull();
+  expect(container.textContent).toBe('❤️');
+});

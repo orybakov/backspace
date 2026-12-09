@@ -100,3 +100,9 @@ it('lists the regional indicator letters at the end of the symbols', async () =>
   fireEvent.click(screen.getByRole('button', { name: 'regional_indicator_z' }));
   expect(onSelect).toHaveBeenCalledWith('🇿\u200b');
 });
+it('shows a regional indicator letter among the frequent emojis', async () => {
+  recordEmojiUse('🇿\u200b');
+  render(<ExpressionPicker onSelect={vi.fn()} />);
+  const heading = await screen.findByRole('button', { name: 'Frequently used', expanded: true });
+  expect(heading.closest('section')?.querySelectorAll('[data-emoji-cell]')).toHaveLength(1);
+});

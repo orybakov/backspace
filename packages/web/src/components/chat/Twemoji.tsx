@@ -5,8 +5,7 @@ export function Twemoji({ emoji, size = 22 }: { emoji: string; size?: number }) 
   // Some ZWJ sequences (👁️‍🗨️) are named without their variation selectors.
   const [failed, setFailed] = useState<{ emoji: string; attempts: number }>();
   const attempts = failed?.emoji === emoji ? failed.attempts : 0;
-  const stripped = emoji.replace(/\ufe0f/g, '');
-  const urls = stripped === emoji ? [twemojiUrl(emoji)] : [twemojiUrl(emoji), twemojiUrl(stripped)];
+  const urls = [...new Set([twemojiUrl(emoji), twemojiUrl(emoji.replace(/\ufe0f/g, ''))])];
   return attempts >= urls.length ? <>{emoji}</> : <img data-emoji-text={emoji} src={urls[attempts]} alt={emoji} draggable={false} loading="lazy" className="emoji inline-block object-contain align-middle" style={{ width: size, height: size }} onError={() => setFailed({ emoji, attempts: attempts + 1 })} />;
 }
 

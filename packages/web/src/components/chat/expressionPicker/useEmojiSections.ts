@@ -69,6 +69,7 @@ export function useEmojiSections(tone = 0, frequent: string[] = []): EmojiSectio
     })).filter(section => section.items.length);
     const byValue = new Map(custom.flatMap(s => s.items).map(item => [item.value, item]));
     for (const item of categories.flatMap(s => s.items)) {
+      byValue.set(item.value, item);
       for (const skin of data?.emojis[item.key]?.skins ?? []) {
         byValue.set(skin.native, { ...item, value: skin.native });
       }
