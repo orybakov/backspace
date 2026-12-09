@@ -256,3 +256,27 @@ describe('channel events replace the lookup maps', () => {
     expect(deleted.has('cat1')).toBe(false);
   });
 });
+
+describe('space expression catalogs', () => {
+  it('applies sticker and emoji updates only for a space the client holds from that origin', async () => {
+    const { useStickerStore } = await import('../stores/stickerStore');
+    const { useEmojiStore } = await import('../stores/emojiStore');
+    useStickerStore.setState({ stickersBySpace: {} });
+    useEmojiStore.setState({ emojisBySpace: {} });
+    const nova = novaWithOtherSpaceOpen([channel('c1')]);
+    const sticker = { id: 'st', spaceId: SPACE, assetId: 'a'.repeat(64), name: 'wave', token: 'sticker:x', createdBy: null, createdAt: 1 };
+    nova.deliver({ type: 'space_stickers_updated', spaceId: SPACE, stickers: [sticker] });
+    expect(useStickerStore.getState().stickersBySpace[SPACE]).toEqual([sticker]);
+
+    // A space this client does not hold (left, deleted) stays absent.
+    nova.deliver({ type: 'space_stickers_updated', spaceId: 'gone', stickers: [sticker] });
+    nova.deliver({ type: 'space_emojis_updated', spaceId: 'gone', emojis: [] });
+    expect(useStickerStore.getState().stickersBySpace.gone).toBeUndefined();
+    expect(useEmojiStore.getState().emojisBySpace.gone).toBeUndefined();
+
+    // The same id from another instance is a different space.
+    const home = socketFor('');
+    home.deliver({ type: 'space_stickers_updated', spaceId: SPACE, stickers: [] });
+    expect(useStickerStore.getState().stickersBySpace[SPACE]).toEqual([sticker]);
+  });
+});

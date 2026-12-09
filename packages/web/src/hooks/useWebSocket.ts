@@ -250,6 +250,11 @@ function isLoadedRosterSpace(spaceId: string, origin: string): boolean {
   return (spaces.find(s => s.id === spaceId)?._instanceOrigin ?? '') === origin;
 }
 
+/** Whether the client holds space `spaceId` from `origin`. */
+function isKnownSpace(spaceId: string, origin: string): boolean {
+  return useSpaceStore.getState().spaces.some(s => s.id === spaceId && (s._instanceOrigin ?? '') === origin);
+}
+
 /**
  * `readyAlreadyDelivered`: this socket has delivered a `ready` before. A later
  * one on the same socket is a state refresh (instances up to 1.7.0 send one
@@ -1332,11 +1337,12 @@ function handleEvent(origin: string, event: ServerEvent, readyAlreadyDelivered =
       break;
     }
 
+    // A late update for a space this client has left must not bring its catalog back.
     case 'space_stickers_updated':
-      useStickerStore.getState().setStickers(event.spaceId, event.stickers);
+      if (isKnownSpace(event.spaceId, origin)) useStickerStore.getState().setStickers(event.spaceId, event.stickers);
       break;
     case 'space_emojis_updated':
-      useEmojiStore.getState().setEmojis(event.spaceId, event.emojis);
+      if (isKnownSpace(event.spaceId, origin)) useEmojiStore.getState().setEmojis(event.spaceId, event.emojis);
       break;
     case 'space_updated': {
       if (!isHome && event.space.icon) {
