@@ -65,6 +65,26 @@ describe('cleanupUnusedStickerAssets', () => {
     expect(db.select().from(schema.stickerAssets).all().map(row => row.id).sort()).toEqual([1, 2, 3, 4, 5, 8].map(idOf));
   });
 
+  it('keeps the row for a file that cannot be removed and retries later', () => {
+    addAsset(idOf(1));
+    addAsset(idOf(2));
+    const remove = fs.rmSync;
+    const spy = vi.spyOn(fs, 'rmSync').mockImplementation((file, options) => {
+      if (file === stickerAssetPath(idOf(1))) throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
+      return remove(file, options);
+    });
+    try {
+      const result = cleanupUnusedStickerAssets(false, NOW);
+      expect(result).toEqual({ deletedFiles: 1, freedBytes: 10, errors: [`Failed to delete sticker ${idOf(1)}: permission denied`] });
+      expect(db.select().from(schema.stickerAssets).all().map(row => row.id)).toEqual([idOf(1)]);
+      expect(fs.existsSync(stickerAssetPath(idOf(1)))).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(cleanupUnusedStickerAssets(false, NOW).deletedFiles).toBe(1);
+    expect(db.select().from(schema.stickerAssets).all()).toEqual([]);
+  });
+
   it('leaves assets inside the grace period alone', () => {
     addAsset(idOf(1), NOW - STICKER_ASSET_GRACE_MS + 1);
     expect(cleanupUnusedStickerAssets(false, NOW).deletedFiles).toBe(0);

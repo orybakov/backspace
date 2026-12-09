@@ -99,6 +99,7 @@ export function cleanupUnusedStickerAssets(dryRun: boolean, now: number = Date.n
     .map(row => row.id)
     .filter(id => !referenced.has(id));
 
+  const removed: string[] = [];
   for (const id of candidates) {
     const filePath = stickerAssetPath(id);
     const size = fileSize(filePath);
@@ -110,13 +111,14 @@ export function cleanupUnusedStickerAssets(dryRun: boolean, now: number = Date.n
         continue;
       }
     }
+    removed.push(id);
     if (size > 0) result.deletedFiles += 1;
     result.freedBytes += size;
   }
   if (!dryRun) {
     // Chunked: SQLite caps the number of bound parameters in one statement.
-    for (let start = 0; start < candidates.length; start += 500) {
-      db.delete(schema.stickerAssets).where(inArray(schema.stickerAssets.id, candidates.slice(start, start + 500))).run();
+    for (let start = 0; start < removed.length; start += 500) {
+      db.delete(schema.stickerAssets).where(inArray(schema.stickerAssets.id, removed.slice(start, start + 500))).run();
     }
   }
 
