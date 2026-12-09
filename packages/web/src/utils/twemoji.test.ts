@@ -10,6 +10,7 @@ describe('Twemoji filenames', () => {
     ['1️⃣', '31-20e3'],
     ['©️', 'a9'],
     ['❤️‍🔥', '2764-fe0f-200d-1f525'],
+    ['🇦\u200b', '1f1e6'],
   ])('%s → %s', (emoji, code) => {
     expect(emojiToCodepoints(emoji)).toBe(code);
     expect(twemojiUrl(emoji)).toBe(`/twemoji/${code}.svg`);
