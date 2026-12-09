@@ -365,7 +365,7 @@ function createWindow(): void {
       : {}),
     minWidth: 940,
     minHeight: 500,
-    title: 'Backspace',
+    title: 'Shwift',
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     ...(process.platform !== 'darwin' ? {
@@ -529,7 +529,7 @@ function createTray(): void {
   const icon = loadTrayIcon();
   tray = new Tray(icon);
 
-  tray.setToolTip('Backspace');
+  tray.setToolTip('Shwift');
   // Context menu is set by the recoveryStore subscriber in app.whenReady,
   // which keeps the menu in sync with update/recovery state.
 
@@ -1027,7 +1027,7 @@ function notifyAboutUpdate(
 
   if (snapshot.status.phase === 'ready' && snapshot.capability === 'auto') {
     showNotification(
-      'Backspace update ready',
+      'Shwift update ready',
       `Click to restart and install version ${version}.`,
       () => updater.quitAndInstall(),
     );
@@ -1035,7 +1035,7 @@ function notifyAboutUpdate(
   }
 
   showNotification(
-    `Backspace ${version} is available`,
+    `Shwift ${version} is available`,
     'Click to open the download page.',
     () => { void shell.openExternal(RELEASES_URL); },
   );
@@ -1422,9 +1422,9 @@ if (!gotTheLock) {
 
     // AGPL-3.0 § 13: native About panel advertises the version + source repo.
     app.setAboutPanelOptions({
-      applicationName: 'Backspace',
+      applicationName: 'Shwift',
       applicationVersion: app.getVersion(),
-      copyright: `AGPL-3.0-only · Source: ${UPSTREAM_SOURCE_URL}`,
+      copyright: `Based on Backspace by Jannis Braun · AGPL-3.0-only · Source: ${UPSTREAM_SOURCE_URL}`,
       website: UPSTREAM_SOURCE_URL,
     });
 

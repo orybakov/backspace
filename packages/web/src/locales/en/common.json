@@ -7,7 +7,7 @@
     "countdown_other": "{{count}} days until New Year",
     "celebrate": "Happy New Year!"
   },
-  "appName": "Backspace",
+  "appName": "Shwift",
   "actions": {
     "save": "Save",
     "cancel": "Cancel",
@@ -127,7 +127,9 @@
     "details": "Error details"
   },
   "app": {
-    "loading": "Loading Backspace"
+    "loading": "Loading Shwift",
+    "charging": "CHARGING",
+    "charged": "FULLY CHARGED"
   },
   "chrome": {
     "toggleMemberList": "Toggle Member List",
@@ -152,7 +154,7 @@
     }
   },
   "desktopPromo": {
-    "title": "Backspace for your computer",
+    "title": "Shwift for your computer",
     "body": "Push-to-talk that works in any window, system notifications, its own window in the taskbar and automatic updates.",
     "download": "Download",
     "later": "Not now"

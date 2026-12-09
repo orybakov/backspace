@@ -296,7 +296,7 @@
       "description": "No Wayland, a área de trabalho gerencia todos os atalhos do Backspace. Atribua, altere ou remova teclas nas configurações de atalhos de teclado do sistema, em Backspace. Atalhos locais do navegador/X11 não são usados aqui.",
       "idle": "Preparando o primeiro registro de todas as ações disponíveis.",
       "pending": "Conectando ao portal da área de trabalho. Se aparecer uma caixa de diálogo do sistema, escolha os atalhos das ações que você quer usar.",
-      "ready": "O Backspace está registrado. Abra as configurações de atalhos de teclado do sistema para alterar ou remover atribuições. A lista abaixo é somente leitura e é atualizada quando você volta ao Backspace.",
+      "ready": "O Backspace está registrado. Abra as configurações de atalhos de teclado do sistema para alterar ou remover atribuições. A lista abaixo é somente leitura e é atualizada quando você volta ao Shwift.",
       "unavailable": "O portal está indisponível, a permissão foi negada ou a sessão terminou. É necessário um backend do portal de Atalhos Globais. Os atalhos locais ficam desativados no Wayland.",
       "retry": "Registrar ou reconectar atalhos",
       "assigned": "Atalho do sistema: {{shortcut}}",
@@ -355,7 +355,7 @@
     "autoLaunch": {
       "openAtLogin": {
         "label": "Iniciar com o sistema",
-        "description": "Abrir o Backspace automaticamente quando você fizer login"
+        "description": "Abrir o Shwift automaticamente quando você fizer login"
       },
       "startMinimized": {
         "label": "Iniciar minimizado",
@@ -363,7 +363,7 @@
       }
     },
     "updates": {
-      "appName": "Backspace Desktop",
+      "appName": "Shwift Desktop",
       "versionLabel": "Versão {{version}}",
       "checking": "Verificando atualizações…",
       "checkingShort": "Verificando…",
@@ -435,7 +435,7 @@
     "version": "Versão {{version}}",
     "allReleases": "Todas as versões no GitHub",
     "macNote": "Windows: se o SmartScreen aparecer, clique em “Mais informações → Executar assim mesmo”. macOS: descompacte e mova o Backspace para Aplicativos. O app não é notarizado pela Apple, então na primeira abertura vá em Ajustes do Sistema → Privacidade e Segurança e clique em “Abrir Mesmo Assim”. Se o macOS disser que o app está danificado, execute no Terminal: xattr -dr com.apple.quarantine /Applications/Backspace.app",
-    "openWeb": "Abrir o Backspace no navegador",
+    "openWeb": "Abrir o Shwift no navegador",
     "unavailable": "Ainda não há versões para desktop publicadas."
   },
   "collectibles": {

@@ -5,6 +5,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { useAuthStore } from '../../stores/authStore';
 import { api, RateLimitError } from '../../api/client';
 import type { InstanceInfoResponse } from '@backspace/shared';
+import { BrandLockup } from '../brand/BrandLockup';
 import { SourceCodeLink } from '../ui/SourceCodeLink';
 import { describeError } from '../../i18n/errors';
 import { isElectron } from '../../platform/platform';
@@ -84,6 +85,9 @@ export function LoginPage() {
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgb(var(--accent-primary)/0.06)_0%,transparent_50%)]" />
       <div className="winter-auth-card my-auto flex-shrink-0 w-full max-w-[480px] bg-surface-elevated rounded-md p-8 shadow-elevation-high relative z-10">
         <WinterPostcard />
+        <div className="flex justify-center mb-5">
+          <BrandLockup />
+        </div>
         <div className="text-center mb-6">
           <h1 className="text-2xl font-bold text-txt-primary">{t('auth:login.title')}</h1>
           <p className="text-txt-tertiary mt-1">{t('auth:login.subtitle')}</p>

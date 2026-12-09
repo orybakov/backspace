@@ -417,7 +417,7 @@
       "description": "On Wayland, the desktop manages all Backspace shortcuts. Assign, change or remove keys in the system's keyboard shortcut settings, under Backspace. Local browser/X11 bindings are not used here.",
       "idle": "Preparing first-time registration of all available actions.",
       "pending": "Connecting to the desktop portal. If a system dialog appears, choose shortcuts for the actions you want to use.",
-      "ready": "Backspace is registered. Open your system's keyboard shortcut settings to change or remove assignments. The list below is read-only and refreshes when you return to Backspace.",
+      "ready": "Backspace is registered. Open your system's keyboard shortcut settings to change or remove assignments. The list below is read-only and refreshes when you return to Shwift.",
       "unavailable": "The portal is unavailable, permission was denied, or the session ended. A Global Shortcuts portal backend is required. Local bindings are disabled on Wayland.",
       "retry": "Register or reconnect shortcuts",
       "assigned": "System shortcut: {{shortcut}}",
@@ -476,7 +476,7 @@
     "autoLaunch": {
       "openAtLogin": {
         "label": "Start at boot",
-        "description": "Automatically launch Backspace when you log in"
+        "description": "Automatically launch Shwift when you log in"
       },
       "startMinimized": {
         "label": "Start minimized",
@@ -484,7 +484,7 @@
       }
     },
     "updates": {
-      "appName": "Backspace Desktop",
+      "appName": "Shwift Desktop",
       "versionLabel": "Version {{version}}",
       "checking": "Checking for updates…",
       "checkingShort": "Checking…",
@@ -556,7 +556,7 @@
     "version": "Version {{version}}",
     "allReleases": "Download page to share",
     "macNote": "Windows: if SmartScreen appears, click “More info → Run anyway”. macOS: unzip and move Backspace to Applications. The app is not notarized by Apple, so on first launch open System Settings → Privacy & Security and click “Open Anyway”. If macOS says the app is damaged, run in Terminal: xattr -dr com.apple.quarantine /Applications/Backspace.app",
-    "openWeb": "Open Backspace in the browser",
+    "openWeb": "Open Shwift in the browser",
     "unavailable": "No desktop builds are published yet."
   }
 }

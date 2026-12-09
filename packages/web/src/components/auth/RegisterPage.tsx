@@ -13,6 +13,7 @@ import { api, HttpError, RateLimitError } from '../../api/client';
 import { useTransferStore } from '../../stores/transferStore';
 import { waitForTransferAttachment } from '../../utils/waitForTransfer';
 import { SourceCodeLink } from '../ui/SourceCodeLink';
+import { BrandLockup } from '../brand/BrandLockup';
 import { describeError } from '../../i18n/errors';
 
 // Single-source regex for extracting a bare invite token from a pasted full URL.
@@ -422,6 +423,10 @@ export function RegisterPage() {
       <div className="min-h-full flex items-center justify-center px-4 py-6 md:py-10 relative z-10">
         <div className="winter-auth-card w-full max-w-[480px] bg-surface-elevated rounded-md p-6 md:p-8 shadow-elevation-high overflow-hidden">
         <WinterPostcard />
+        <div className="flex justify-center mb-5">
+          <BrandLockup />
+        </div>
+
         {/* Progress dots */}
         <div className="flex justify-center gap-2 mb-5">
           <div className={`w-2 h-2 rounded-full transition-colors duration-300 ${step === 1 ? 'bg-accent-primary' : 'bg-txt-tertiary/30'}`} />

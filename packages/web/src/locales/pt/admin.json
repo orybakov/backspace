@@ -1,7 +1,7 @@
 {
   "general": {
     "title": "Geral",
-    "description": "Configure sua instância do Backspace. Estas configurações afetam todos os usuários.",
+    "description": "Configure sua instância do Shwift. Estas configurações afetam todos os usuários.",
     "instanceName": {
       "label": "Nome da instância",
       "description": "O nome exibido na página de login e para instâncias federadas.",
@@ -57,9 +57,9 @@
       "unavailable": "Esta instância não está configurada para acessar um diretório, então não há nada para mostrar."
     },
     "supportCard": {
-      "label": "Página do Backspace",
+      "label": "Página do Shwift",
       "toggleLabel": "Mostrar o cartão de suporte",
-      "toggleDescription": "Mostra na página do Backspace um cartão com um link para a página do projeto no Ko-fi. Desativá-lo oculta apenas esse cartão."
+      "toggleDescription": "Mostra na página do Shwift um cartão com um link para a página do projeto no Ko-fi. Desativá-lo oculta apenas esse cartão."
     },
     "gif": {
       "label": "Pesquisa de GIFs",

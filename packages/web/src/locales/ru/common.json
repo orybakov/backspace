@@ -9,7 +9,7 @@
     "countdown_other": "До Нового года {{count}} дня",
     "celebrate": "С Новым годом!"
   },
-  "appName": "Backspace",
+  "appName": "Shwift",
   "actions": {
     "save": "Сохранить",
     "cancel": "Отмена",
@@ -129,7 +129,9 @@
     "details": "Подробности ошибки"
   },
   "app": {
-    "loading": "Загрузка Backspace"
+    "loading": "Загрузка Shwift",
+    "charging": "ЗАРЯЖАЕТСЯ",
+    "charged": "ПОЛНЫЙ ЗАРЯД"
   },
   "chrome": {
     "toggleMemberList": "Показать или скрыть список участников",
@@ -154,7 +156,7 @@
     }
   },
   "desktopPromo": {
-    "title": "Backspace для компьютера",
+    "title": "Shwift для компьютера",
     "body": "Push-to-talk работает в любом окне, системные уведомления, своё окно на панели задач и автообновления.",
     "download": "Скачать",
     "later": "Не сейчас"

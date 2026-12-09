@@ -210,6 +210,9 @@ html[data-viewport="mobile"][data-event="winter-lights"] .visual-channel-intro {
 }
 /* The composer frame already lights up on focus; a second box around the text field doubles it. */
 [data-event="winter-lights"] .visual-composer :is(textarea, [contenteditable="true"]):focus-visible { outline: none !important; }
+/* Same for picker search fields: the rounded field shows focus, not a box around the bare input. */
+[data-event="winter-lights"] :is(.picker-search input, .input-search):focus-visible { outline: none !important; }
+[data-event="winter-lights"] .picker-search:focus-within { border-color: #f3c76a8c; }
 [data-event="winter-lights"] .visual-member-list {
   position: relative; isolation: isolate;
   background: radial-gradient(120% 28% at 100% 0%, #2a5fa833, transparent 70%), linear-gradient(180deg, #0b1734, #09132b);
@@ -281,7 +284,7 @@ html[data-animations="off"] .winter-atmosphere { display: none; }
   .winter-postcard strong { color: CanvasText; background: none; filter: none; }
   .winter-postcard::after, .winter-atmosphere, .winter-quiet::before, .frost-sky { display: none; }
   .winter-countdown { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
-  [data-event="winter-lights"] .visual-composer:focus-within { outline: 2px solid Highlight !important; outline-offset: 2px; }
+  [data-event="winter-lights"] :is(.visual-composer, .picker-search, .input-search):focus-within { outline: 2px solid Highlight !important; outline-offset: 2px; }
   [data-event="winter-lights"] :is(.winter-cap, .visual-composer, .winter-auth-card)::before,
   [data-event="winter-lights"] :is(.visual-channel-sidebar, .visual-member-list, .winter-auth)::after { display: none; }
   [data-event="winter-lights"] .visual-channel-intro h3 { color: CanvasText; background: none; }

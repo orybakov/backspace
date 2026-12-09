@@ -38,6 +38,13 @@
 
 @layer base {
   :root {
+    /* Shwift brand tokens (assets/brand/shwift/tokens.css) */
+    --shwift-violet: #8E5CFF;
+    --shwift-charcoal: #0B0B0E;
+    --shwift-offwhite: #F8F6EF;
+    --shwift-violet-rgb: 142 92 255;
+    --shwift-charcoal-rgb: 11 11 14;
+    --shwift-offwhite-rgb: 248 246 239;
     --interface-scale: 1;
     --titlebar-inset: 0px;
     --safe-bottom: calc(env(safe-area-inset-bottom, 0px) / var(--interface-scale));

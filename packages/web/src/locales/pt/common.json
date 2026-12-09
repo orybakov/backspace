@@ -1,5 +1,5 @@
 {
-  "appName": "Backspace",
+  "appName": "Shwift",
   "actions": {
     "save": "Salvar",
     "cancel": "Cancelar",
@@ -119,7 +119,9 @@
     "details": "Detalhes do erro"
   },
   "app": {
-    "loading": "Carregando o Backspace"
+    "loading": "Carregando o Shwift",
+    "charging": "CARREGANDO",
+    "charged": "CARGA COMPLETA"
   },
   "chrome": {
     "toggleMemberList": "Alternar lista de membros",
@@ -153,7 +155,7 @@
     }
   },
   "desktopPromo": {
-    "title": "Backspace para o seu computador",
+    "title": "Shwift para o seu computador",
     "body": "Push-to-talk em qualquer janela, notificações do sistema, janela própria na barra de tarefas e atualizações automáticas.",
     "download": "Baixar",
     "later": "Agora não"

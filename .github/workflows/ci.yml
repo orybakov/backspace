@@ -189,7 +189,7 @@ jobs:
               const health = await fetch(`${origin}/api/health`, options);
               const page = await fetch(`${origin}/`, options);
               if (!health.ok || (await health.json()).status !== "ok" ||
-                  !page.ok || !(await page.text()).includes("<title>Backspace</title>")) {
+                  !page.ok || !(await page.text()).includes("<title>Shwift</title>")) {
                 process.exitCode = 1;
               }
             ' 2>/dev/null; then

@@ -74,15 +74,15 @@ export default defineConfig({
       // 'prompt' keeps a new build waiting until SwAutoUpdate applies it, so an
       // update never reloads the page out from under a live voice session.
       registerType: 'prompt',
-      includeAssets: ['icons/favicon-32.png', 'icons/favicon-16.png', 'icons/apple-touch-icon.png'],
+      includeAssets: ['icons/favicon.svg', 'icons/favicon-32.png', 'icons/favicon-16.png', 'icons/apple-touch-icon.png'],
       manifest: {
-        name: 'Backspace',
-        short_name: 'Backspace',
+        name: 'Shwift',
+        short_name: 'Shwift',
         description: 'The self-hosted Discord and TeamSpeak alternative. HD voice, video, and screen share — open source and free (AGPL-3.0).',
         display: 'standalone',
         start_url: '/',
-        theme_color: '#0b0b10',
-        background_color: '#0b0b10',
+        theme_color: '#0B0B0E',
+        background_color: '#0B0B0E',
         icons: [
           { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
