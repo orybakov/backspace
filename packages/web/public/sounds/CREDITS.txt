@@ -1,0 +1,3 @@
+board_applause.ogg: excerpt of "277021 sandermotions applause-2.wav" by Sandermotions, CC0,
+https://commons.wikimedia.org/wiki/File:277021_sandermotions_applause-2.wav
+All other sounds in this folder are synthesized for Backspace.

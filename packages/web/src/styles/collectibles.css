@@ -20,7 +20,7 @@
 [data-ornament]::after { content: ''; pointer-events: none; position: absolute; inset: -18%; background: center / contain no-repeat var(--cosmetic-avatar, url('../assets/collectibles/crown.svg')); }
 [data-ornament][data-ornament-size=small]::after { inset: -11%; background-image: var(--cosmetic-small, url('../assets/collectibles/crown-small.svg')); }
 [data-ornament] > :last-child:not(:first-child) { z-index: 1; }
-[data-plate] { background-image: linear-gradient(90deg, transparent 40%, #181d3270), var(--cosmetic-scene, url('../assets/collectibles/city.svg')); background-repeat: no-repeat; background-size: auto, auto 115%; background-position: right; }
+[data-plate] { background-image: linear-gradient(90deg, #0b1124e6 0%, #0b1124b3 45%, #0b112440 80%, transparent), var(--cosmetic-scene, url('../assets/collectibles/city.svg')); background-repeat: no-repeat; background-size: auto, auto 115%; background-position: right; }
 .profile-surface.neon-name .profile-name, [data-cosmetic-name=chromatic] { color: #e8faff; -webkit-text-fill-color: currentColor; text-shadow: -1px 0 #0895ac, 1px 1px #b15bd1; }
 .cosmetic-frame::after { content: ''; position: absolute; z-index: 1; inset: 0; border: 13px solid transparent; border-image: var(--cosmetic-frame, url('../assets/collectibles/chassis.svg')) 64 / 14px stretch; pointer-events: none; }
 .cosmetic-effect .neon-banner { position: relative; isolation: isolate; overflow: hidden; }
@@ -142,5 +142,8 @@
 .collectibles-grid [data-collection] .collectibles-poster { height: 4.5rem; }
 
 /* Voice: the sidebar row and the camera-off tile show the person's collection background. */
+/* Text over a plate stays readable on bright art: dark scrim under the text side, shadow on the letters. */
+[data-plate] { text-shadow: 0 1px 2px #000d, 0 0 6px #0009; }
+[data-plate] [data-cosmetic-name]:not([data-cosmetic-name=chromatic]) { text-shadow: none; filter: drop-shadow(0 1px 1.5px #000e) drop-shadow(0 0 4px #000a); }
 .voice-row-plate[data-plate] { background-size: auto, cover; background-position: center; }
 .voice-tile-plate[data-plate] { position: relative; isolation: isolate; background-image: linear-gradient(180deg, #0b112480, #0b1124d9), var(--cosmetic-scene, url('../assets/collectibles/city.svg')); background-size: cover, cover; background-position: center; }
