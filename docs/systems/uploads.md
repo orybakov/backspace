@@ -789,3 +789,9 @@ Space members can list custom emoji; members with `MANAGE_EXPRESSIONS` can uploa
 Assets are immutable SHA-256-addressed files in `uploads/emojis`. Messages and reactions use `<:name:https://origin/api/emojis/assets/<sha256>.webp>` tokens. Renaming changes only the catalog entry. Deletion releases the asset when no space entry uses it. The storage janitor removes released assets after at least 90 days only when no local space entry, channel/DM message or reaction references them; temporary files older than an hour are removed too. If an emoji is used only on a foreign instance, the asset will be removed after 90 days following its removal from the space (on the next cleanup), and those remote messages may show a missing image.
 
 Space emoji animations are limited to 300 frames. Deleting a space releases each of its emoji assets that is no longer registered in any other space; the normal 90-day grace period and message/reaction reference checks still apply.
+
+## 16. Space stickers
+
+Space members can list stickers; members with `MANAGE_EXPRESSIONS` can upload, rename and delete them. Each space has up to 60 entries; duplicate names are allowed. Uploads share the personal sticker encoding, 5 MiB limit, 512 × 512 WebP format, 30-per-account minute upload budget, SHA-256 asset storage and public token endpoint. Renaming does not change the token.
+
+The janitor retains assets referenced by any space sticker, personal collection, local message or reaction. Deleting a space cascades its catalog entries; unreferenced assets are removed by the ordinary 24-hour upload grace rule, not a new grace period at deletion.

@@ -276,6 +276,7 @@ export const ERROR_CODES = [
   'sticker_not_local',
   'sticker_not_found',
   'sticker_collection_full',
+  'sticker_limit_reached',
   'sticker_name_invalid',
 
   // Space emoji

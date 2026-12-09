@@ -152,6 +152,21 @@ Migration `0031_personal_stickers` adds only these two tables; message and react
 
 The composite primary key (user_id, sticker_id) makes collection idempotent; one user holds at most 200 rows (`MAX_PERSONAL_STICKERS`, checked by the routes). Removing an entry or deleting its user removes only the association. An asset stays while any collection entry, message or reaction on this instance names it; after that, and once past its grace period, the storage cleanup deletes the row and its file (`cleanupUnusedStickerAssets`). Files live under `UPLOAD_DIR/stickers`, outside the attachment phases and the storage stats.
 
+### space_stickers
+
+Migration `0035_space_stickers` adds the shared sticker catalog.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | text PK NOT NULL | Catalog entry ID |
+| space_id | text NOT NULL | FK → spaces.id, ON DELETE CASCADE |
+| asset_id | text NOT NULL | FK → sticker_assets.id |
+| name | text NOT NULL | Display label; duplicates allowed |
+| created_by | text | FK → users.id, ON DELETE SET NULL |
+| created_at | integer NOT NULL | Epoch ms |
+
+Index: `space_stickers_space_idx` (space_id). At most 60 entries per space; catalog references keep shared assets alive.
+
 ### embeds
 | Column | Type | Notes |
 |--------|------|-------|

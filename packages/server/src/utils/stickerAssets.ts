@@ -1,7 +1,8 @@
 import fs from 'fs';
 import path from 'path';
-import { inArray, like, lt } from 'drizzle-orm';
-import { stickerIdOf } from '@backspace/shared/src/stickers.js';
+import { asc, eq, inArray, like, lt } from 'drizzle-orm';
+import { getOurOrigin } from './federationAuth.js';
+import { STICKER_PREFIX, type SpaceSticker, stickerIdOf } from '@backspace/shared/src/stickers.js';
 import { config } from '../config.js';
 import { getDb, schema } from '../db/index.js';
 
@@ -39,6 +40,9 @@ export function getReferencedStickerIds(): Set<string> {
   const db = getDb();
   const ids = new Set<string>();
   for (const row of db.select({ id: schema.personalStickers.stickerId }).from(schema.personalStickers).all()) {
+    ids.add(row.id);
+  }
+  for (const row of db.select({ id: schema.spaceStickers.assetId }).from(schema.spaceStickers).all()) {
     ids.add(row.id);
   }
   const values = [
@@ -144,4 +148,15 @@ export function cleanupUnusedStickerAssets(dryRun: boolean, now: number = Date.n
     result.freedBytes += stat.size;
   }
   return result;
+}
+
+export const tokenFor = (id: string) => `${STICKER_PREFIX}${getOurOrigin()}/api/stickers/assets/${id}.webp`;
+
+export function serializeSpaceSticker(row: typeof schema.spaceStickers.$inferSelect): SpaceSticker {
+  return { ...row, token: tokenFor(row.assetId) };
+}
+
+export function listSpaceStickers(spaceId: string): SpaceSticker[] {
+  return getDb().select().from(schema.spaceStickers).where(eq(schema.spaceStickers.spaceId, spaceId))
+    .orderBy(asc(schema.spaceStickers.createdAt)).all().map(serializeSpaceSticker);
 }

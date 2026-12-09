@@ -228,6 +228,7 @@
   "sticker_invalid_image": "Upload a PNG, JPEG, WebP or GIF image of at most {{max}} MB.",
   "sticker_not_local": "This sticker is stored on another server, so it was not added to your collection.",
   "sticker_not_found": "That sticker no longer exists.",
+  "sticker_limit_reached": "This space has reached the limit of {{max}} stickers.",
   "sticker_collection_full": "Your collection is full at {{max}} stickers. Remove one to add another.",
   "sticker_name_invalid": "Sticker names can be 1 to {{max}} characters on one line, with at least one visible character and no control characters.",
   "emoji_invalid_image": "Upload an image of at most {{max}} KB.",

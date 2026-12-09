@@ -827,3 +827,14 @@ export const spaceEmojis = sqliteTable('space_emojis', {
   spaceName: uniqueIndex('space_emojis_space_name_idx').on(table.spaceId, table.name),
   space: index('space_emojis_space_idx').on(table.spaceId),
 }));
+
+export const spaceStickers = sqliteTable('space_stickers', {
+  id: text('id').primaryKey(),
+  spaceId: text('space_id').notNull().references(() => spaces.id, { onDelete: 'cascade' }),
+  assetId: text('asset_id').notNull().references(() => stickerAssets.id),
+  name: text('name').notNull(),
+  createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: integer('created_at').notNull(),
+}, (table) => ({
+  space: index('space_stickers_space_idx').on(table.spaceId),
+}));

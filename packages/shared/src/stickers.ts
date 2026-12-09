@@ -7,6 +7,7 @@ export const MAX_STICKER_BYTES = 5 * 1024 * 1024;
 export const MAX_STICKER_NAME_LENGTH = 100;
 /** Most stickers one account keeps in its collection. */
 export const MAX_PERSONAL_STICKERS = 200;
+export const MAX_SPACE_STICKERS = 60;
 /** Most images one upload form sends; the per-account upload rate allows a full batch in one minute. */
 export const MAX_STICKER_BATCH = 20;
 /** Uploads one account may send per minute. */
@@ -26,6 +27,16 @@ export function normalizeStickerName(value: unknown): string | undefined {
   const trimmed = value.trim();
   if (trimmed.length === 0 || trimmed.length > MAX_STICKER_NAME_LENGTH) return undefined;
   return isVisibleSingleLine(trimmed) ? trimmed : undefined;
+}
+
+export interface SpaceSticker {
+  id: string;
+  spaceId: string;
+  assetId: string;
+  name: string;
+  token: string;
+  createdBy: string | null;
+  createdAt: number;
 }
 
 export interface PersonalSticker {

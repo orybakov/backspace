@@ -101,3 +101,16 @@ it('projects emoji tokens and an explicit empty list in ready', async () => {
   expect(ready.spaces.find(s => s.id === 'with-emoji')?.emojis).toEqual([expect.objectContaining({ name: 'Happy', assetId, token: emojiTokenFor('Happy', assetId) })]);
   expect(ready.spaces.find(s => s.id === 'empty')?.emojis).toEqual([]);
 });
+
+it('projects sticker tokens and an explicit empty list in ready', async () => {
+  const { buildReadyPayload } = await import('./handler.js');
+  const { tokenFor } = await import('../utils/stickerAssets.js');
+  seedSpace('with-sticker', null);
+  seedSpace('empty', null);
+  const assetId = 'a'.repeat(64);
+  testDb.insert(schema.stickerAssets).values({ id: assetId, createdAt: now }).run();
+  testDb.insert(schema.spaceStickers).values({ id: 'sticker', spaceId: 'with-sticker', name: 'Happy', assetId, createdAt: now }).run();
+  const ready = JSON.parse(JSON.stringify(buildReadyPayload(OWNER_ID))) as ReadyMessage;
+  expect(ready.spaces.find(s => s.id === 'with-sticker')?.stickers).toEqual([expect.objectContaining({ name: 'Happy', assetId, token: tokenFor(assetId) })]);
+  expect(ready.spaces.find(s => s.id === 'empty')?.stickers).toEqual([]);
+});

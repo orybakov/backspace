@@ -182,6 +182,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   sticker_not_local: 'Only stickers from this instance can be added to a collection',
   sticker_not_found: 'Sticker not found',
   sticker_collection_full: 'A sticker collection holds at most {{max}} stickers',
+  sticker_limit_reached: 'This space has reached the limit of {{max}} stickers',
   sticker_name_invalid: 'Sticker names can be 1 to {{max}} characters on one line, with at least one visible character and no control characters.',
   emoji_invalid_image: 'Upload an image of at most {{max}} KB',
   emoji_name_invalid: 'Emoji names must contain 2 to 32 letters (A–Z), digits or underscores',
