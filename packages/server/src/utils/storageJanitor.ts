@@ -11,6 +11,7 @@ import { MUTATION_LOG_RETENTION_MS } from './federationOutbox.js';
 import { expireOutboxQueues } from './federationOutboxQueue.js';
 import { sweepAppliedEvents } from './federationAppliedEvents.js';
 import { sweepSubjectClocks } from './federationSubjectClock.js';
+import { cleanupUnusedEmojiAssets } from './emojiAssets.js';
 import { cleanupUnusedStickerAssets } from './stickerAssets.js';
 import type { StorageStats, StorageBreakdown, OrphanedFile, CleanupResult } from '@backspace/shared';
 
@@ -375,6 +376,10 @@ export function cleanupStorage(dryRun: boolean): CleanupResult {
   deletedFiles += stickers.deletedFiles;
   freedBytes += stickers.freedBytes;
   errors.push(...stickers.errors);
+  const emojis = cleanupUnusedEmojiAssets(dryRun);
+  deletedFiles += emojis.deletedFiles;
+  freedBytes += emojis.freedBytes;
+  errors.push(...emojis.errors);
 
   return {
     dryRun,

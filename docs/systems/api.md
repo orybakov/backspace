@@ -706,3 +706,15 @@ POST /csp-report     (no auth) -> 204
 ```
 
 **`POST /api/csp-report`** is the Content Security Policy violation sink named by the policy's `report-uri` and `report-to`. Unauthenticated on purpose: a violation can happen on the login screen before any token exists. It registers content-type parsers for `application/csp-report` and `application/reports+json` in addition to the built-in `application/json`. Fastify ships parsers for neither of the first two and would otherwise answer 415, leaving an empty report log that looks exactly like a clean policy. It answers `204` to everything, including a malformed body, because a browser cannot act on an error and would only retry. It reads at most 16 KB off the wire and logs at most 4096 characters per report at `warn` level with the message `CSP violation reported`. Registered after `@fastify/rate-limit` so the shared 200/minute limit applies; that ordering is load-bearing. See `docs/systems/web-security.md`.
+
+## Space emoji (`routes/emojis.ts`)
+
+| Method | Path | Access | Response |
+|---|---|---|---|
+| GET | `/api/spaces/:spaceId/emojis` | Space member | `SpaceEmoji[]`, ordered by creation |
+| POST | `/api/spaces/:spaceId/emojis` | MANAGE_EXPRESSIONS | `SpaceEmoji` (body: `{name,image}`; canonical base64) |
+| PATCH | `/api/spaces/:spaceId/emojis/:emojiId` | MANAGE_EXPRESSIONS | `SpaceEmoji` (body: `{name}`) |
+| DELETE | `/api/spaces/:spaceId/emojis/:emojiId` | MANAGE_EXPRESSIONS | `{success:true}` |
+| GET | `/api/emojis/assets/:filename` | Public | Immutable WebP |
+
+`SpaceEmoji` contains `id`, `spaceId`, `assetId`, `name`, `token`, `createdBy`, and `createdAt`. Errors: 400 `emoji_name_invalid` or `emoji_invalid_image`, 409 `emoji_name_taken` or `emoji_limit_reached` (`details.max`), 404 `emoji_not_found`, 403 `missing_permission`, 429 `rate_limited`. Mutations broadcast `space_emojis_updated`. See [uploads](uploads.md#15-space-emoji).

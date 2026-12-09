@@ -290,6 +290,7 @@ its next follow-up or the next `ready`; its unread dot shows meanwhile.
 | type | fields | scope |
 |------|--------|-------|
 | `space_updated` | space | space |
+| `space_emojis_updated` | spaceId, emojis (full SpaceEmoji[]) | space |
 | `member_joined` | spaceId, member: MemberWithUser | space |
 | `member_updated` | spaceId, member: MemberWithUser | space |
 | `member_left` | spaceId, userId | space |
