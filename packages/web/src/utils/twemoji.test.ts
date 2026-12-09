@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emojiToCodepoints, twemojiUrl } from './twemoji';
+import { emojiToCodepoints, splitUnicodeEmoji, twemojiUrl } from './twemoji';
 
 describe('Twemoji filenames', () => {
   it.each([
@@ -13,5 +13,12 @@ describe('Twemoji filenames', () => {
   ])('%s → %s', (emoji, code) => {
     expect(emojiToCodepoints(emoji)).toBe(code);
     expect(twemojiUrl(emoji)).toBe(`/twemoji/${code}.svg`);
+  });
+});
+
+describe('splitUnicodeEmoji', () => {
+  it('splits out lone regional indicator letters as well as flags', () => {
+    expect(splitUnicodeEmoji('a 🇦\u200b🇧 🇷🇺')).toEqual(['a ', '🇦', '\u200b', '🇧', ' ', '🇷🇺', '']);
+    expect(twemojiUrl('🇦')).toBe('/twemoji/1f1e6.svg');
   });
 });

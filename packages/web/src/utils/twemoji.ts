@@ -10,6 +10,10 @@ export function twemojiUrl(emoji: string): string {
   return `/twemoji/${emojiToCodepoints(emoji)}.svg`;
 }
 
+// emoji-regex matches a pair of regional indicators (a flag) but not a lone
+// letter 🇦–🇿, which Twemoji also draws.
+const LONE_REGIONAL_INDICATOR = '\\uD83C[\\uDDE6-\\uDDFF]';
+
 export function splitUnicodeEmoji(text: string) {
-  return text.split(new RegExp(`(${emojiRegex().source})`, 'g'));
+  return text.split(new RegExp(`(${emojiRegex().source}|${LONE_REGIONAL_INDICATOR})`, 'g'));
 }

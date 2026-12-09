@@ -6,7 +6,7 @@ import { recordEmojiUse } from '../../../utils/frequentEmojis';
 import { ExpressionPicker } from './ExpressionPicker';
 
 vi.mock('../../../audio/AudioManager', () => ({ AudioManager: { getInstance: vi.fn() } }));
-vi.mock('../../../utils/emojiData', () => ({ loadEmojiData: async () => ({ categories: [{ id: 'people', emojis: ['tada', 'wave'] }], emojis: { wave: { name: 'Wave', keywords: [], skins: [{ native: '👋' }, { native: '👋🏻' }] }, tada: { name: 'Party popper', keywords: ['celebration'], skins: [{ native: '🎉' }] } } }) }));
+vi.mock('../../../utils/emojiData', () => ({ loadEmojiData: async () => ({ categories: [{ id: 'people', emojis: ['tada', 'wave'] }, { id: 'symbols', emojis: [] }], emojis: { wave: { name: 'Wave', keywords: [], skins: [{ native: '👋' }, { native: '👋🏻' }] }, tada: { name: 'Party popper', keywords: ['celebration'], skins: [{ native: '🎉' }] } } }) }));
 const token = `<:party:https://example.com/api/emojis/assets/${'a'.repeat(64)}.webp>`;
 const spaces = useSpaceStore.getState().spaces;
 beforeEach(() => {
@@ -81,4 +81,22 @@ it('estimates mobile section height from observed width and batches scroll measu
     expect(raf).toHaveBeenCalledTimes(1);
     raf.mockRestore();
   } finally { vi.unstubAllGlobals(); }
+});
+
+it('resolves a stored space icon filename to an uploads URL', async () => {
+  useSpaceStore.setState({ spaces: [{ id: 's', name: 'Space', icon: 'icon.png' }] as typeof spaces });
+  const { container } = render(<ExpressionPicker onSelect={vi.fn()} />);
+  await screen.findByRole('button', { name: 'tada' });
+  const icons = [...container.querySelectorAll('img')].map(img => img.getAttribute('src'));
+  expect(icons).toContain('/api/uploads/icon.png');
+  expect(icons).not.toContain('icon.png');
+});
+
+it('lists the regional indicator letters at the end of the symbols', async () => {
+  const onSelect = vi.fn();
+  render(<ExpressionPicker onSelect={onSelect} />);
+  await screen.findByRole('button', { name: 'tada' });
+  fireEvent.change(screen.getByLabelText('Search emoji'), { target: { value: 'regional_indicator_z' } });
+  fireEvent.click(screen.getByRole('button', { name: 'regional_indicator_z' }));
+  expect(onSelect).toHaveBeenCalledWith('🇿\u200b');
 });

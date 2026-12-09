@@ -285,7 +285,7 @@ interface MarkdownRendererProps {
 export const MarkdownRenderer = React.memo(function MarkdownRenderer({ content, channelId = null }: MarkdownRendererProps) {
   useEmojiShortcodeNames();
   const parts = parseCustomEmojiTokens(content);
-  const native = parts.flatMap(p => p.type === 'text' ? splitUnicodeEmoji(p.text).map((text, i) => ({ text, emoji: i % 2 === 1 })).filter(x => x.text.trim()) : []);
+  const native = parts.flatMap(p => p.type === 'text' ? splitUnicodeEmoji(p.text).map((text, i) => ({ text, emoji: i % 2 === 1 })).filter(x => x.text.replace(/\u200b/g, '').trim()) : []);
   const count = native.length + parts.filter(p => p.type === 'emoji').length;
   if (count >= 1 && count <= 27 && native.every(x => x.emoji)) {
     return <span style={{ fontSize: 48 }}>{parts.map((p, i) => p.type === 'emoji' ? <CustomEmoji key={i} name={p.name} url={p.url} size={48} /> : <UnicodeEmojiText key={i} text={p.text} size={48} />)}</span>;
