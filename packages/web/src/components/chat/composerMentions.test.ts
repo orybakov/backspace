@@ -90,3 +90,17 @@ it('maps custom emoji insertion and editing to wire text', () => {
   expect(edited.update('hi :party:!').value).toBe('hi ' + token + '!');
   expect(model(':party:').text).toBe(':party:');
 });
+
+it('keeps literal emoji tokens editable in code and after odd backslashes', () => {
+  const token = `<:party:https://chat.test/api/emojis/assets/${'a'.repeat(64)}.webp>`;
+  for (const value of [`\`${token}\``, `~~~\n${token}\n~~~`, `\`\`\`\n${token}`, `\\${token}`]) {
+    const draft = composerMentions(value, () => null);
+    expect(draft.text).toBe(value);
+    const offset = value.indexOf(token) + 3;
+    expect(draft.toWire(offset)).toBe(offset);
+    expect(draft.replace({ start: offset, end: offset + 1, text: 'X' }).value).toBe(value.slice(0, offset) + 'X' + value.slice(offset + 1));
+  }
+  for (const prefix of ['', '\\` ', '` ', '\\\\']) {
+    expect(composerMentions(prefix + token, () => null).text).toBe(prefix + ':party:');
+  }
+});

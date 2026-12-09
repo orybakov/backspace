@@ -17,6 +17,7 @@ describe('colon autocomplete', () => {
 });
 
 it('does not trigger inside code', () => {
-  for (const value of ['`x :party:', '```\n:party:', '``x :party:']) expect(emojiTrigger(value, value.length)).toBeNull();
-  expect(emojiTrigger('`x` :party:', 11)?.closed).toBe(true);
+  for (const value of ['`x :party:`', '``x :party:``']) expect(emojiTrigger(value, value.indexOf(':party:') + 7)).toBeNull();
+  for (const value of ['```\n:party:', '~~~\n:party:']) expect(emojiTrigger(value, value.length)).toBeNull();
+  for (const value of ['`x` :party:', '`x :party:', '\\`x :party:', '~~~\nx\n~~~\n:party:']) expect(emojiTrigger(value, value.length)?.closed).toBe(true);
 });

@@ -699,10 +699,9 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
     const spaceIcon = server.icon;
     const spaceBanner = server.banner;
 
-    const emojiAssetIds = db.select({ id: schema.spaceEmojis.assetId }).from(schema.spaceEmojis).where(eq(schema.spaceEmojis.spaceId, id)).all();
-
     // Delete all channels (messages cascade), members, folder refs, read states, then space atomically
     db.transaction((tx) => {
+      const emojiAssetIds = tx.select({ id: schema.spaceEmojis.assetId }).from(schema.spaceEmojis).where(eq(schema.spaceEmojis.spaceId, id)).all();
       // Clean up read_states for all channels in this space (no FK cascade — channelId is plain text)
       if (channelIds.length > 0) {
         tx.delete(schema.readStates).where(inArray(schema.readStates.channelId, channelIds)).run();
@@ -711,9 +710,8 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
       tx.delete(schema.spaceMembers).where(eq(schema.spaceMembers.spaceId, id)).run();
       tx.delete(schema.spaceFolderMembers).where(eq(schema.spaceFolderMembers.spaceId, id)).run();
       tx.delete(schema.spaces).where(eq(schema.spaces.id, id)).run();
+      for (const asset of emojiAssetIds) releaseIfUnused(asset.id, tx);
     });
-
-    for (const asset of emojiAssetIds) releaseIfUnused(asset.id);
 
     // A listed space just left the served document.
     if (server.directoryListed === 1) {

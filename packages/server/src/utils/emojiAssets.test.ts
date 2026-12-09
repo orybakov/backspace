@@ -92,3 +92,16 @@ it('preserves the original release timestamp when released repeatedly', () => {
   releaseIfUnused(idOf(1));
   expect(db.select().from(schema.emojiAssets).get()?.releasedAt).toBe(OLD);
 });
+
+it('rolls back the release timestamp when the transaction fails', () => {
+  db.insert(schema.emojiAssets).values({ id: idOf(1), createdAt: 1 }).run();
+  db.insert(schema.spaceEmojis).values({ id: 'emoji', spaceId: 'space', assetId: idOf(1), name: 'Kept', createdAt: 1 }).run();
+  expect(() => db.transaction(tx => {
+    tx.delete(schema.spaceEmojis).run();
+    releaseIfUnused(idOf(1), tx);
+    expect(tx.select().from(schema.emojiAssets).get()?.releasedAt).not.toBeNull();
+    throw new Error('rollback');
+  })).toThrow('rollback');
+  expect(db.select().from(schema.emojiAssets).get()?.releasedAt).toBeNull();
+  expect(db.select().from(schema.spaceEmojis).all()).toHaveLength(1);
+});

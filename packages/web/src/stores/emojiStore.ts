@@ -25,10 +25,11 @@ export const useEmojiStore = create<EmojiState>((set, get) => ({
     set(s => ({ emojisBySpace: { ...s.emojisBySpace, [spaceId]: emojis } }));
   },
   load: async (spaceId) => {
+    const origin = useSpaceStore.getState().spaces.find(s => s.id === spaceId)?._instanceOrigin;
     const generation = invalidate(spaceId);
     try {
       const emojis = await spaceEmojiApi(spaceId).list(spaceId);
-      if (generations.get(spaceId) === generation && useSpaceStore.getState().spaces.some(s => s.id === spaceId)) get().setEmojis(spaceId, emojis);
+      if (generations.get(spaceId) === generation && useSpaceStore.getState().spaces.some(s => s.id === spaceId && s._instanceOrigin === origin)) get().setEmojis(spaceId, emojis);
     } catch (error) {
       console.warn('Failed to load space emojis', spaceId, error);
     }
@@ -58,7 +59,7 @@ export function startEmojiSync(): () => void {
   loadMissing();
   return useSpaceStore.subscribe((state, previous) => {
     if (state.spaces === previous.spaces && state.currentSpaceId === previous.currentSpaceId) return;
-    const removed = previous.spaces.filter(s => !state.spaces.some(sp => sp.id === s.id));
+    const removed = previous.spaces.filter(s => !state.spaces.some(sp => sp.id === s.id && sp._instanceOrigin === s._instanceOrigin));
     if (removed.length) {
       for (const space of removed) invalidate(space.id);
       useEmojiStore.setState(s => ({ emojisBySpace: Object.fromEntries(Object.entries(s.emojisBySpace).filter(([id]) => !removed.some(sp => sp.id === id))) }));

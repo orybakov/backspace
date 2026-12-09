@@ -1,4 +1,5 @@
 import { parseCustomEmojiTokens } from '@backspace/shared/src/emojis';
+import { markdownCodeRanges, isMarkdownCode, isEscaped } from '../../utils/markdownCodeRanges';
 import { splitMentions } from '../../utils/mentionTokens';
 
 /** One run of the draft, as stored (`wire`) and as shown (`text`), with where each starts. */
@@ -45,10 +46,14 @@ export function composerMentions(
     wireEnd += wire.length;
     displayEnd += text.length;
   };
+  const codeRanges = markdownCodeRanges(value);
   for (const part of splitMentions(value)) {
     if (part.kind === 'text') {
       for (const emoji of parseCustomEmojiTokens(part.text)) {
-        if (emoji.type === 'emoji') append(emoji.raw, `:${emoji.name}:`, true, false);
+        if (emoji.type === 'emoji') {
+          const literal = isMarkdownCode(codeRanges, wireEnd) || isEscaped(value, wireEnd);
+          append(emoji.raw, literal ? emoji.raw : `:${emoji.name}:`, !literal, false);
+        }
         else append(emoji.text, emoji.text, false);
       }
       continue;

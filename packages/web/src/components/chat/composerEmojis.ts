@@ -1,3 +1,4 @@
+import { markdownCodeRanges, isMarkdownCode } from '../../utils/markdownCodeRanges';
 import type { EmojiMartData } from '@emoji-mart/data';
 import type { SpaceEmoji } from '@backspace/shared/src/emojis';
 
@@ -6,17 +7,13 @@ export type NamedEmoji = SpaceEmoji & { spaceName: string };
 
 export function emojiTrigger(value: string, cursor: number) {
   const prefix = value.slice(0, cursor);
-  let code = 0;
-  for (const tick of prefix.matchAll(/`+/g)) {
-    if (!code) code = tick[0].length;
-    else if (code === tick[0].length || code >= 3 && tick[0].length >= code) code = 0;
-  }
-  if (code) return null;
-  const match = /(?:^|[ \n]):([A-Za-z0-9_]{2,}:?)$/.exec(value.slice(0, cursor));
+  const match = /(?:^|[ \n]):([A-Za-z0-9_]{2,}:?)$/.exec(prefix);
   if (!match) return null;
   const closed = match[1]!.endsWith(':');
   const query = closed ? match[1]!.slice(0, -1) : match[1]!;
-  return { query, closed, startIndex: cursor - query.length - 1 - Number(closed) };
+  const startIndex = cursor - query.length - 1 - Number(closed);
+  if (isMarkdownCode(markdownCodeRanges(value), startIndex)) return null;
+  return { query, closed, startIndex };
 }
 
 export function exactEmoji(emojis: NamedEmoji[], query: string, spaceId?: string) {

@@ -48,3 +48,19 @@ describe('emoji synchronization', () => {
     expect(useEmojiStore.getState().emojisBySpace).toEqual({ space: [], new: [emoji], other: [emoji] });
   });
 });
+
+it('invalidates cached and pending emojis when a space changes origin', async () => {
+  useEmojiStore.getState().setEmojis(space.id, [emoji]);
+  let resolve!: (value: SpaceEmoji[]) => void;
+  list.mockReturnValueOnce(new Promise<SpaceEmoji[]>(r => { resolve = r; })).mockResolvedValue([]);
+  const stop = startEmojiSync();
+  try {
+    const pending = useEmojiStore.getState().load(space.id);
+    useSpaceStore.setState({ spaces: [{ ...space, _instanceOrigin: 'https://peer.test' }] });
+    expect(useEmojiStore.getState().emojisBySpace[space.id]).toBeUndefined();
+    await Promise.resolve();
+    resolve([emoji]);
+    await pending;
+    expect(useEmojiStore.getState().emojisBySpace[space.id]).toEqual([]);
+  } finally { stop(); }
+});

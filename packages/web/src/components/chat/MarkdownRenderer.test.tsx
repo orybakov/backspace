@@ -199,3 +199,13 @@ it('keeps custom emoji links, alt text, escaped tokens and code literal', () => 
   expect(container.textContent).toContain(token);
   expect(container.querySelector('code')?.textContent).toBe(token);
 });
+
+it('restores custom emoji tokens in reference identifiers and link titles', () => {
+  const token = `<:x:https://chat.test/api/emojis/assets/${'a'.repeat(64)}.webp>`;
+  const { container } = render(<MarkdownRenderer content={`[a][${token}]\n\n[${token}]: https://example.com "${token}"`} />);
+  const link = container.querySelector('a');
+  expect(link?.textContent).toBe('a');
+  expect(link?.getAttribute('href')).toBe('https://example.com');
+  expect(link?.getAttribute('title')).toBe(token);
+  expect(container.innerHTML).not.toContain('CUSTOMEMOJIPLACEHOLDER');
+});

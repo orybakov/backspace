@@ -25,6 +25,9 @@ interface MdastNode {
   value?: string;
   url?: string;
   alt?: string;
+  title?: string | null;
+  label?: string;
+  identifier?: string;
   data?: { hName: string; hProperties: Record<string, string> };
 }
 
@@ -162,7 +165,7 @@ function buildComponents(): Components {
     // Links & Mentions
     // remark-parse autolinks <@userId> into mailto:@userId before plugins run,
     // so we intercept that pattern here instead of using a remark plugin.
-    a: ({ href, children }) => {
+    a: ({ href, title, children }) => {
       if (href?.startsWith('custom-emoji:')) return <>{children}</>;
       if (href?.startsWith('mass-mention://')) {
         return <ChannelMassMentionBadge target={href.slice('mass-mention://'.length)} />;
@@ -177,6 +180,7 @@ function buildComponents(): Components {
       return (
         <a
           href={href}
+          title={title}
           target="_blank"
           rel="noopener noreferrer"
           className="text-txt-link hover:underline"
@@ -286,14 +290,16 @@ export const MarkdownRenderer = React.memo(function MarkdownRenderer({ content, 
   }
   const tokens: string[] = [];
   let prefix = 'CUSTOMEMOJIPLACEHOLDER';
-  while (content.includes(prefix)) prefix += 'X';
+  while (content.toUpperCase().includes(prefix)) prefix += 'X';
   const escaped = new Set<number>();
   const source = preprocessMentions(content.replace(/(\\*)<:[^<>]*>/g, (match, slashes: string) => {
-    const index = tokens.push(match.slice(slashes.length)) - 1;
+    const token = match.slice(slashes.length);
+    let index = tokens.findIndex((existing, i) => existing === token && escaped.has(i) === Boolean(slashes.length % 2));
+    if (index === -1) index = tokens.push(token) - 1;
     if (slashes.length % 2) escaped.add(index);
     return slashes + `${prefix}${index}END`;
   }));
-  const pattern = new RegExp(`${prefix}(\\d+)END`, 'g');
+  const pattern = new RegExp(`${prefix}(\\d+)END`, 'gi');
   const restore = (value: string, plain = false) => value.replace(pattern, (_, i: string) => {
     const token = tokens[Number(i)] ?? '';
     const part = parseCustomEmojiTokens(token)[0];
@@ -304,6 +310,9 @@ export const MarkdownRenderer = React.memo(function MarkdownRenderer({ content, 
       function visit(node: MdastNode, blocked = false) {
         blocked ||= ['link', 'linkReference', 'image', 'imageReference', 'code', 'inlineCode'].includes(node.type);
         if (node.url !== undefined) node.url = restore(node.url);
+        if (node.title != null) node.title = restore(node.title);
+        if (node.label !== undefined) node.label = restore(node.label);
+        if (node.identifier !== undefined) node.identifier = restore(node.identifier);
         if (node.alt !== undefined) node.alt = restore(node.alt, true);
         if (node.value !== undefined) node.value = restore(node.value, blocked && node.type === 'text');
         if (!node.children) return;

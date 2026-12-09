@@ -113,8 +113,10 @@ export function emojiTokenFor(name: string, id: string): string {
   return customEmojiToken(name, `${getOurOrigin()}/api/emojis/assets/${id}.webp`);
 }
 
-export function releaseIfUnused(assetId: string) {
-  const db = getDb();
+type Db = ReturnType<typeof getDb>;
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+export function releaseIfUnused(assetId: string, db: Db | Tx = getDb()) {
   if (!db.select().from(schema.spaceEmojis).where(eq(schema.spaceEmojis.assetId, assetId)).get()) {
     db.update(schema.emojiAssets).set({ releasedAt: Date.now() }).where(and(eq(schema.emojiAssets.id, assetId), isNull(schema.emojiAssets.releasedAt))).run();
   }
