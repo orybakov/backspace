@@ -1,3 +1,4 @@
+import { useStickerStore, populateStickerReady } from '../stores/stickerStore';
 import { useEmojiStore, populateEmojiReady } from '../stores/emojiStore';
 import { receiveChannelPoke } from '../components/chat/channelPoke';
 import { useChannelPokeStore } from '../stores/channelPokeStore';
@@ -310,6 +311,7 @@ function handleEvent(origin: string, event: ServerEvent, readyAlreadyDelivered =
 
       // The DM part goes through the merge module, whose pin rule moves a
       // conversation first listed from a sibling to its home copy.
+      populateStickerReady(useSpaceStore.getState().spaces.filter(s => s._instanceOrigin === origin).map(s => s.id), event.spaces);
       populateEmojiReady(useSpaceStore.getState().spaces.filter(s => s._instanceOrigin === origin).map(s => s.id), event.spaces);
       populateFromReady(origin, event.spaces, event.folders, event.dmChannels, event.spaceLayout, event.layoutUpdatedAt);
       // Pending messages restored at boot wait for the ready that lists their channel.
@@ -1330,6 +1332,9 @@ function handleEvent(origin: string, event: ServerEvent, readyAlreadyDelivered =
       break;
     }
 
+    case 'space_stickers_updated':
+      useStickerStore.getState().setStickers(event.spaceId, event.stickers);
+      break;
     case 'space_emojis_updated':
       useEmojiStore.getState().setEmojis(event.spaceId, event.emojis);
       break;

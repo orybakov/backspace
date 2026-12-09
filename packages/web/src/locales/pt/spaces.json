@@ -718,5 +718,15 @@
     "suppressRoles": "Suprimir menções a cargos",
     "massHeading": "Menções em grupo",
     "massNote": "@here alcança os mesmos membros que @everyone. Menções diretas a você sempre notificam."
+  },
+  "stickers": {
+    "title": "Figurinhas",
+    "hint": "PNG, JPEG, WebP ou GIF até 5 MB.",
+    "upload": "Enviar figurinhas",
+    "size": "Use PNG, JPEG, WebP ou GIF até 5 MB",
+    "invalidName": "Use um nome visível de 1–100 caracteres",
+    "confirm": "Excluir {{name}}?",
+    "name": "Nome",
+    "remove": "Excluir"
   }
 }

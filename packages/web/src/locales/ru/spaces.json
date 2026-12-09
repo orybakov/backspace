@@ -731,5 +731,15 @@
     "suppressRoles": "Подавлять упоминания ролей",
     "massHeading": "Групповые упоминания",
     "massNote": "@here доходит до тех же участников, что и @everyone. Упоминания вас по имени всегда приходят."
+  },
+  "stickers": {
+    "title": "Стикеры",
+    "hint": "PNG, JPEG, WebP или GIF до 5 МБ.",
+    "upload": "Загрузить стикеры",
+    "size": "PNG, JPEG, WebP или GIF до 5 МБ",
+    "invalidName": "Имя: от 1 до 100 видимых символов",
+    "confirm": "Удалить {{name}}?",
+    "name": "Имя",
+    "remove": "Удалить"
   }
 }

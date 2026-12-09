@@ -705,5 +705,15 @@
     "suppressRoles": "Suppress role mentions",
     "massHeading": "Group mentions",
     "massNote": "@here reaches the same members as @everyone. Mentions of you by name always notify you."
+  },
+  "stickers": {
+    "title": "Stickers",
+    "hint": "PNG, JPEG, WebP or GIF up to 5 MB.",
+    "upload": "Upload stickers",
+    "size": "Use PNG, JPEG, WebP or GIF up to 5 MB",
+    "invalidName": "Use a visible name of 1–100 characters",
+    "confirm": "Delete {{name}}?",
+    "name": "Name",
+    "remove": "Delete"
   }
 }

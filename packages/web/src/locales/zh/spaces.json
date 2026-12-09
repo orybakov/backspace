@@ -692,5 +692,15 @@
     "suppressRoles": "屏蔽 @身份组 提醒",
     "massHeading": "群组提及",
     "massNote": "@here 与 @everyone 通知的成员相同。直接提及你的消息始终会通知你。"
+  },
+  "stickers": {
+    "title": "贴纸",
+    "hint": "支持最大 5 MB 的 PNG、JPEG、WebP 或 GIF。",
+    "upload": "上传贴纸",
+    "size": "使用最大 5 MB 的 PNG、JPEG、WebP 或 GIF",
+    "invalidName": "使用 1–100 个可见字符作为名称",
+    "confirm": "删除 {{name}}？",
+    "name": "名称",
+    "remove": "删除"
   }
 }

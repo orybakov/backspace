@@ -705,5 +705,15 @@
     "suppressRoles": "Rollenerwähnungen unterdrücken",
     "massHeading": "Gruppenerwähnungen",
     "massNote": "@here erreicht dieselben Mitglieder wie @everyone. Erwähnungen von dir mit Namen benachrichtigen dich immer."
+  },
+  "stickers": {
+    "title": "Sticker",
+    "hint": "PNG, JPEG, WebP oder GIF bis 5 MB.",
+    "upload": "Sticker hochladen",
+    "size": "PNG, JPEG, WebP oder GIF bis 5 MB verwenden",
+    "invalidName": "Einen sichtbaren Namen mit 1–100 Zeichen verwenden",
+    "confirm": "{{name}} löschen?",
+    "name": "Sticker-Name",
+    "remove": "Löschen"
   }
 }
