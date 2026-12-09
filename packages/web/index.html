@@ -21,17 +21,21 @@
          and the embed origins are server-owned config that must not appear here. -->
     <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'" />
     <meta name="description" content="The self-hosted Discord and TeamSpeak alternative. HD voice, video, and screen share — open source and free (AGPL-3.0)." />
-    <meta name="theme-color" content="#0b0b10" />
+    <meta name="theme-color" content="#0B0B0E" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Backspace" />
+    <meta name="apple-mobile-web-app-title" content="Shwift" />
+    <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <title>Backspace</title>
+    <title>Shwift</title>
   </head>
   <body class="bg-surface-base text-txt-primary">
-    <div id="root"></div>
+    <!-- Static first frame of the Charge Up loader (components/brand) shown
+         until React mounts and replaces it; the loader then continues from
+         the same empty glyph. No script, no animation, no external assets. -->
+    <div id="root"><div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;background:#0B0B0E;color:#F8F6EF;text-align:center"><div style="width:min(240px,100%);aspect-ratio:320/260"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 260" width="100%" height="100%" aria-hidden="true" focusable="false"><ellipse cx="142" cy="227" rx="48" ry="4" fill="#8E5CFF" opacity=".16"/><path transform="translate(0 12)" fill="#14101C" stroke="#5C427E" stroke-width="2.5" d="M73 64L194 18Q211 11 220 25Q226 35 217 49L199 78Q195 84 185 84L113 90L211 125Q225 130 225 145Q225 158 209 163L91 205Q74 211 64 198Q56 187 66 173L87 146Q91 140 101 139L175 134L75 98Q59 92 59 81Q59 70 73 64Z"/></svg></div><div style="font:650 clamp(30px,7vw,46px)/1.1 system-ui,sans-serif;letter-spacing:-.04em">Shwift</div><div style="margin-top:19px;min-height:16px"></div></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

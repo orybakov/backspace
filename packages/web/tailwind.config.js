@@ -20,6 +20,13 @@ export default {
           input:    'rgb(var(--bg-input) / <alpha-value>)',
           overlay:  'var(--bg-overlay)',
         },
+        // Shwift brand (Brand Kit v0.1). Fixed, theme-independent; used as a
+        // point accent (logo tiles, loader), not as a semantic UI token.
+        shwift: {
+          violet:   'rgb(var(--shwift-violet-rgb) / <alpha-value>)',
+          charcoal: 'rgb(var(--shwift-charcoal-rgb) / <alpha-value>)',
+          offwhite: 'rgb(var(--shwift-offwhite-rgb) / <alpha-value>)',
+        },
         border: {
           hard: 'rgb(var(--border-hard) / <alpha-value>)',
           soft: 'rgb(var(--border-soft) / <alpha-value>)',

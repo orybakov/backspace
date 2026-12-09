@@ -475,7 +475,7 @@
     "autoLaunch": {
       "openAtLogin": {
         "label": "开机启动",
-        "description": "在您登录系统时自动启动 Backspace"
+        "description": "在您登录系统时自动启动 Shwift"
       },
       "startMinimized": {
         "label": "启动时最小化",
@@ -483,7 +483,7 @@
       }
     },
     "updates": {
-      "appName": "Backspace 桌面端",
+      "appName": "Shwift 桌面端",
       "versionLabel": "版本 {{version}}",
       "checking": "正在检查更新…",
       "checkingShort": "正在检查…",
@@ -555,7 +555,7 @@
     "version": "版本 {{version}}",
     "allReleases": "可分享的下载页面",
     "macNote": "Windows：如果出现 SmartScreen，请点击“更多信息 → 仍要运行”。macOS：解压 zip 并将 Backspace 移到“应用程序”。此应用未经 Apple 公证，首次启动时请打开“系统设置 → 隐私与安全性”并点击“仍要打开”。如果提示应用已损坏，请在终端运行：xattr -dr com.apple.quarantine /Applications/Backspace.app",
-    "openWeb": "在浏览器中打开 Backspace",
+    "openWeb": "在浏览器中打开 Shwift",
     "unavailable": "尚未发布桌面应用。"
   }
 }

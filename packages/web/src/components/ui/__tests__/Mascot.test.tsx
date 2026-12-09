@@ -1,7 +1,8 @@
 // packages/web/src/components/ui/__tests__/Mascot.test.tsx
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
-import { Mascot } from '../Mascot';
+import { Mascot, MASCOT_VIEWBOX } from '../Mascot';
+import { SHWIFT_GLYPH } from '../../brand/geometry';
 
 describe('Mascot', () => {
   it('renders an SVG with aria-hidden and presentation role', () => {
@@ -13,48 +14,32 @@ describe('Mascot', () => {
     expect(svg!.getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('applies idle palette gradient stops', () => {
-    const { container } = render(<Mascot state="idle" />);
-    const stops = container.querySelectorAll('stop');
-    const colors = Array.from(stops).map(s => s.getAttribute('stop-color'));
-    expect(colors).toContain('#c8f0de');
-    expect(colors).toContain('#6dbf96');
+  it('draws Shwik: the unchanged Electric Glyph as the body, in Shwift violet', () => {
+    for (const state of ['idle', 'sleeping', 'excited', 'lonely'] as const) {
+      const { container, unmount } = render(<Mascot state={state} />);
+      const body = container.querySelector('[data-mascot="body"]');
+      expect(body!.getAttribute('d')).toBe(SHWIFT_GLYPH);
+      expect(body!.getAttribute('fill')).toBe('#8E5CFF');
+      unmount();
+    }
   });
 
-  it('applies sleeping palette gradient stops', () => {
-    const { container } = render(<Mascot state="sleeping" />);
-    const stops = container.querySelectorAll('stop');
-    const colors = Array.from(stops).map(s => s.getAttribute('stop-color'));
-    expect(colors).toContain('#ddd4f0');
-    expect(colors).toContain('#a898cc');
+  it('maps states to the approved expressions', () => {
+    const expressions = (['idle', 'sleeping', 'excited', 'lonely'] as const).map((state) => {
+      const { container, unmount } = render(<Mascot state={state} />);
+      const value = (container.firstElementChild as HTMLElement).dataset.expression;
+      unmount();
+      return value;
+    });
+    expect(expressions).toEqual(['neutral', 'sleep', 'laugh', 'curious']);
   });
 
-  it('applies excited palette gradient stops', () => {
-    const { container } = render(<Mascot state="excited" />);
-    const stops = container.querySelectorAll('stop');
-    const colors = Array.from(stops).map(s => s.getAttribute('stop-color'));
-    expect(colors).toContain('#fde0c8');
-    expect(colors).toContain('#e8a870');
-  });
-
-  it('applies lonely palette gradient stops', () => {
-    const { container } = render(<Mascot state="lonely" />);
-    const stops = container.querySelectorAll('stop');
-    const colors = Array.from(stops).map(s => s.getAttribute('stop-color'));
-    expect(colors).toContain('#c0dced');
-    expect(colors).toContain('#78aec8');
-  });
-
-  it('renders upright viewBox for idle state', () => {
-    const { container } = render(<Mascot state="idle" />);
-    const svg = container.querySelector('svg');
-    expect(svg!.getAttribute('viewBox')).toBe('0 0 200 200');
-  });
-
-  it('renders wide viewBox for sleeping state', () => {
-    const { container } = render(<Mascot state="sleeping" />);
-    const svg = container.querySelector('svg');
-    expect(svg!.getAttribute('viewBox')).toBe('0 0 220 130');
+  it('uses one viewBox for every state', () => {
+    for (const state of ['idle', 'sleeping'] as const) {
+      const { container, unmount } = render(<Mascot state={state} />);
+      expect(container.querySelector('svg')!.getAttribute('viewBox')).toBe(MASCOT_VIEWBOX);
+      unmount();
+    }
   });
 
   it('renders closed-eye arcs (path elements) for sleeping state', () => {

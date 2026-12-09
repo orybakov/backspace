@@ -1,7 +1,7 @@
 {
   "general": {
     "title": "Allgemein",
-    "description": "Richte deine Backspace-Instanz ein. Diese Einstellungen gelten für alle Nutzer.",
+    "description": "Richte deine Shwift-Instanz ein. Diese Einstellungen gelten für alle Nutzer.",
     "instanceName": {
       "label": "Instanzname",
       "description": "Der Name, der auf der Anmeldeseite und gegenüber föderierten Instanzen angezeigt wird.",
@@ -56,9 +56,9 @@
       "unavailable": "Diese Instanz ist nicht so eingerichtet, dass sie ein Verzeichnis erreicht; es gibt also nichts anzuzeigen."
     },
     "supportCard": {
-      "label": "Backspace-Seite",
+      "label": "Shwift-Seite",
       "toggleLabel": "Karte zur Unterstützung des Projekts anzeigen",
-      "toggleDescription": "Zeigt auf der Backspace-Seite eine Karte, die auf die Ko-fi-Seite des Projekts verlinkt. Wenn ausgeschaltet, wird nur diese Karte ausgeblendet."
+      "toggleDescription": "Zeigt auf der Shwift-Seite eine Karte, die auf die Ko-fi-Seite des Projekts verlinkt. Wenn ausgeschaltet, wird nur diese Karte ausgeblendet."
     },
     "gif": {
       "label": "GIF-Suche",

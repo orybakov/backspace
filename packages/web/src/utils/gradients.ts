@@ -58,8 +58,8 @@ export const SPACE_GRADIENT_MAP: Record<AvatarColor, GradientEntry> = {
   mint:     SPACE_GRADIENTS[6]!,   // mint
 };
 
-// ── Home button (DM / Backspace) — fixed indigo-purple gradient ──
-export const HOME_GRADIENT: GradientEntry = grad('#6366f1', '#8b5cf6', '#8b5cf6');
+// ── Home button (DM / Shwift) — fixed Shwift violet gradient ──
+export const HOME_GRADIENT: GradientEntry = grad('#6941DA', '#8E5CFF', '#8E5CFF');
 
 /** djb2 hash → stable unsigned 32-bit integer. */
 function hashString(str: string): number {

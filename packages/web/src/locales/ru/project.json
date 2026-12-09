@@ -1,10 +1,10 @@
 {
   "nav": {
-    "label": "Backspace",
-    "updatedDot": "Backspace обновлён"
+    "label": "Shwift",
+    "updatedDot": "Shwift обновлён"
   },
   "header": {
-    "title": "Backspace",
+    "title": "Shwift",
     "tagline": "Чат с открытым исходным кодом, который можно развернуть на своём сервере."
   },
   "whatsNew": {

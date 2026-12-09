@@ -77,8 +77,8 @@ const BRAND          = join(ROOT, 'assets/brand');
 // app-icon.svg's gradient stops: the two files sharing these literal
 // values is the intended coupling; if the badge gradient ever changes,
 // both need editing together regardless.
-const PLUM_GRADIENT_TOP = '#2a2740';
-const PLUM_GRADIENT_BOTTOM = '#12101d';
+const PLUM_GRADIENT_TOP = '#0B0B0E';
+const PLUM_GRADIENT_BOTTOM = '#0B0B0E';
 
 // SVG render density. app-icon(-small).svg's viewBox is 256; mark(-small)
 // is 133x180. At density 1200, the 256 box pre-renders to ~3200px and the
@@ -475,14 +475,16 @@ async function main() {
   await trace('tray-linux', join(DESKTOP_RES, 'tray-icon.png'), '22x22 (mark-small, 18px glyph)', trayPngMeasured);
 
   // --- Web: favicons + PWA + in-app ---
-  // Favicons render from mark-small.svg on transparent, not the app-icon
-  // badge: at 16/32 the badge's shadow and stroke overlay add nothing but
-  // noise, and a bare glyph filling the box reads better in a browser tab.
-  await writePng(join(WEB_ICONS, 'favicon-16.png'), markSmall, 16);
-  await trace('favicon-16', join(WEB_ICONS, 'favicon-16.png'), '16 (mark-small)');
+  // Favicons render from app-icon-small.svg (the Shwift charcoal badge):
+  // a violet glyph alone loses contrast on light browser tab strips.
+  await writePng(join(WEB_ICONS, 'favicon-16.png'), appIconSmall, 16);
+  await trace('favicon-16', join(WEB_ICONS, 'favicon-16.png'), '16 (app-icon-small)');
 
-  await writePng(join(WEB_ICONS, 'favicon-32.png'), markSmall, 32);
-  await trace('favicon-32', join(WEB_ICONS, 'favicon-32.png'), '32 (mark-small)');
+  await writePng(join(WEB_ICONS, 'favicon-32.png'), appIconSmall, 32);
+  await trace('favicon-32', join(WEB_ICONS, 'favicon-32.png'), '32 (app-icon-small)');
+
+  copyFileSync(SRC.appIconSmall, join(WEB_ICONS, 'favicon.svg'));
+  await trace('favicon-svg', join(WEB_ICONS, 'favicon.svg'), 'copy of app-icon-small.svg');
 
   await writeAppleTouchIcon(join(WEB_ICONS, 'apple-touch-icon.png'), icons, 180);
   await trace('apple-touch', join(WEB_ICONS, 'apple-touch-icon.png'), '180 (app-icon, opaque)');

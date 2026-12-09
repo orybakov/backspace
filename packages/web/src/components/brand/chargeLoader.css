@@ -1,0 +1,56 @@
+/* Scoped to the loader; no global changes or external resources. */
+.swc { --swc-duration: 4000ms; --swc-level: 230px; background:#0B0B0E; color:#F8F6EF;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  min-block-size: min(340px, 100%); padding:24px; box-sizing:border-box; text-align:center; }
+.swc .swc-art { width:min(240px, 100%); aspect-ratio:320/260; }
+.swc .swc-art svg { width:100%; height:100%; display:block; overflow:visible; }
+.swc .swc-name { font:650 clamp(30px,calc(var(--app-vw) * 7),46px)/1.1 system-ui,sans-serif; letter-spacing:-.04em; }
+.swc .swc-status { font:500 11px/1.4 system-ui,sans-serif; letter-spacing:.16em; margin-top:19px; color:#B9A2D8; min-height:16px; }
+.swc .swc-status .swc-ready-text { display:none; }
+.swc .swc-liquid { transform:translateY(var(--swc-level)); }
+.swc .swc-wave { animation:swc-wave 1000ms linear infinite; }
+.swc .swc-wave-back { animation:swc-wave-back 2000ms linear infinite; }
+.swc .swc-full,.swc .swc-face,.swc .swc-wink,.swc .swc-hand,.swc .swc-sparks {opacity:0}
+.swc .swc-alive {transform-origin:142px 112px}
+.swc .swc-hand {transform-origin:5px 20px}
+.swc .swc-sparks {transform-origin:142px 110px}
+.swc[data-mode="loop"] .swc-liquid {animation:swc-fill var(--swc-duration) infinite}
+.swc[data-mode="loop"] .swc-alive {animation:swc-alive var(--swc-duration) infinite}
+.swc[data-mode="loop"] .swc-full {animation:swc-full var(--swc-duration) infinite}
+.swc[data-mode="loop"] .swc-face {animation:swc-face var(--swc-duration) infinite}
+.swc[data-mode="loop"] .swc-eye {animation:swc-eye var(--swc-duration) infinite}
+.swc[data-mode="loop"] .swc-wink {animation:swc-wink var(--swc-duration) infinite}
+.swc[data-mode="loop"] .swc-hand {animation:swc-hand var(--swc-duration) infinite}
+.swc[data-mode="loop"] .swc-sparks {animation:swc-sparks var(--swc-duration) infinite}
+.swc[data-mode="progress"] .swc-liquid {transition:transform .35s ease-out}
+.swc[data-mode="progress"][data-ready="true"] .swc-full,
+.swc[data-mode="progress"][data-ready="true"] .swc-face {opacity:1;transition:opacity .18s}
+.swc[data-mode="progress"][data-ready="true"] .swc-wave,
+.swc[data-mode="progress"][data-ready="true"] .swc-wave-back {animation:none}
+.swc[data-mode="progress"][data-ready="true"] .swc-alive {animation:swc-success .65s both}
+.swc[data-mode="progress"][data-ready="true"] .swc-eye {animation:swc-success-eye .65s both}
+.swc[data-mode="progress"][data-ready="true"] .swc-wink {animation:swc-success-wink .65s both}
+.swc[data-mode="progress"][data-ready="true"] .swc-hand {animation:swc-success-hand .65s both}
+.swc[data-mode="progress"][data-ready="true"] .swc-sparks {animation:swc-success-sparks .65s both}
+.swc[data-paused="true"] * {animation-play-state:paused!important}
+@keyframes swc-fill {0%,100%{transform:translateY(230px)}8%{transform:translateY(220px)}29%{transform:translateY(126px)}48%{transform:translateY(33px)}57%,76%{transform:translateY(-15px)}89%{transform:translateY(135px)}}
+@keyframes swc-wave {from{transform:translateX(0)}to{transform:translateX(160px)}}
+@keyframes swc-wave-back {from{transform:translateX(160px)}to{transform:translateX(0)}}
+@keyframes swc-full {0%,54%,83%,100%{opacity:0}59%,75%{opacity:1}}
+@keyframes swc-alive {0%,48%,100%{transform:none}59%{transform:scale(1.08) rotate(-4deg)}64%{transform:scale(.98) rotate(2deg)}70%{transform:scale(1.025) rotate(-2deg)}80%,93%{transform:none}}
+@keyframes swc-face {0%,48%,87%,100%{opacity:0}58%,77%{opacity:1}}
+@keyframes swc-eye {0%,60%,80%,100%{opacity:1}65%,74%{opacity:0}}
+@keyframes swc-wink {0%,60%,80%,100%{opacity:0}65%,74%{opacity:1}}
+@keyframes swc-hand {0%,56%,86%,100%{opacity:0;transform:scale(.2) translate(-10px,10px)}63%{opacity:1;transform:scale(1.13) rotate(-13deg)}72%,78%{opacity:1;transform:scale(1) rotate(0)}}
+@keyframes swc-sparks {0%,53%,100%{opacity:0;transform:scale(.7)}59%{opacity:1;transform:scale(1)}78%{opacity:0;transform:scale(1.2)}}
+@keyframes swc-success {0%{transform:none}35%{transform:scale(1.08) rotate(-4deg)}65%{transform:scale(.98) rotate(2deg)}100%{transform:none}}
+@keyframes swc-success-eye {0%,35%{opacity:1}50%,100%{opacity:0}}
+@keyframes swc-success-wink {0%,35%{opacity:0}50%,100%{opacity:1}}
+@keyframes swc-success-hand {0%{opacity:0;transform:scale(.2)}55%{opacity:1;transform:scale(1.13) rotate(-10deg)}100%{opacity:1;transform:none}}
+@keyframes swc-success-sparks {0%{opacity:0;transform:scale(.7)}40%{opacity:1}100%{opacity:0;transform:scale(1.2)}}
+@media(prefers-reduced-motion:reduce){
+ .swc *, .swc *::before, .swc *::after{animation:none!important;transition:none!important}
+ .swc[data-mode="loop"] .swc-full,.swc[data-mode="loop"] .swc-face{opacity:1}
+ .swc .swc-hand,.swc .swc-sparks,.swc .swc-wink{opacity:0!important}
+ .swc .swc-eye{opacity:1!important}
+}

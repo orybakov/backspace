@@ -476,7 +476,7 @@
     "autoLaunch": {
       "openAtLogin": {
         "label": "Start at boot",
-        "description": "Automatically launch Backspace when you log in"
+        "description": "Automatically launch Shwift when you log in"
       },
       "startMinimized": {
         "label": "Start minimized",
@@ -484,7 +484,7 @@
       }
     },
     "updates": {
-      "appName": "Backspace Desktop",
+      "appName": "Shwift Desktop",
       "versionLabel": "Version {{version}}",
       "checking": "Checking for updates…",
       "checkingShort": "Checking…",
@@ -556,7 +556,7 @@
     "version": "Version {{version}}",
     "allReleases": "Download page to share",
     "macNote": "Windows: if SmartScreen appears, click “More info → Run anyway”. macOS: unzip and move Backspace to Applications. The app is not notarized by Apple, so on first launch open System Settings → Privacy & Security and click “Open Anyway”. If macOS says the app is damaged, run in Terminal: xattr -dr com.apple.quarantine /Applications/Backspace.app",
-    "openWeb": "Open Backspace in the browser",
+    "openWeb": "Open Shwift in the browser",
     "unavailable": "No desktop builds are published yet."
   }
 }

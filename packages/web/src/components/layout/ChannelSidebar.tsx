@@ -29,7 +29,7 @@ import { useAudioDevices } from '../../hooks/useAudioDevices';
 import { useInstanceUpdateBadge } from '../../hooks/useInstanceUpdateBadge';
 import { useHubUpdateState } from '../../hooks/useHubUpdateState';
 import { activeHomeNavItem } from '../../utils/homeNav';
-import { BackspaceMark } from '../projectHub/BackspaceMark';
+import { BrandMark } from '../brand/BrandMark';
 import { HubUpdateDot } from '../projectHub/HubUpdateDot';
 import { DropdownItem } from '../modals/settingsPanels/_shared/SettingsPickerPrimitives';
 import type { UserSettingsTab } from '../modals/UserSettings';
@@ -505,7 +505,7 @@ export function ChannelSidebar() {
                 : 'text-txt-tertiary hover:bg-interactive-hover hover:text-txt-secondary'
             }`}
           >
-            <BackspaceMark className={`flex-shrink-0 ${activeHomeItem === 'backspace' ? 'text-white' : 'opacity-70 group-hover:opacity-100'}`} />
+            <BrandMark className={`flex-shrink-0 ${activeHomeItem === 'backspace' ? 'text-white' : 'opacity-70 group-hover:opacity-100'}`} />
             <span className="font-medium text-[16px]">{t('project:nav.label')}</span>
             {hubUpdate.state === 'updated' && <HubUpdateDot className="ml-auto" />}
           </div>

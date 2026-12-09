@@ -8,7 +8,7 @@ import { useUIStore } from '../../stores/uiStore';
 import { isElectron } from '../../platform/platform';
 import { PROJECT_LINKS, type ProjectLinks } from '../../utils/projectLinks';
 import { MemberListToggleButton } from '../layout/MemberListToggleButton';
-import { BackspaceMark } from './BackspaceMark';
+import { BrandMark } from '../brand/BrandMark';
 import { CommunityCard } from './CommunityCard';
 import { HUB_ACTION, HubCard, HubLinkAction } from './HubCard';
 import { InstanceSection } from './InstanceSection';
@@ -143,7 +143,7 @@ export function ProjectHubPage(props: { links?: ProjectLinks; showTopBar?: boole
       {showTopBar && (
         <div className="h-12 px-4 flex items-center shadow-header flex-shrink-0 z-10 bg-surface-chat">
           <div className="flex items-center gap-2 mr-4">
-            <BackspaceMark className="text-txt-tertiary" />
+            <BrandMark className="text-txt-tertiary" />
             <span className="font-bold text-txt-primary">{t('header.title')}</span>
           </div>
           <div className="ml-auto flex items-center gap-1">
@@ -155,9 +155,9 @@ export function ProjectHubPage(props: { links?: ProjectLinks; showTopBar?: boole
       <div className="flex-1 overflow-y-auto">
         <div className="p-6 space-y-10">
           <header className="flex items-center gap-4">
-            {/* The space rail's home tile, scaled up: the white mark on the brand lavender. */}
-            <div className="w-12 h-12 rounded-2xl bg-accent-primary text-white flex items-center justify-center flex-shrink-0">
-              <img src="/icons/logo-mark.svg" alt="" className="w-6 h-auto" />
+            {/* The app icon, scaled down: the violet glyph on the charcoal badge. */}
+            <div className="w-12 h-12 rounded-2xl bg-shwift-charcoal ring-1 ring-white/10 text-shwift-violet flex items-center justify-center flex-shrink-0">
+              <BrandMark size={30} />
             </div>
             <div className="min-w-0">
               <h1 className="text-2xl font-bold text-txt-primary">{t('header.title')}</h1>

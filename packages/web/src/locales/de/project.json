@@ -1,10 +1,10 @@
 {
   "nav": {
-    "label": "Backspace",
-    "updatedDot": "Backspace wurde aktualisiert"
+    "label": "Shwift",
+    "updatedDot": "Shwift wurde aktualisiert"
   },
   "header": {
-    "title": "Backspace",
+    "title": "Shwift",
     "tagline": "Open-Source-Chat, den du selbst hosten kannst."
   },
   "whatsNew": {

@@ -355,7 +355,7 @@
     "autoLaunch": {
       "openAtLogin": {
         "label": "Iniciar com o sistema",
-        "description": "Abrir o Backspace automaticamente quando você fizer login"
+        "description": "Abrir o Shwift automaticamente quando você fizer login"
       },
       "startMinimized": {
         "label": "Iniciar minimizado",
@@ -363,7 +363,7 @@
       }
     },
     "updates": {
-      "appName": "Backspace Desktop",
+      "appName": "Shwift Desktop",
       "versionLabel": "Versão {{version}}",
       "checking": "Verificando atualizações…",
       "checkingShort": "Verificando…",
@@ -435,7 +435,7 @@
     "version": "Versão {{version}}",
     "allReleases": "Todas as versões no GitHub",
     "macNote": "Windows: se o SmartScreen aparecer, clique em “Mais informações → Executar assim mesmo”. macOS: descompacte e mova o Backspace para Aplicativos. O app não é notarizado pela Apple, então na primeira abertura vá em Ajustes do Sistema → Privacidade e Segurança e clique em “Abrir Mesmo Assim”. Se o macOS disser que o app está danificado, execute no Terminal: xattr -dr com.apple.quarantine /Applications/Backspace.app",
-    "openWeb": "Abrir o Backspace no navegador",
+    "openWeb": "Abrir o Shwift no navegador",
     "unavailable": "Ainda não há versões para desktop publicadas."
   },
   "collectibles": {
