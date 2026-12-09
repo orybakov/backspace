@@ -274,6 +274,13 @@ describe('UserProfilePopout', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('starts a new card empty when it switches to another person', async () => {
+    const { rerender } = render(<MemoryRouter><UserProfilePopout user={makeUser()} origin="" onClose={() => {}} anchor={anchorAt(300, 200)} /></MemoryRouter>);
+    await userEvent.type(screen.getByRole('textbox', { name: 'Message @Ada' }), 'for ada');
+    rerender(<MemoryRouter><UserProfilePopout user={{ ...makeUser(), id: 'u-2', displayName: 'Bo' }} origin="" onClose={() => {}} anchor={anchorAt(300, 200)} /></MemoryRouter>);
+    expect(screen.getByRole('textbox', { name: 'Message @Bo' })).toHaveValue('');
+  });
+
   it('keeps a message that failed to send in front of the existing draft', async () => {
     chat.draft = 'earlier draft';
     vi.mocked(api.dm.create).mockResolvedValueOnce({} as never);

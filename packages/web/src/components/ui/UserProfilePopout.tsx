@@ -30,6 +30,8 @@ import { ProfileSpaceNickname } from './ProfileSpaceNickname';
 /** Gap between the card and the element it was opened from. */
 /** Faces shown in the mutual friends stack; the count says the rest. */
 const MUTUAL_STACK = 3;
+/** Counts card openings, so a late send can tell whether its card is still the one showing. */
+let openings = 0;
 const ANCHOR_OFFSET = 8;
 
 interface UserProfilePopoutProps {
@@ -81,11 +83,16 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
   // Set before the first await: a second Enter in the same frame must not send twice.
   const sendLock = useRef(false);
   // Which card is showing; a send finishing after it closed or changed must not close or navigate.
-  const openCard = useRef<string | null>(null);
+  const openCard = useRef(0);
   const cardKey = `${origin}:${user.id}`;
   useEffect(() => {
-    openCard.current = cardKey;
-    return () => { openCard.current = null; };
+    // Each person shown is a new opening: its field starts empty and unlocked.
+    const opening = ++openings;
+    openCard.current = opening;
+    setMessage('');
+    setSending(false);
+    sendLock.current = false;
+    return () => { if (openCard.current === opening) openCard.current = 0; };
   }, [cardKey]);
 
   useEffect(() => {
@@ -133,12 +140,13 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
   const handleSendMessage = async () => {
     if (sendLock.current) return;
     sendLock.current = true;
-    const startedOn = cardKey;
+    const startedOn = openCard.current;
     const text = message.trim();
     setSending(true);
     const release = () => {
+      if (openCard.current !== startedOn) return;
       sendLock.current = false;
-      if (openCard.current === startedOn) setSending(false);
+      setSending(false);
     };
     let rowId: string;
     try {
@@ -160,7 +168,10 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
           const current = composer.get(rowId).draftText;
           composer.setDraft(rowId, text + (current ? '\n' + current : ''));
         } catch {
-          setMessage(text);
+          // Nowhere to keep it: leave the card open with the text still typed.
+          addToast(describeError(err), 'warning');
+          release();
+          return;
         }
         addToast(describeError(err), 'warning');
       }
