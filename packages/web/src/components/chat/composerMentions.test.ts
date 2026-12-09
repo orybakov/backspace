@@ -79,3 +79,14 @@ describe('adding a mention to the end of a draft', () => {
     expect(appendMention('hi\n', '123')).toBe('hi\n<@123> ');
   });
 });
+
+it('maps custom emoji insertion and editing to wire text', () => {
+  const token = `<:party:https://chat.test/api/emojis/assets/${'a'.repeat(64)}.webp>`;
+  const inserted = model('hi ').replace({ start: 3, end: 3, text: token });
+  expect(inserted.value).toBe('hi ' + token);
+  const edited = model(inserted.value);
+  expect(edited.text).toBe('hi :party:');
+  expect(edited.toDisplay(inserted.wireCursor)).toBe(10);
+  expect(edited.update('hi :party:!').value).toBe('hi ' + token + '!');
+  expect(model(':party:').text).toBe(':party:');
+});

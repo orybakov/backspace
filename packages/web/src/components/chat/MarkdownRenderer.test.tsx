@@ -188,3 +188,14 @@ it('renders custom emoji without autolinking the asset, preserving code and inva
   expect(container.textContent).toContain(invalid);
   expect(container.querySelectorAll('a')).toHaveLength(0);
 });
+
+it('keeps custom emoji links, alt text, escaped tokens and code literal', () => {
+  const token = `<:hello:https://chat.test/api/emojis/assets/${'a'.repeat(64)}.webp>`;
+  const { container } = render(<MarkdownRenderer content={`[x](custom-emoji:%E0%A4%A) [${token}](https://example.com) ![${token}](https://example.com/a.png) \\${token}\n\n\`\`\`\n${token}\n\`\`\``} />);
+  expect(container.querySelectorAll('a')).toHaveLength(1);
+  expect(container.querySelector('a')?.textContent).toBe(':hello:');
+  expect(container.querySelectorAll('img')).toHaveLength(1);
+  expect(container.querySelector('img')?.alt).toBe(':hello:');
+  expect(container.textContent).toContain(token);
+  expect(container.querySelector('code')?.textContent).toBe(token);
+});

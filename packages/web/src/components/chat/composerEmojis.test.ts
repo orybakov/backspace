@@ -15,3 +15,8 @@ describe('colon autocomplete', () => {
     expect(exactEmoji([other, emoji], 'party', 'a')).toBe(emoji);
   });
 });
+
+it('does not trigger inside code', () => {
+  for (const value of ['`x :party:', '```\n:party:', '``x :party:']) expect(emojiTrigger(value, value.length)).toBeNull();
+  expect(emojiTrigger('`x` :party:', 11)?.closed).toBe(true);
+});

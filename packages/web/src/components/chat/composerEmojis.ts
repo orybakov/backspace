@@ -5,6 +5,13 @@ export type EmojiCandidate = { id: string; name: string; insertion: string; toke
 export type NamedEmoji = SpaceEmoji & { spaceName: string };
 
 export function emojiTrigger(value: string, cursor: number) {
+  const prefix = value.slice(0, cursor);
+  let code = 0;
+  for (const tick of prefix.matchAll(/`+/g)) {
+    if (!code) code = tick[0].length;
+    else if (code === tick[0].length || code >= 3 && tick[0].length >= code) code = 0;
+  }
+  if (code) return null;
   const match = /(?:^|[ \n]):([A-Za-z0-9_]{2,}:?)$/.exec(value.slice(0, cursor));
   if (!match) return null;
   const closed = match[1]!.endsWith(':');

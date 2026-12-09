@@ -234,6 +234,7 @@ export interface JoinRequest {
 }
 
 export interface SpaceWithChannelsAndMembers extends Space {
+  emojis?: SpaceEmoji[];
   channels: Channel[];
   categories: ChannelCategory[];
   members: MemberWithUser[];

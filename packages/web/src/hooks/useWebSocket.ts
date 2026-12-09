@@ -1,4 +1,4 @@
-import { useEmojiStore } from '../stores/emojiStore';
+import { useEmojiStore, populateEmojiReady } from '../stores/emojiStore';
 import { receiveChannelPoke } from '../components/chat/channelPoke';
 import { useChannelPokeStore } from '../stores/channelPokeStore';
 import { applySpaceMemberUpdate } from '../stores/spaceMemberUpdates';
@@ -310,6 +310,7 @@ function handleEvent(origin: string, event: ServerEvent, readyAlreadyDelivered =
 
       // The DM part goes through the merge module, whose pin rule moves a
       // conversation first listed from a sibling to its home copy.
+      populateEmojiReady(useSpaceStore.getState().spaces.filter(s => s._instanceOrigin === origin).map(s => s.id), event.spaces);
       populateFromReady(origin, event.spaces, event.folders, event.dmChannels, event.spaceLayout, event.layoutUpdatedAt);
       // Pending messages restored at boot wait for the ready that lists their channel.
       notePendingOriginReady(origin);

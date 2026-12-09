@@ -1,3 +1,4 @@
+import { composerMentions } from './composerMentions';
 import { isStickerMessage } from '../../utils/stickerMessages';
 import { StickerMessage } from './StickerMessage';
 import { useAuthorMenu } from './useAuthorMenu';
@@ -149,6 +150,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   const { t } = useTranslation(['chat', 'common']);
   const fmt = useFormatters();
   const [editContent, setEditContent] = useState(message.content ?? '');
+  const editModel = composerMentions(editContent, () => null);
   const [isHovered, setIsHovered] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   // The reaction picker, and what opened it: the "+" of the hover bar, or the
@@ -599,8 +601,13 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
           <div className="mt-1 w-full">
             <textarea
               ref={editTextareaRef}
-              value={editContent}
-              onChange={(e) => setEditContent(e.target.value)}
+              value={editModel.text}
+              onChange={(e) => {
+                const { value, wireCursor } = editModel.update(e.target.value, e.target.selectionStart);
+                setEditContent(value);
+                const caret = composerMentions(value, () => null).toDisplay(wireCursor);
+                requestAnimationFrame(() => editTextareaRef.current?.setSelectionRange(caret, caret));
+              }}
               onKeyDown={handleEditSubmit}
               className="input-standard w-full p-3 rounded-lg resize-none text-[15px] leading-[1.5] shadow-inner"
               rows={2}

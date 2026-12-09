@@ -24,6 +24,8 @@ interface MdastNode {
   children?: MdastNode[];
   value?: string;
   url?: string;
+  alt?: string;
+  data?: { hName: string; hProperties: Record<string, string> };
 }
 
 function remarkDefaultCodeLang() {
@@ -150,14 +152,18 @@ function buildComponents(): Components {
     // Paragraphs → spans to avoid block nesting issues in chat messages
     p: ({ children }) => <span className="block">{children}</span>,
 
+    span: ({ node, children }) => {
+      const token = node?.properties?.dataCustomEmoji;
+      const parts = typeof token === 'string' ? parseCustomEmojiTokens(token) : [];
+      const part = parts[0];
+      return parts.length === 1 && part?.type === 'emoji' ? <CustomEmoji name={part.name} url={part.url} /> : <span>{children}</span>;
+    },
+
     // Links & Mentions
     // remark-parse autolinks <@userId> into mailto:@userId before plugins run,
     // so we intercept that pattern here instead of using a remark plugin.
     a: ({ href, children }) => {
-      if (href?.startsWith('custom-emoji:')) {
-        const part = parseCustomEmojiTokens(decodeURIComponent(href.slice(13)))[0];
-        if (part?.type === 'emoji') return <CustomEmoji name={part.name} url={part.url} />;
-      }
+      if (href?.startsWith('custom-emoji:')) return <>{children}</>;
       if (href?.startsWith('mass-mention://')) {
         return <ChannelMassMentionBadge target={href.slice('mass-mention://'.length)} />;
       }
@@ -281,18 +287,40 @@ export const MarkdownRenderer = React.memo(function MarkdownRenderer({ content, 
   const tokens: string[] = [];
   let prefix = 'CUSTOMEMOJIPLACEHOLDER';
   while (content.includes(prefix)) prefix += 'X';
-  const source = preprocessMentions(content.replace(/<:[^<>]*>/g, token => `${prefix}${tokens.push(token) - 1}END`));
+  const escaped = new Set<number>();
+  const source = preprocessMentions(content.replace(/(\\*)<:[^<>]*>/g, (match, slashes: string) => {
+    const index = tokens.push(match.slice(slashes.length)) - 1;
+    if (slashes.length % 2) escaped.add(index);
+    return slashes + `${prefix}${index}END`;
+  }));
   const pattern = new RegExp(`${prefix}(\\d+)END`, 'g');
-  const restore = (value: string) => value.replace(pattern, (_, i: string) => tokens[Number(i)] ?? '');
+  const restore = (value: string, plain = false) => value.replace(pattern, (_, i: string) => {
+    const token = tokens[Number(i)] ?? '';
+    const part = parseCustomEmojiTokens(token)[0];
+    return plain && !escaped.has(Number(i)) && part?.type === 'emoji' ? `:${part.name}:` : token;
+  });
   function remarkCustomEmojis() {
     return (tree: MdastNode) => {
-      function visit(node: MdastNode) {
-        if (node.value !== undefined) node.value = restore(node.value);
+      function visit(node: MdastNode, blocked = false) {
+        blocked ||= ['link', 'linkReference', 'image', 'imageReference', 'code', 'inlineCode'].includes(node.type);
+        if (node.url !== undefined) node.url = restore(node.url);
+        if (node.alt !== undefined) node.alt = restore(node.alt, true);
+        if (node.value !== undefined) node.value = restore(node.value, blocked && node.type === 'text');
         if (!node.children) return;
         node.children = node.children.flatMap(child => {
-          visit(child);
-          if (child.type !== 'text' || !child.value) return [child];
-          return parseCustomEmojiTokens(child.value).map(p => p.type === 'emoji' ? { type: 'link', url: `custom-emoji:${p.raw}`, children: [{ type: 'text', value: `:${p.name}:` }] } : { type: 'text', value: p.text });
+          if (child.type !== 'text' || !child.value || blocked) { visit(child, blocked); return [child]; }
+          const children: MdastNode[] = [];
+          let cursor = 0;
+          for (const match of child.value.matchAll(pattern)) {
+            const index = Number(match[1]);
+            children.push({ type: 'text', value: child.value.slice(cursor, match.index) });
+            const token = tokens[index] ?? '';
+            const part = parseCustomEmojiTokens(token)[0];
+            children.push(!escaped.has(index) && part?.type === 'emoji' ? { type: 'customEmoji', data: { hName: 'span', hProperties: { dataCustomEmoji: token } }, children: [] } : { type: 'text', value: token });
+            cursor = match.index + match[0].length;
+          }
+          children.push({ type: 'text', value: child.value.slice(cursor) });
+          return children;
         });
       }
       visit(tree);

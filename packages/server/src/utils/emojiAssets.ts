@@ -112,3 +112,14 @@ export function cleanupUnusedEmojiAssets(dryRun: boolean, now: number = Date.now
 export function emojiTokenFor(name: string, id: string): string {
   return customEmojiToken(name, `${getOurOrigin()}/api/emojis/assets/${id}.webp`);
 }
+
+export function releaseIfUnused(assetId: string) {
+  const db = getDb();
+  if (!db.select().from(schema.spaceEmojis).where(eq(schema.spaceEmojis.assetId, assetId)).get()) {
+    db.update(schema.emojiAssets).set({ releasedAt: Date.now() }).where(eq(schema.emojiAssets.id, assetId)).run();
+  }
+}
+
+export function listSpaceEmojis(spaceId: string) {
+  return getDb().select().from(schema.spaceEmojis).where(eq(schema.spaceEmojis.spaceId, spaceId)).all().map(row => ({ ...row, token: emojiTokenFor(row.name, row.assetId) }));
+}

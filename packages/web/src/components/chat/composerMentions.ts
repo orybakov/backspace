@@ -1,3 +1,4 @@
+import { parseCustomEmojiTokens } from '@backspace/shared/src/emojis';
 import { splitMentions } from '../../utils/mentionTokens';
 
 /** One run of the draft, as stored (`wire`) and as shown (`text`), with where each starts. */
@@ -46,7 +47,10 @@ export function composerMentions(
   };
   for (const part of splitMentions(value)) {
     if (part.kind === 'text') {
-      append(part.text, part.text, false);
+      for (const emoji of parseCustomEmojiTokens(part.text)) {
+        if (emoji.type === 'emoji') append(emoji.raw, `:${emoji.name}:`, true, false);
+        else append(emoji.text, emoji.text, false);
+      }
       continue;
     }
     if (part.kind === 'everyone') {

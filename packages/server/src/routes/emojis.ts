@@ -8,7 +8,7 @@ import { MAX_SPACE_EMOJIS, MAX_EMOJI_BYTES, MAX_EMOJI_DIMENSION, EMOJI_ASSET_ID_
 import { getDb, schema } from '../db/index.js';
 import { authenticate } from '../utils/auth.js';
 import { isMember, hasPermission, PermissionBits } from '../utils/permissions.js';
-import { emojiAssetDir, emojiAssetPath as assetPath, emojiTokenFor } from '../utils/emojiAssets.js';
+import { emojiAssetDir, emojiAssetPath as assetPath, emojiTokenFor, releaseIfUnused } from '../utils/emojiAssets.js';
 import { sendError } from '../utils/httpErrors.js';
 import { createFixedWindowLimit } from '../utils/fixedWindowLimit.js';
 import { generateSnowflake } from '../utils/snowflake.js';
@@ -51,7 +51,7 @@ export async function encodeEmoji(bytes: Buffer): Promise<Buffer> {
   try {
     const image = sharp(bytes, { animated: true, limitInputPixels: MAX_DECODED_PIXELS });
     const metadata = await image.metadata();
-    if (!metadata.format || !['png', 'jpeg', 'webp', 'gif'].includes(metadata.format)) {
+    if ((metadata.pages ?? 1) > 300 || !metadata.format || !['png', 'jpeg', 'webp', 'gif'].includes(metadata.format)) {
       throw new EmojiImageError();
     }
     encoded = await image.rotate()
@@ -165,9 +165,3 @@ export async function emojiRoutes(app: FastifyInstance): Promise<void> {
   });
 }
 
-function releaseIfUnused(assetId: string) {
-  const db = getDb();
-  if (!db.select().from(schema.spaceEmojis).where(eq(schema.spaceEmojis.assetId, assetId)).get()) {
-    db.update(schema.emojiAssets).set({ releasedAt: Date.now() }).where(eq(schema.emojiAssets.id, assetId)).run();
-  }
-}

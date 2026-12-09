@@ -718,3 +718,5 @@ POST /csp-report     (no auth) -> 204
 | GET | `/api/emojis/assets/:filename` | Public | Immutable WebP |
 
 `SpaceEmoji` contains `id`, `spaceId`, `assetId`, `name`, `token`, `createdBy`, and `createdAt`. Errors: 400 `emoji_name_invalid` or `emoji_invalid_image`, 409 `emoji_name_taken` or `emoji_limit_reached` (`details.max`), 404 `emoji_not_found`, 403 `missing_permission`, 429 `rate_limited`. Mutations broadcast `space_emojis_updated`. See [uploads](uploads.md#15-space-emoji).
+
+Deleting a space releases its unshared emoji assets for eventual cleanup. The space emoji list endpoint remains available for clients whose ready payload lacks the `emojis` field.
