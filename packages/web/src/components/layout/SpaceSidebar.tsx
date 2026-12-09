@@ -21,6 +21,7 @@ import type { SpaceLayoutItem, SpaceFolder } from '@backspace/shared';
 
 import { getSpaceGradient } from '../../utils/gradients';
 import { isElectron } from '../../platform/platform';
+import { hasDesktopBuild } from '../../platform/desktopDownload';
 import { useFloatingPosition } from '../../hooks/useFloatingPosition';
 import { describeCodedError } from '../../i18n/errors';
 
@@ -50,7 +51,7 @@ interface SidebarItemProps {
   onClick: () => void;
   onContextMenu?: (e: React.MouseEvent) => void;
   type?: 'space' | 'dm' | 'action';
-  actionType?: 'add' | 'join' | 'explore';
+  actionType?: 'add' | 'join' | 'explore' | 'download';
   hasUnread?: boolean;
   dimmed?: boolean;
   federationBadge?: boolean;
@@ -122,6 +123,10 @@ function SidebarItem({ id, name, icon, avatarColor, active, onClick, onContextMe
         actionType === 'add' ? (
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
             <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11h-4v4h-2v-4H7v-2h4V7h2v4h4v2z" />
+          </svg>
+        ) : actionType === 'download' ? (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z" />
           </svg>
         ) : actionType === 'explore' ? (
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
@@ -1244,6 +1249,17 @@ export function SpaceSidebar() {
         type="action"
         actionType="explore"
       />
+
+      {!isElectron() && hasDesktopBuild(navigator) && (
+        <SidebarItem
+          id="download-app"
+          name={t('spaces:sidebar.downloadApp')}
+          active={false}
+          onClick={() => window.open('/download', '_blank', 'noopener')}
+          type="action"
+          actionType="download"
+        />
+      )}
 
       {transferModalSpaceId && (
         <TransferOwnershipModal

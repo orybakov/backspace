@@ -154,5 +154,11 @@
       "founder": "Selo de Fundador para todos que chegaram em 2026.",
       "events": "Dois novos eventos: Summer Neon (julho e agosto) e Halloween (20 de outubro a 3 de novembro)."
     }
+  },
+  "desktopPromo": {
+    "title": "Backspace para o seu computador",
+    "body": "Push-to-talk em qualquer janela, notificações do sistema, janela própria na barra de tarefas e atualizações automáticas.",
+    "download": "Baixar",
+    "later": "Agora não"
   }
 }

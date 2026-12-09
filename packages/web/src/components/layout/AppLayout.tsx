@@ -32,6 +32,7 @@ import { NotificationController } from '../NotificationController';
 import { UserProfilePopoutLayer } from '../ui/UserProfilePopoutLayer';
 import { ToastContainer } from '../ui/ToastContainer';
 import { UpdateToast } from '../ui/UpdateToast';
+import { DesktopPromo } from '../ui/DesktopPromo';
 import { InstanceUpdateToast } from '../ui/InstanceUpdateToast';
 import { ContextMenuRenderer } from '../ui/ContextMenuRenderer';
 import { useAuth } from '../../hooks/useAuth';
@@ -485,6 +486,7 @@ export function AppLayout() {
       <GlobalAudioRenderer />
       <NotificationController />
       <UpdateToast />
+      <DesktopPromo />
 
       <UserProfilePopoutLayer />
 

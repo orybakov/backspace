@@ -7,6 +7,8 @@ import { api, RateLimitError } from '../../api/client';
 import type { InstanceInfoResponse } from '@backspace/shared';
 import { SourceCodeLink } from '../ui/SourceCodeLink';
 import { describeError } from '../../i18n/errors';
+import { isElectron } from '../../platform/platform';
+import { hasDesktopBuild } from '../../platform/desktopDownload';
 
 export function LoginPage() {
   const { t } = useTranslation(['auth', 'common']);
@@ -149,6 +151,11 @@ export function LoginPage() {
               }}
             />
           </p>
+          {!isElectron() && hasDesktopBuild(navigator) && (
+            <p className="mt-2 text-sm">
+              <a href="/download" className="text-accent-primary hover:underline">{t('auth:login.downloadApp')}</a>
+            </p>
+          )}
         </form>
 
         {instanceInfo && (
