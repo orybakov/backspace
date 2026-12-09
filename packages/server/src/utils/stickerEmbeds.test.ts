@@ -8,3 +8,11 @@ it('does not unfurl sticker assets twice and preserves ordinary image links', ()
   expect(extractUrls(url)).toEqual([url]);
   expect(extractUrls('👍')).toEqual([]);
 });
+
+it('does not unfurl the asset URL of a custom emoji token', () => {
+  const asset = `https://chat.test/api/emojis/assets/${'b'.repeat(64)}.webp`;
+  const link = 'https://example.com/page';
+  expect(extractUrls(`<:hacker:${asset}>`)).toEqual([]);
+  expect(extractUrls(`hi <:hacker:${asset}> see ${link}`)).toEqual([link]);
+  expect(extractUrls(asset)).toEqual([asset]);
+});

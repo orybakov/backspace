@@ -7,6 +7,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { formatters, useFormatters } from '../../i18n/formatters';
 import type { MessageWithUser, Embed, Reaction, User } from '@backspace/shared';
+import { parseCustomEmojiTokens } from '@backspace/shared/src/emojis';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { InlineMessageText } from './InlineMessageText';
 import { Avatar } from '../ui/Avatar';
@@ -133,6 +134,17 @@ function isGifOnlyMessage(content: string | null): boolean {
  * Returns the original posted URL when a message is a single URL that resolved
  * to an image embed, or null if the message should render normally.
  */
+/**
+ * Embeds that unfurl the asset URL of a custom emoji drawn inline. A current
+ * server resolves none, but a message stored earlier or hosted on an older
+ * instance can carry one, and the emoji is already shown.
+ */
+export function visibleEmbeds(content: string | null, embeds: Embed[] | undefined): Embed[] {
+  if (!embeds?.length) return [];
+  const emojiUrls = new Set(parseCustomEmojiTokens(content ?? '').flatMap(part => part.type === 'emoji' ? [part.url] : []));
+  return emojiUrls.size ? embeds.filter(embed => !emojiUrls.has(embed.url)) : embeds;
+}
+
 function getImageEmbedSourceUrl(content: string | null, embeds: Embed[]): string | null {
   if (!content) return null;
   const trimmed = content.trim();
@@ -307,6 +319,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   // A sticker draws its own image: no edit (its content is a token, not
   // text), and no embed (an older instance unfurls the asset URL into one).
   const isSticker = isStickerMessage(message.content);
+  const embeds = visibleEmbeds(message.content, message.embeds);
   const canEdit = isAuthor && !isSticker;
   const imageEmbedSourceUrl = isGifOnly ? null : getImageEmbedSourceUrl(message.content, message.embeds || []);
   // sourceUrl: the original URL for context menu Copy/Open Link actions
@@ -673,9 +686,9 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
                 )}
 
                 {/* Embeds */}
-                {!isEditing && !isSticker && message.embeds && message.embeds.length > 0 && (
+                {!isEditing && !isSticker && embeds.length > 0 && (
                   <div className="flex flex-col gap-2 mt-1">
-                    {message.embeds.map((embed) => (
+                    {embeds.map((embed) => (
                       <EmbedRenderer key={embed.id} embed={embed} />
                     ))}
                   </div>
