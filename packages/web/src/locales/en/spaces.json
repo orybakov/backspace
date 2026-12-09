@@ -1,5 +1,6 @@
 {
   "emojis": {
+    "hint": "PNG, JPEG, WebP or GIF up to 512 KB. Animation is preserved.",
     "title": "Emoji",
     "upload": "Upload emoji",
     "size": "Images must be at most 512 KB",

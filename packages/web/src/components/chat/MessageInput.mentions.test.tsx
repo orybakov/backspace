@@ -6,6 +6,7 @@ import { useChatStore } from '../../stores/chatStore';
 import { useComposerStore } from '../../stores/composerStore';
 import { useSpaceStore } from '../../stores/spaceStore';
 import { useUIStore } from '../../stores/uiStore';
+import { useEmojiStore } from '../../stores/emojiStore';
 import { MessageInput } from './MessageInput';
 
 vi.mock('../../hooks/useWebSocket', () => ({ wsSend: vi.fn() }));
@@ -195,4 +196,24 @@ describe('MessageInput mention labels in a space channel', () => {
     expect(useComposerStore.getState().get('chan-1').draftText).toBe('hi <@mira> ');
     expect(textbox).toHaveValue('hi @Captain ');
   });
+});
+
+it('selects a custom emoji by keyboard and expands a closed shortcode', () => {
+  const token = `<:party:https://example.com/api/emojis/assets/${'a'.repeat(64)}.webp>`;
+  useSpaceStore.setState({ dmChannels: [dm], channelOriginMap: new Map([[dm.id, ORBIT]]) });
+  const previousSpaces = useSpaceStore.getState().spaces;
+  useSpaceStore.setState({ spaces: [{ id: 'emoji-space', name: 'Emoji space' }] as typeof previousSpaces });
+  useEmojiStore.getState().setEmojis('emoji-space', [{ id: 'emoji', spaceId: 'emoji-space', name: 'party', assetId: 'a'.repeat(64), token, createdBy: null, createdAt: 1 }]);
+  try {
+    render(<MessageInput channelId={dm.id} channelName="@Kai" />);
+    const textbox = typeInComposer(':pa');
+    expect(screen.getByRole('button', { name: /Emoji space/ })).toBeInTheDocument();
+    fireEvent.keyDown(textbox, { key: 'Tab' });
+    expect(textbox.value).toBe(token + ' ');
+    typeInComposer(':party:');
+    expect(textbox.value).toBe(token);
+  } finally {
+    useSpaceStore.setState({ spaces: previousSpaces });
+    useEmojiStore.setState({ emojisBySpace: {} });
+  }
 });

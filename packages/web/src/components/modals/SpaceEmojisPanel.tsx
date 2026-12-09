@@ -3,12 +3,14 @@ import { useTranslation } from 'react-i18next';
 import { MAX_EMOJI_BYTES, MAX_SPACE_EMOJIS, normalizeEmojiName, parseCustomEmojiTokens } from '@backspace/shared/src/emojis';
 import { spaceEmojiApi, useEmojiStore } from '../../stores/emojiStore';
 import { useSpaceStore } from '../../stores/spaceStore';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { CustomEmoji } from '../chat/CustomEmoji';
 
 export function SpaceEmojisPanel({ spaceId }: { spaceId: string }) {
   const { t } = useTranslation(['spaces', 'common']);
   const emojis = useEmojiStore(s => s.emojisBySpace[spaceId]);
   const members = useSpaceStore(s => s.members);
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const report = (name: string, error: unknown) => setErrors(old => [...old, `${name}: ${error instanceof Error ? error.message : String(error)}`]);
@@ -39,12 +41,13 @@ export function SpaceEmojisPanel({ spaceId }: { spaceId: string }) {
     catch (error) { report(old, error); }
   };
   const remove = async (id: string, name: string) => {
-    if (!window.confirm(t('spaces:emojis.confirm', { name }))) return;
+    setPendingDelete(null);
     try { await spaceEmojiApi(spaceId).remove(spaceId, id); await useEmojiStore.getState().load(spaceId); }
     catch (error) { report(name, error); }
   };
   return <section className="space-y-4">
-    <h2 className="text-xl font-semibold">{t('spaces:emojis.title')}</h2>
+    <h2 className="text-xl font-semibold text-txt-primary">{t('spaces:emojis.title')}</h2>
+    <p className="text-sm text-txt-secondary">{t('spaces:emojis.hint')}</p>
     <div className="flex items-center justify-between gap-3">
       <span>{emojis?.length ?? 0} / {MAX_SPACE_EMOJIS}</span>
       <label className="glass-pill p-2 cursor-pointer">{t('spaces:emojis.upload')}
@@ -52,6 +55,7 @@ export function SpaceEmojisPanel({ spaceId }: { spaceId: string }) {
       </label>
     </div>
     {errors.map((error, i) => <p key={i} role="alert" className="text-red-400">{error}</p>)}
+    <div className="grid gap-2">
     {emojis?.map(emoji => {
       const part = parseCustomEmojiTokens(emoji.token)[0];
       const user = members.find(m => m.userId === emoji.createdBy)?.user;
@@ -59,8 +63,10 @@ export function SpaceEmojisPanel({ spaceId }: { spaceId: string }) {
         {part?.type === 'emoji' && <CustomEmoji name={part.name} url={part.url} size={40} />}
         <input key={emoji.name} aria-label={t('spaces:emojis.name')} defaultValue={emoji.name} className="min-w-0 flex-1 bg-surface-elevated rounded p-2" onBlur={e => { const value = e.target.value; e.target.value = emoji.name; void rename(emoji.id, emoji.name, value); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
         <span className="text-sm truncate">{user?.displayName || user?.username || '—'}</span>
-        <button type="button" className="text-red-400" onClick={() => void remove(emoji.id, emoji.name)}>{t('spaces:emojis.remove')}</button>
+        <button type="button" className="text-red-400" onClick={() => setPendingDelete(emoji)}>{t('spaces:emojis.remove')}</button>
       </div>;
     })}
+    </div>
+    <ConfirmDialog isOpen={!!pendingDelete} onClose={() => setPendingDelete(null)} onConfirm={() => pendingDelete ? remove(pendingDelete.id, pendingDelete.name) : undefined} title={t('spaces:emojis.remove')} description={t('spaces:emojis.confirm', { name: pendingDelete?.name })} />
   </section>;
 }

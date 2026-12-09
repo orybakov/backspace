@@ -186,3 +186,5 @@ describe('an Escape the picker leaves alone', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 });
+
+vi.mock('../../audio/AudioManager', () => ({ AudioManager: { getInstance: vi.fn() } }));

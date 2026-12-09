@@ -1,5 +1,6 @@
 {
   "emojis": {
+    "hint": "支持最大 512 KB 的 PNG、JPEG、WebP 或 GIF，保留动画。",
     "title": "表情",
     "upload": "上传表情",
     "size": "图片大小不能超过 512 KB",
