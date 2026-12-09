@@ -1,10 +1,12 @@
 {
   "expressionPicker": {
+    "skinTone": "Тон кожи",
     "search": "Поиск эмодзи",
     "empty": "Ничего не найдено",
     "preview": "Наведите курсор на эмодзи для просмотра",
     "fromSpace": "из {{space}}",
     "categories": {
+      "frequent": "Часто используемые",
       "people": "Смайлики и люди",
       "nature": "Природа",
       "foods": "Еда и напитки",

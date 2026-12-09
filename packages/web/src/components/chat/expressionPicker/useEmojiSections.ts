@@ -23,7 +23,7 @@ export interface EmojiSection {
   items: PickerItem[];
 }
 
-export function useEmojiSections(): EmojiSection[] {
+export function useEmojiSections(tone = 0, frequent: string[] = []): EmojiSection[] {
   const spaces = useSpaceStore(s => s.spaces);
   const bySpace = useEmojiStore(s => s.emojisBySpace);
   const [data, setData] = useState<EmojiMartData | null>(null);
@@ -45,16 +45,26 @@ export function useEmojiSections(): EmojiSection[] {
       id: category.id, kind: 'category', title: category.id,
       items: category.emojis.flatMap((id): PickerItem[] => {
         const emoji = data?.emojis[id];
-        const value = emoji?.skins[0]?.native;
+        const value = (emoji?.skins[tone] ?? emoji?.skins[0])?.native;
         return emoji && value ? [{ key: id, kind: 'native', value, name: id, keywords: [emoji.name, ...emoji.keywords] }] : [];
       }),
     }));
-    return [...custom, ...categories];
-  }, [spaces, bySpace, data]);
+    const byValue = new Map(custom.flatMap(s => s.items).map(item => [item.value, item]));
+    for (const item of categories.flatMap(s => s.items)) {
+      for (const skin of data?.emojis[item.key]?.skins ?? []) {
+        byValue.set(skin.native, { ...item, value: skin.native });
+      }
+    }
+    const recent = frequent.flatMap(value => {
+      const item = byValue.get(value);
+      return item ? [{ ...item, key: value }] : [];
+    });
+    return [...(recent.length ? [{ id: 'frequent', kind: 'category' as const, title: 'frequent', items: recent }] : []), ...custom, ...categories];
+  }, [spaces, bySpace, data, tone, frequent]);
 }
 
 export function searchItems(sections: EmojiSection[], query: string): PickerItem[] {
   const term = query.trim().toLowerCase();
-  return [...sections.filter(s => s.kind === 'space'), ...sections.filter(s => s.kind === 'category')]
+  return [...sections.filter(s => s.kind === 'space'), ...sections.filter(s => s.kind === 'category' && s.id !== 'frequent')]
     .flatMap(s => s.items).filter(item => [item.name, ...item.keywords].some(word => word.toLowerCase().includes(term))).slice(0, 200);
 }

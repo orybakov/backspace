@@ -6,6 +6,7 @@ import { EmojiPicker } from './EmojiPicker';
 import { ReactionPickerPopover } from './ReactionPickerPopover';
 vi.mock('../../utils/emojiData', () => ({ loadEmojiData: async () => ({ categories: [], emojis: {} }) }));
 it('passes custom token through the picker and reaction popover', () => {
+  localStorage.clear();
   const spaces = useSpaceStore.getState().spaces;
   const token = `<:party:https://example.com/api/emojis/assets/${'a'.repeat(64)}.webp>`;
   useSpaceStore.setState({ spaces: [{ id: 's', name: 'Space' }] as typeof spaces });
@@ -15,11 +16,13 @@ it('passes custom token through the picker and reaction popover', () => {
     const view = render(<EmojiPicker onEmojiSelect={select} stickers={false} />);
     fireEvent.click(screen.getByRole('button', { name: 'party' }));
     expect(select).toHaveBeenLastCalledWith({ native: token });
+    localStorage.clear();
     view.rerender(<ReactionPickerPopover anchorEl={document.createElement('button')} onEmojiSelect={select} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'party' }));
     expect(select).toHaveBeenCalledTimes(2);
     expect(select).toHaveBeenLastCalledWith({ native: token });
   } finally {
+    localStorage.clear();
     useSpaceStore.setState({ spaces });
     useEmojiStore.setState({ emojisBySpace: {} });
   }

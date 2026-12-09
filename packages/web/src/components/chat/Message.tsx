@@ -329,9 +329,9 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
 
   const closeReactionPicker = useCallback(() => setReactionPicker(null), []);
 
-  const handleReactionEmojiSelect = useCallback((emoji: { native: string }) => {
+  const handleReactionEmojiSelect = useCallback((emoji: { native: string }, keepOpen?: boolean) => {
     addReaction(message.id, emoji.native);
-    setReactionPicker(null);
+    if (!keepOpen) setReactionPicker(null);
   }, [addReaction, message.id]);
 
   const handleContextMenu = (e: React.MouseEvent) => {

@@ -1,10 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { StickerPicker } from './StickerPicker';
-import { useRef, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ExpressionPicker } from './expressionPicker/ExpressionPicker';
 
 interface EmojiPickerProps {
-  onEmojiSelect: (emoji: { native: string }) => void;
+  onEmojiSelect: (emoji: { native: string }, keepOpen?: boolean) => void;
+  onClose?: () => void;
   /**
    * Mobile rendering: stretch the picker to fill its container width
    * (the parent bottom-sheet provides the viewport-wide bounds), use
@@ -23,24 +24,13 @@ function HeartIcon({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
-export function EmojiPicker({ onEmojiSelect, mobile = false, stickers = true }: EmojiPickerProps) {
+export function EmojiPicker({ onEmojiSelect, mobile = false, stickers = true, onClose }: EmojiPickerProps) {
   const { t } = useTranslation('chat');
   const [showStickers, setShowStickers] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  // Prevent keyboard events from bubbling out (e.g. Enter submitting the chat input)
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const stop = (e: KeyboardEvent) => e.stopPropagation();
-    el.addEventListener('keydown', stop);
-    return () => el.removeEventListener('keydown', stop);
-  }, []);
-
   const wrapperClass = mobile ? 'flex flex-col flex-1 min-h-0 w-full overflow-hidden' : 'flex flex-col w-[480px] h-[440px] max-w-[calc(100vw-16px)] max-h-[calc(100*var(--app-dvh)-24px)] min-h-0';
 
   return (
-    <div ref={containerRef} className={wrapperClass}>
+    <div onKeyDown={e => e.stopPropagation()} className={wrapperClass}>
       {stickers && (
         <div className="flex shrink-0 items-center gap-1 px-2 pt-2 pb-1">
           <button
@@ -71,7 +61,7 @@ export function EmojiPicker({ onEmojiSelect, mobile = false, stickers = true }: 
           </button>
         </div>
       )}
-      {stickers && showStickers ? <StickerPicker mobile={mobile} onSelect={token => onEmojiSelect({ native: token })} /> : <ExpressionPicker onSelect={value => onEmojiSelect({ native: value })} />}
+      {stickers && showStickers ? <StickerPicker mobile={mobile} onSelect={token => onEmojiSelect({ native: token })} /> : <ExpressionPicker mobile={mobile} onClose={onClose} onSelect={(value, keepOpen) => keepOpen ? onEmojiSelect({ native: value }, true) : onEmojiSelect({ native: value })} />}
     </div>
   );
 }

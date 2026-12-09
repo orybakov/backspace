@@ -1,10 +1,12 @@
 {
   "expressionPicker": {
+    "skinTone": "Hautton",
     "search": "Emojis suchen",
     "empty": "Nichts gefunden",
     "preview": "Bewege den Mauszeiger über ein Emoji",
     "fromSpace": "aus {{space}}",
     "categories": {
+      "frequent": "Häufig verwendet",
       "people": "Smileys und Menschen",
       "nature": "Natur",
       "foods": "Essen und Trinken",

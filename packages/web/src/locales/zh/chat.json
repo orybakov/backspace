@@ -1,10 +1,12 @@
 {
   "expressionPicker": {
+    "skinTone": "肤色",
     "search": "搜索表情",
     "empty": "未找到结果",
     "preview": "悬停在表情上以预览",
     "fromSpace": "来自 {{space}}",
     "categories": {
+      "frequent": "常用表情",
       "people": "笑脸与人物",
       "nature": "自然",
       "foods": "食物与饮料",

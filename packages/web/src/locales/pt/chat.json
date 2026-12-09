@@ -1,10 +1,12 @@
 {
   "expressionPicker": {
+    "skinTone": "Tom de pele",
     "search": "Pesquisar emojis",
     "empty": "Nada encontrado",
     "preview": "Passe o cursor sobre um emoji",
     "fromSpace": "de {{space}}",
     "categories": {
+      "frequent": "Usados frequentemente",
       "people": "Carinhas e pessoas",
       "nature": "Natureza",
       "foods": "Comida e bebida",
