@@ -14,6 +14,7 @@ import { useUIStore } from '../../stores/uiStore';
 import { useInstanceStore } from '../../stores/instanceStore';
 import { useContextMenuStore, type ContextMenuItem } from '../../stores/contextMenuStore';
 import { Tooltip } from '../ui/Tooltip';
+import { NewBadge, useNewFeature } from '../ui/NewBadge';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { TransferOwnershipModal } from '../modals/TransferOwnershipModal';
 import { NotificationSettingsModal, type NotificationSettingsModalTarget } from '../notifications/NotificationSettingsModal';
@@ -53,6 +54,8 @@ interface SidebarItemProps {
   type?: 'space' | 'dm' | 'action';
   actionType?: 'add' | 'join' | 'explore' | 'download';
   hasUnread?: boolean;
+  /** Shows the "NEW" pill until the feature is first used. */
+  isNew?: boolean;
   dimmed?: boolean;
   federationBadge?: boolean;
   federationDisconnected?: boolean;
@@ -66,7 +69,7 @@ interface SidebarItemProps {
   dropIndicator?: 'before' | 'after' | 'merge' | null;
 }
 
-function SidebarItem({ id, name, icon, avatarColor, active, onClick, onContextMenu, type = 'space', actionType, hasUnread, dimmed, federationBadge, federationDisconnected, tooltipText, draggable, onDragStart, onDragOver, onDragEnd, onDrop, isDragging, dropIndicator }: SidebarItemProps) {
+function SidebarItem({ id, name, icon, avatarColor, active, onClick, onContextMenu, type = 'space', actionType, hasUnread, isNew, dimmed, federationBadge, federationDisconnected, tooltipText, draggable, onDragStart, onDragOver, onDragEnd, onDrop, isDragging, dropIndicator }: SidebarItemProps) {
   const { t } = useTranslation(['spaces', 'common']);
   const [isHovered, setIsHovered] = useState(false);
   const firstLetter = name.charAt(0).toUpperCase();
@@ -154,6 +157,7 @@ function SidebarItem({ id, name, icon, avatarColor, active, onClick, onContextMe
       {buttonContent}
       {type === 'space' && <SpaceUnreadBadge spaceId={id} />}
       {type === 'dm' && <DmUnreadBadge />}
+      {isNew && <NewBadge className="-bottom-1 left-1/2 -translate-x-1/2" />}
       {federationBadge && (
         <div className="absolute -bottom-0.5 -right-0.5 w-[14px] h-[14px] rounded-full bg-surface-base flex items-center justify-center">
           {federationDisconnected ? (
@@ -605,6 +609,7 @@ function FolderSlot({
 
 export function SpaceSidebar() {
   const { t } = useTranslation(['spaces', 'common']);
+  const [downloadIsNew, markDownloadSeen] = useNewFeature('desktop-download');
   const spaces = useSpaceStore((s) => s.spaces);
   const currentSpaceId = useSpaceStore((s) => s.currentSpaceId);
   const setCurrentSpace = useSpaceStore((s) => s.setCurrentSpace);
@@ -1255,9 +1260,10 @@ export function SpaceSidebar() {
           id="download-app"
           name={t('spaces:sidebar.downloadApp')}
           active={false}
-          onClick={() => window.open('/download', '_blank', 'noopener')}
+          onClick={() => { markDownloadSeen(); window.open('/download', '_blank', 'noopener'); }}
           type="action"
           actionType="download"
+          isNew={downloadIsNew}
         />
       )}
 
