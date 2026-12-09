@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type RefObject, type TextareaHTMLAttributes } from 'react';
+import { useLayoutEffect, useRef, type ClipboardEvent, type RefObject, type TextareaHTMLAttributes } from 'react';
 import type { ComposerMentions } from './composerMentions';
 
 interface Props extends TextareaHTMLAttributes<HTMLTextAreaElement> {
@@ -6,6 +6,15 @@ interface Props extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   textareaRef: RefObject<HTMLTextAreaElement>;
   mentionAnchorRef: RefObject<HTMLSpanElement>;
   mentionStart?: number;
+}
+
+/** Copies custom emojis as their tokens instead of the placeholder glyph the textarea holds. */
+function copyDraft(event: ClipboardEvent<HTMLTextAreaElement>, model: ComposerMentions, cut: boolean) {
+  const { selectionStart: start, selectionEnd: end } = event.currentTarget;
+  if (start === end || !model.parts.some(p => p.emoji && p.start < end && p.start + p.text.length > start)) return;
+  event.preventDefault();
+  event.clipboardData.setData('text/plain', model.copyText(start, end));
+  if (cut) document.execCommand('delete');
 }
 
 /** A native textarea retains IME, selection and paste behavior; its mirror paints mentions. */
@@ -40,6 +49,12 @@ export function MentionTextarea({ model, textareaRef, mentionAnchorRef, mentionS
           const offset = anchor - part.start;
           const content = offset >= 0 && offset < part.text.length
             ? <>{part.text.slice(0, offset)}{marker}{part.text.slice(offset)}</> : part.text;
+          if (part.emoji) {
+            return <span key={index} className="relative text-transparent">{content}
+              <img src={part.emoji.url} alt="" draggable={false} referrerPolicy="no-referrer"
+                className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-[1.375em] object-contain" />
+            </span>;
+          }
           return <span key={index} className={part.painted ? 'rounded bg-accent-primary/15 text-accent-primary' : undefined}>{content}</span>;
         })}
         {'\u200b'}
@@ -48,6 +63,8 @@ export function MentionTextarea({ model, textareaRef, mentionAnchorRef, mentionS
     {/* The mirror paints the text; the textarea keeps only its caret,
         selection and placeholder. */}
     <textarea {...props} ref={textareaRef} value={model.text}
+      onCopy={event => { copyDraft(event, model, false); props.onCopy?.(event); }}
+      onCut={event => { copyDraft(event, model, true); props.onCut?.(event); }}
       className={`${props.className ?? ''} text-transparent caret-txt-primary`}
       onScroll={event => {
         if (mirrorRef.current) mirrorRef.current.style.transform = 'translateY(-' + event.currentTarget.scrollTop + 'px)';

@@ -2,6 +2,13 @@ import { parseCustomEmojiTokens } from '@backspace/shared/src/emojis';
 import { markdownCodeRanges, isMarkdownCode, isEscaped } from '../../utils/markdownCodeRanges';
 import { splitMentions } from '../../utils/mentionTokens';
 
+/**
+ * What the textarea holds for a custom emoji: one emoji glyph, so the caret
+ * advances by the width the mirror's image takes. The textarea's text is
+ * transparent, so the glyph itself is never seen.
+ */
+export const EMOJI_PLACEHOLDER = '\u{1F642}';
+
 /** One run of the draft, as stored (`wire`) and as shown (`text`), with where each starts. */
 interface ComposerPart {
   wire: string;
@@ -13,6 +20,8 @@ interface ComposerPart {
   mention: boolean;
   /** Painted as a mention: a `mention` part, or `@everyone` / `@here`, which stay ordinary text to edit. */
   painted: boolean;
+  /** A custom emoji, shown as one placeholder glyph the mirror covers with its image. */
+  emoji?: { name: string; url: string };
   start: number;
   wireStart: number;
 }
@@ -32,17 +41,20 @@ interface ComposerPart {
  *   or null when the channel does not know the id.
  * @param roleNameOf The shown name of the role a token's id names in the
  *   channel's space, or null when there is none (a DM, an unknown id).
+ * @param emojiImages Show each custom emoji as `EMOJI_PLACEHOLDER` for a
+ *   mirror to paint (`MentionTextarea`); otherwise as `:name:`.
  */
 export function composerMentions(
   value: string,
   nameOf: (userId: string) => string | null,
   roleNameOf: (roleId: string) => string | null = () => null,
+  emojiImages = false,
 ) {
   const parts: ComposerPart[] = [];
   let wireEnd = 0;
   let displayEnd = 0;
-  const append = (wire: string, text: string, mention: boolean, painted = mention): void => {
-    parts.push({ wire, text, mention, painted, start: displayEnd, wireStart: wireEnd });
+  const append = (wire: string, text: string, mention: boolean, painted = mention, emoji?: ComposerPart['emoji']): void => {
+    parts.push({ wire, text, mention, painted, emoji, start: displayEnd, wireStart: wireEnd });
     wireEnd += wire.length;
     displayEnd += text.length;
   };
@@ -52,7 +64,9 @@ export function composerMentions(
       for (const emoji of parseCustomEmojiTokens(part.text)) {
         if (emoji.type === 'emoji') {
           const literal = isMarkdownCode(codeRanges, wireEnd) || isEscaped(value, wireEnd);
-          append(emoji.raw, literal ? emoji.raw : `:${emoji.name}:`, !literal, false);
+          if (literal) append(emoji.raw, emoji.raw, false);
+          else if (!emojiImages) append(emoji.raw, `:${emoji.name}:`, true, false);
+          else append(emoji.raw, EMOJI_PLACEHOLDER, true, false, { name: emoji.name, url: emoji.url });
         }
         else append(emoji.text, emoji.text, false);
       }
@@ -118,7 +132,15 @@ export function composerMentions(
     return replace({ start, end, text: next.slice(start, nextEnd) });
   };
 
-  return { parts, text, toWire, toDisplay, replace, update };
+  /** Shown range `start..end` as copied: each custom emoji as its token, so pasting it back restores the emoji. */
+  const copyText = (start: number, end: number): string => parts.map((p) => {
+    const from = Math.max(start, p.start) - p.start;
+    const to = Math.min(end, p.start + p.text.length) - p.start;
+    if (to <= from) return '';
+    return p.emoji ? p.wire : p.text.slice(from, to);
+  }).join('');
+
+  return { parts, text, toWire, toDisplay, replace, update, copyText };
 }
 
 export type ComposerMentions = ReturnType<typeof composerMentions>;

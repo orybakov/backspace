@@ -20,3 +20,18 @@ it('anchors the popup at the typed @ after a displayed mention and mirrors nativ
   fireEvent.scroll(textareaRef.current!, { target: { scrollTop: 22 } });
   expect(anchor.parentElement?.parentElement?.style.transform).toBe('translateY(-22px)');
 });
+
+it('paints a custom emoji as its image and copies it as its token', () => {
+  const token = `<:party:https://chat.test/api/emojis/assets/${'a'.repeat(64)}.webp>`;
+  const textareaRef = createRef<HTMLTextAreaElement>();
+  const model = composerMentions('a ' + token, () => null, () => null, true);
+  const { container } = render(<MentionTextarea model={model} textareaRef={textareaRef}
+    mentionAnchorRef={createRef<HTMLSpanElement>()} onChange={vi.fn()} />);
+  expect(container.querySelector('img')?.getAttribute('src')).toBe(`https://chat.test/api/emojis/assets/${'a'.repeat(64)}.webp`);
+  expect(textareaRef.current?.value).not.toContain(':party:');
+  const textarea = textareaRef.current!;
+  textarea.setSelectionRange(0, textarea.value.length);
+  const setData = vi.fn();
+  fireEvent.copy(textarea, { clipboardData: { setData } });
+  expect(setData).toHaveBeenCalledWith('text/plain', 'a ' + token);
+});

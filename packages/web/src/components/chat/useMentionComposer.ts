@@ -70,6 +70,7 @@ export function useMentionComposer({ channelId, draftText, textareaRef }: Option
           const role = spaceId === undefined ? undefined : roles.find((r) => r.id === roleId && r.spaceId === spaceId);
           return role ? role.name.replace(/^@/, '') : null;
         },
+        true,
       ),
     [resolveUser, spaceId, roles],
   );

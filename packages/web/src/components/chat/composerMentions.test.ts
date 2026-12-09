@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appendMention, composerMentions, mentionInsertion } from './composerMentions';
+import { EMOJI_PLACEHOLDER, appendMention, composerMentions, mentionInsertion } from './composerMentions';
 
 // Two people with the same shown name, as two members of one space can be.
 const names = new Map([['123', 'Alice'], ['456', 'Alice']]);
@@ -84,10 +84,14 @@ it('maps custom emoji insertion and editing to wire text', () => {
   const token = `<:party:https://chat.test/api/emojis/assets/${'a'.repeat(64)}.webp>`;
   const inserted = model('hi ').replace({ start: 3, end: 3, text: token });
   expect(inserted.value).toBe('hi ' + token);
-  const edited = model(inserted.value);
-  expect(edited.text).toBe('hi :party:');
-  expect(edited.toDisplay(inserted.wireCursor)).toBe(10);
-  expect(edited.update('hi :party:!').value).toBe('hi ' + token + '!');
+  expect(model(inserted.value).text).toBe('hi :party:');
+  const edited = composerMentions(inserted.value, () => null, () => null, true);
+  expect(edited.text).toBe('hi ' + EMOJI_PLACEHOLDER);
+  expect(edited.parts[1]!.emoji).toEqual({ name: 'party', url: `https://chat.test/api/emojis/assets/${'a'.repeat(64)}.webp` });
+  expect(edited.toDisplay(inserted.wireCursor)).toBe(5);
+  expect(edited.update('hi ' + EMOJI_PLACEHOLDER + '!').value).toBe('hi ' + token + '!');
+  expect(edited.update('hi ', 3).value).toBe('hi ');
+  expect(edited.copyText(1, 5)).toBe('i ' + token);
   expect(model(':party:').text).toBe(':party:');
 });
 
@@ -102,5 +106,6 @@ it('keeps literal emoji tokens editable in code and after odd backslashes', () =
   }
   for (const prefix of ['', '\\` ', '` ', '\\\\']) {
     expect(composerMentions(prefix + token, () => null).text).toBe(prefix + ':party:');
+    expect(composerMentions(prefix + token, () => null, () => null, true).text).toBe(prefix + EMOJI_PLACEHOLDER);
   }
 });
