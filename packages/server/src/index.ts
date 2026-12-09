@@ -195,6 +195,11 @@ async function main(): Promise<void> {
       root: webDistPath,
       prefix: '/',
       wildcard: false,
+      setHeaders: (reply, filePath) => {
+        if (filePath.startsWith(path.join(webDistPath, 'twemoji') + path.sep)) {
+          reply.header('Cache-Control', 'public, max-age=2592000');
+        }
+      },
     });
   }
 
@@ -260,7 +265,7 @@ async function main(): Promise<void> {
   // SPA fallback - serve index.html for non-API routes
   if (fs.existsSync(webDistPath)) {
     app.setNotFoundHandler((request, reply) => {
-      if (request.url.startsWith('/api/') || request.url.startsWith('/ws') || /^\/desktop(\/|$|\?)/.test(request.url)) {
+      if (request.url.startsWith('/api/') || request.url.startsWith('/ws') || request.url.startsWith('/twemoji/') || /^\/desktop(\/|$|\?)/.test(request.url)) {
         return reply.code(404).send({ error: 'Not found', statusCode: 404 });
       }
       return reply.sendFile('index.html');

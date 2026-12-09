@@ -131,8 +131,9 @@ describe('MarkdownRenderer', () => {
       <MarkdownRenderer content={'on fire :heart_on_fire: and **bold :sparkles:**'} />,
     );
 
-    expect(container.textContent).toBe('on fire ❤️‍🔥 and bold ✨');
-    expect(container.querySelector('strong')!.textContent).toBe('bold ✨');
+    expect(container.textContent).toBe('on fire  and bold ');
+    expect(container.querySelector('img')?.alt).toBe('❤️‍🔥');
+    expect(container.querySelector('strong img')?.getAttribute('alt')).toBe('✨');
   });
 
   it('leaves shortcodes inside code spans and fenced blocks as typed', () => {
@@ -156,12 +157,14 @@ describe('MarkdownRenderer', () => {
 
   it('keeps backslash-escaped colons literal', () => {
     const { container } = render(<MarkdownRenderer content={'\\:smile\\: but :smile:'} />);
-    expect(container.textContent).toBe(':smile: but 😄');
+    expect(container.textContent).toBe(':smile: but ');
+    expect(container.querySelector('img')?.alt).toBe('😄');
   });
 
   it('keeps a colon written as an entity literal', () => {
     const { container } = render(<MarkdownRenderer content={'&#58;smile: but :smile:'} />);
-    expect(container.textContent).toBe(':smile: but 😄');
+    expect(container.textContent).toBe(':smile: but ');
+    expect(container.querySelector('img')?.alt).toBe('😄');
   });
 
   it('converts shortcodes in a labelled link but not in an angle-bracket autolink', () => {

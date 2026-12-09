@@ -3,12 +3,37 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import type { Plugin } from 'vite';
 import { devCspPreamble } from './src/build/devCsp';
 import { preloadStartupChunks } from './src/build/startupChunks';
 import { PRECACHE_GLOB_PATTERNS, PRECACHE_MAX_FILE_BYTES } from './src/build/precache';
 
+const svgDir = path.resolve(import.meta.dirname, 'node_modules/@twemoji/svg');
+function twemojiAssets(): Plugin {
+  return {
+    name: 'self-hosted-twemoji',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const match = /^\/twemoji\/([a-f0-9-]+\.svg)(?:\?|$)/.exec(req.url ?? '');
+        if (!match) return next();
+        const file = path.join(svgDir, match[1]!);
+        if (!existsSync(file)) { res.statusCode = 404; res.end(); return; }
+        res.setHeader('Content-Type', 'image/svg+xml');
+        res.end(readFileSync(file));
+      });
+    },
+    generateBundle() {
+      for (const file of readdirSync(svgDir).filter(file => file.endsWith('.svg'))) {
+        this.emitFile({ type: 'asset', fileName: `twemoji/${file}`, source: readFileSync(path.join(svgDir, file)) });
+      }
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
+    twemojiAssets(),
     devCspPreamble(),
     preloadStartupChunks(),
     react(),

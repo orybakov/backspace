@@ -1,4 +1,5 @@
-import { emojiSegmenter } from "../../i18n/formatters";
+import { splitUnicodeEmoji } from '../../utils/twemoji';
+import { Twemoji, UnicodeEmojiText } from './Twemoji';
 import { parseCustomEmojiTokens } from '@backspace/shared/src/emojis';
 import { CustomEmoji } from './CustomEmoji';
 import React, { createContext, useContext } from 'react';
@@ -156,6 +157,8 @@ function buildComponents(): Components {
     p: ({ children }) => <span className="block">{children}</span>,
 
     span: ({ node, children }) => {
+      const unicode = node?.properties?.dataUnicodeEmoji;
+      if (typeof unicode === 'string') return <Twemoji emoji={unicode} />;
       const token = node?.properties?.dataCustomEmoji;
       const parts = typeof token === 'string' ? parseCustomEmojiTokens(token) : [];
       const part = parts[0];
@@ -282,11 +285,10 @@ interface MarkdownRendererProps {
 export const MarkdownRenderer = React.memo(function MarkdownRenderer({ content, channelId = null }: MarkdownRendererProps) {
   useEmojiShortcodeNames();
   const parts = parseCustomEmojiTokens(content);
-  const segmenter = emojiSegmenter;
-  const native = parts.flatMap(p => p.type === 'text' ? Array.from(segmenter.segment(p.text), x => x.segment).filter(x => x.trim()) : []);
+  const native = parts.flatMap(p => p.type === 'text' ? splitUnicodeEmoji(p.text).map((text, i) => ({ text, emoji: i % 2 === 1 })).filter(x => x.text.trim()) : []);
   const count = native.length + parts.filter(p => p.type === 'emoji').length;
-  if (count >= 1 && count <= 27 && native.every(x => /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u.test(x))) {
-    return <span style={{ fontSize: 48 }}>{parts.map((p, i) => p.type === 'emoji' ? <CustomEmoji key={i} name={p.name} url={p.url} size={48} /> : p.text)}</span>;
+  if (count >= 1 && count <= 27 && native.every(x => x.emoji)) {
+    return <span style={{ fontSize: 48 }}>{parts.map((p, i) => p.type === 'emoji' ? <CustomEmoji key={i} name={p.name} url={p.url} size={48} /> : <UnicodeEmojiText key={i} text={p.text} size={48} />)}</span>;
   }
   const tokens: string[] = [];
   let prefix = 'CUSTOMEMOJIPLACEHOLDER';
@@ -329,7 +331,11 @@ export const MarkdownRenderer = React.memo(function MarkdownRenderer({ content, 
             cursor = match.index + match[0].length;
           }
           children.push({ type: 'text', value: child.value.slice(cursor) });
-          return children;
+          return children.flatMap(part => part.type === 'text' && part.value
+            ? splitUnicodeEmoji(part.value).map((value, i): MdastNode => i % 2
+              ? { type: 'unicodeEmoji', data: { hName: 'span', hProperties: { dataUnicodeEmoji: value } }, children: [] }
+              : { type: 'text', value })
+            : [part]);
         });
       }
       visit(tree);

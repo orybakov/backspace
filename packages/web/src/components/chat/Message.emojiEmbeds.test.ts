@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Embed } from '@backspace/shared';
 import { visibleEmbeds } from './Message';
+
+vi.mock('../../audio/AudioManager', () => ({ AudioManager: {} }));
 
 const asset = `https://chat.test/api/emojis/assets/${'c'.repeat(64)}.webp`;
 const embed = (id: string, url: string) => ({ id, url, embedType: 'image' }) as Embed;

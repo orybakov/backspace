@@ -39,12 +39,14 @@ describe('InlineMessageText', () => {
 
   it('renders emoji shortcodes as emoji, as the full message does (issue #252)', () => {
     const { container } = render(<InlineMessageText channelId="chan-1" content={'on fire :heart_on_fire: <@U1>'} />);
-    expect(container.textContent).toBe('on fire ❤️‍🔥 @Unknown User');
+    expect(container.textContent).toBe('on fire  @Unknown User');
+    expect(container.querySelector('img')?.alt).toBe('❤️‍🔥');
   });
 
   it('leaves shortcodes inside code spans as written', () => {
     const { container } = render(<InlineMessageText channelId="chan-1" content={'use `:smile:` for :smile:'} />);
-    expect(container.textContent).toBe('use `:smile:` for 😄');
+    expect(container.textContent).toBe('use `:smile:` for ');
+    expect(container.querySelector('img')?.alt).toBe('😄');
   });
 
   it('leaves a mention token inside a code span as written, as the full message does', () => {
