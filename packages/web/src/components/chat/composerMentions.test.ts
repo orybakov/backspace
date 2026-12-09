@@ -141,9 +141,28 @@ describe('persistent custom emoji placeholders', () => {
     const build = setup();
     const display = build(a + b).text;
     const empty = build(build(a + b).update('').value);
-    expect(empty.update(display).value).toBe(a + b);
+    expect(empty.update(display, display.length, 'historyUndo').value).toBe(a + b);
     expect(build(empty.update(a).value).text).toBe(display[0]);
     expect(build(a + b).update('').value).toBe('');
+  });
+  it.each([undefined, 'insertText', 'insertFromPaste', 'insertFromDrop', 'insertReplacementText'])('keeps a historical glyph literal on %s', inputType => {
+    const build = setup();
+    const draft = build(a);
+    const empty = build(draft.update('').value);
+    expect(empty.update(draft.text, 1, inputType).value).toBe(draft.text);
+    expect(build(draft.text + a).text[1]).not.toBe(draft.text);
+  });
+  it.each([1, 2])('keeps an active glyph literal at caret %s and remaps the token', cursor => {
+    const build = setup();
+    const draft = build(a);
+    const glyph = draft.text;
+    const change = draft.update(glyph + glyph, cursor, 'insertFromPaste');
+    expect(change.value).toBe(cursor === 1 ? glyph + a : a + glyph);
+    const shown = build(change.value);
+    expect(shown.text[cursor - 1]).toBe(glyph);
+    expect(shown.text[0]).not.toBe(shown.text[1]);
+    expect(shown.copyText(0, 2)).toBe(change.value);
+    expect(shown.toDisplay(change.wireCursor)).toBe(cursor);
   });
   it('reserves literal PUA characters', () => {
     const build = setup();

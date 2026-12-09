@@ -14,7 +14,14 @@ export class EmojiPlaceholders {
 
   reserve(value: string) {
     for (const glyph of value) {
-      if (glyph >= '\uE000' && glyph <= '\uF8FF' && !this.glyphs.has(glyph)) this.reserved.add(glyph);
+      if (glyph < '\uE000' || glyph > '\uF8FF') continue;
+      this.reserved.add(glyph);
+      const token = this.glyphs.get(glyph);
+      if (token !== undefined) {
+        // Literal text wins over any previous assignment, including historical glyphs.
+        this.glyphs.delete(glyph);
+        this.tokens.delete(token);
+      }
     }
   }
 
@@ -152,13 +159,17 @@ export function composerMentions(
    * caret) and the common suffix, so typing, deleting, pasting and replacing a
    * selection all come down to one `replace`.
    */
-  const update = (next: string, cursor = next.length): { value: string; wireCursor: number } => {
+  const update = (next: string, cursor = next.length, inputType?: string): { value: string; wireCursor: number } => {
+    const history = inputType === 'historyUndo' || inputType === 'historyRedo';
+    // An insertion of an identical adjacent glyph must not be mistaken for
+    // the existing token before the caret.
+    const prefixLimit = history ? cursor : cursor - Math.max(0, next.length - text.length);
     const before = Array.from(text);
     const after = Array.from(next);
     let prefix = 0;
     let start = 0;
     while (prefix < before.length && prefix < after.length && before[prefix] === after[prefix]
-        && start + before[prefix]!.length <= cursor) {
+        && start + before[prefix]!.length <= prefixLimit) {
       start += before[prefix++]!.length;
     }
     let end = before.length;
@@ -169,9 +180,9 @@ export function composerMentions(
     }
     const inserted = after.slice(prefix, nextEnd).join('');
     const change = replace({ start, end: before.slice(0, end).join('').length,
-      text: emojiImages ? placeholders.decode(inserted) : inserted });
+      text: emojiImages && history ? placeholders.decode(inserted) : inserted });
     // History operations can restore a caret away from the changed span.
-    if (emojiImages && !parts.some(p => p.mention && !p.emoji)) {
+    if (emojiImages && history && !parts.some(p => p.mention && !p.emoji)) {
       change.wireCursor = placeholders.decode(next.slice(0, cursor)).length;
     }
     return change;

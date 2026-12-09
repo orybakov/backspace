@@ -122,9 +122,15 @@ it('edits custom emoji as its image while saving the original wire token', async
     expect(document.querySelector(`img[src="https://orbit.example/api/emojis/assets/${'a'.repeat(64)}.webp"]`)).not.toBeNull();
     fireEvent.change(editor, { target: { value: 'hi 🙂', selectionStart: 5 } });
     expect(editor).toHaveValue('hi 🙂');
-    fireEvent.change(editor, { target: { value: 'hi ' + EMOJI_PLACEHOLDER, selectionStart: 4 } });
+    fireEvent.input(editor, { inputType: 'historyUndo', target: { value: 'hi ' + EMOJI_PLACEHOLDER, selectionStart: 4 } });
     expect(editor).toHaveValue('hi ' + EMOJI_PLACEHOLDER);
     fireEvent.change(editor, { target: { value: 'hi ' + EMOJI_PLACEHOLDER + ' again', selectionStart: 10 } });
+    for (const key of ['Enter', 'Escape']) {
+      fireEvent.keyDown(editor, { key, isComposing: true });
+      fireEvent.keyDown(editor, { key, keyCode: 229 });
+      expect(editMessage).not.toHaveBeenCalled();
+      expect(useChatStore.getState().editingMessageId).toBe(message.id);
+    }
     fireEvent.keyDown(editor, { key: 'Enter' });
     await waitFor(() => expect(editMessage).toHaveBeenCalledWith(message.id, `hi ${token} again`, remoteDm.id));
   } finally {

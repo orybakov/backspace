@@ -426,6 +426,8 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   };
 
   const handleEditSubmit = async (e: React.KeyboardEvent) => {
+    // IME confirmation/cancellation belongs to the composition, not the editor.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       if (editContent.trim()) {
@@ -634,7 +636,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
               model={editModel!}
               onChange={(e) => {
                 if (editCaretFrame.current !== undefined) cancelAnimationFrame(editCaretFrame.current);
-                const { value, wireCursor } = editModel!.update(e.target.value, e.target.selectionStart);
+                const { value, wireCursor } = editModel!.update(e.target.value, e.target.selectionStart, (e.nativeEvent as InputEvent).inputType);
                 setEditContent(value);
                 const shown = composerMentions(value, () => null, () => null, true, editPlaceholders.current);
                 if (shown.text !== e.target.value && !(e.nativeEvent as InputEvent).isComposing) {

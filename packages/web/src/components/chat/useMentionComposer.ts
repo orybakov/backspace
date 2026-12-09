@@ -170,7 +170,7 @@ export function useMentionComposer({ channelId, draftText, textareaRef }: Option
 
   /** The textarea changed: store the draft it now means and open or close the picker. */
   const updateMention = (e: ChangeEvent<HTMLTextAreaElement>): void => {
-    let { value, wireCursor } = mentionModel.update(e.target.value, e.target.selectionStart);
+    let { value, wireCursor } = mentionModel.update(e.target.value, e.target.selectionStart, (e.nativeEvent as InputEvent).inputType);
     const trigger = emojiTrigger(value, wireCursor);
     if (trigger?.closed && !(e.nativeEvent as InputEvent).isComposing) {
       const exact = exactEmoji(emojis, trigger.query, spaceId);
