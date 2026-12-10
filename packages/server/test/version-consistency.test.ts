@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 // @ts-expect-error -- plain ESM helper shared with the release script; it has no
@@ -12,6 +14,48 @@ function versionOf(relative: string): string {
   const raw = readFileSync(path.join(REPO_ROOT as string, relative), 'utf8');
   return (JSON.parse(raw) as { version?: string }).version ?? '';
 }
+
+describe('bump-version CLI', () => {
+  function withFixture(desktop: string, run: (root: string, manifest: string) => void) {
+    const root = mkdtempSync(path.join(tmpdir(), 'bump-version-'));
+    try {
+      mkdirSync(path.join(root, 'scripts'));
+      mkdirSync(path.join(root, 'packages/desktop'), { recursive: true });
+      copyFileSync(path.join(REPO_ROOT, 'scripts/bump-version.mjs'), path.join(root, 'scripts/bump-version.mjs'));
+      writeFileSync(path.join(root, 'package.json'), '{\n  "version": "1.12.0"\n}\n');
+      const manifest = path.join(root, 'packages/desktop/package.json');
+      writeFileSync(manifest, desktop);
+      run(root, manifest);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+
+  it('skips a manifest already at the target version', () => {
+    const desktop = '{\n  "version": "1.12.1"\n}\n';
+    withFixture(desktop, (root, manifest) => {
+      utimesSync(manifest, 1000, 1000);
+      const before = statSync(manifest).mtimeMs;
+      const result = spawnSync(process.execPath, ['scripts/bump-version.mjs', '1.12.1'], { cwd: root, encoding: 'utf8' });
+      expect(result.status, result.stderr).toBe(0);
+      expect(readFileSync(path.join(root, 'package.json'), 'utf8')).toContain('"version": "1.12.1"');
+      expect(readFileSync(manifest, 'utf8')).toBe(desktop);
+      expect(statSync(manifest).mtimeMs).toBe(before);
+    });
+  });
+
+  it('does not write any manifest if a later manifest has no version', () => {
+    withFixture('{}\n', (root, manifest) => {
+      const first = path.join(root, 'package.json');
+      const before = readFileSync(first, 'utf8');
+      const result = spawnSync(process.execPath, ['scripts/bump-version.mjs', '1.12.1'], { cwd: root, encoding: 'utf8' });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('No version field found in packages/desktop/package.json');
+      expect(readFileSync(first, 'utf8')).toBe(before);
+      expect(readFileSync(manifest, 'utf8')).toBe('{}\n');
+    });
+  });
+});
 
 describe('release version consistency', () => {
   const manifests: string[] = findVersionedManifests();

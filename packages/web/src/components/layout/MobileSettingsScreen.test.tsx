@@ -155,7 +155,7 @@ describe('MobileSettingsScreen Desktop entry', () => {
     expect(await screen.findByRole('link', { name: 'Download page to share' })).toBeInTheDocument();
 
     await waitFor(() => expect(screen.getByRole('link', { name: 'Download for Windows' })).toHaveAttribute('href', '/desktop/Backspace-1.12.1-win-x64.exe'));
-    expect(fetch).toHaveBeenCalledWith('/desktop/latest.yml', { cache: 'no-cache' });
+    expect(fetch).toHaveBeenCalledWith('/desktop/latest.yml', { cache: 'no-cache', signal: expect.any(AbortSignal) });
     // The Electron-only panel stays out of the browser.
     expect(screen.queryByRole('button', { name: 'Change Instance' })).not.toBeInTheDocument();
   });

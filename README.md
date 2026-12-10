@@ -28,6 +28,11 @@ sharing, search and federation with independent Shwift and Backspace instances.
 
 ## About this fork
 
+The installation, GitHub releases and CLA sections below refer to upstream **Backspace**
+([TheZwiss/backspace](https://github.com/TheZwiss/backspace)). **Shwift** source code is
+available in [orybakov/backspace](https://github.com/orybakov/backspace), and desktop
+builds at [voice.shwift.ru/download](https://voice.shwift.ru/download).
+
 - **Profile Studio**: saved profile presets and a compact profile card with a game collection and opt-in automatic collection updates.
 - **Interface Studio**: device-local themes, accents and density, including seasonal themes such as Midnight Frost with reduced-motion support.
 - **Collectibles**: free cosmetic collections (avatar frames, profile effects, card borders, backgrounds and name colours).

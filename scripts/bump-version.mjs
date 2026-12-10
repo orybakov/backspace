@@ -62,8 +62,9 @@ async function main() {
   }
 
   const manifests = findVersionedManifests();
-  const written = [];
+  const pending = [];
 
+  // Validate every manifest before writing any of them.
   for (const relative of manifests) {
     const file = path.join(REPO_ROOT, relative);
     const raw = await readFile(file, 'utf8');
@@ -72,16 +73,20 @@ async function main() {
     // object. JSON.stringify would drop the file's existing indentation and
     // trailing newline, producing a diff that touches every line of every
     // manifest for a one-word change.
-    const updated = raw.replace(
-      /^(\s*"version"\s*:\s*)"[^"]*"/m,
-      (_match, prefix) => `${prefix}"${next}"`,
-    );
-
-    if (updated === raw) {
-      console.error(`No version field found in ${relative}. Nothing further was written.`);
+    const pattern = /^(\s*"version"\s*:\s*)"([^"]*)"/m;
+    const match = pattern.exec(raw);
+    if (!match) {
+      console.error(`No version field found in ${relative}. No files were written.`);
       process.exit(1);
     }
 
+    if (match[2] !== next) {
+      pending.push({ relative, file, updated: raw.replace(pattern, (_match, prefix) => `${prefix}"${next}"`) });
+    }
+  }
+
+  const written = [];
+  for (const { relative, file, updated } of pending) {
     await writeFile(file, updated);
     written.push(relative);
   }
