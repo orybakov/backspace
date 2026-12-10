@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { useFormatters } from '../../i18n/formatters';
 import { describeError } from '../../i18n/errors';
 import { useNavigate } from 'react-router-dom';
-import { readGameCollection, type User } from '@backspace/shared';
+import { readGameCollection, readGameApps, type User } from '@backspace/shared';
 import { Avatar } from '../ui/Avatar';
 import { Username } from '../ui/Username';
 import { ProfileBio } from '../ui/ProfileBio';
@@ -360,7 +360,7 @@ export function UserProfileModal() {
                 <div>
                   <span className="text-[11px] uppercase tracking-wide font-semibold text-txt-tertiary">{t('social:profile.games.title')}</span>
                   <ul className="flex flex-wrap gap-1.5 mt-1">
-                    {readGameCollection(user.cosmetics).map(title => <li key={title} className="inline-flex items-center gap-2 rounded-md bg-white/[0.06] px-2 py-1 text-[13px] break-all max-w-full"><GameArt title={title} />{title}</li>)}
+                    {readGameCollection(user.cosmetics).map(title => <li key={title} className="inline-flex items-center gap-2 rounded-md bg-white/[0.06] px-2 py-1 text-[13px] break-all max-w-full"><GameArt title={title} id={readGameApps(user.cosmetics).find(game => game.title === title)?.id} />{title}</li>)}
                   </ul>
                 </div>
               )}

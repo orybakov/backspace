@@ -225,6 +225,8 @@ export class BackspaceApiClient {
     attachProof: (targetDomain: string) => Promise<AttachProofResponse>;
   };
 
+  readonly games: { search: (query: string) => Promise<{ games: { id: number; title: string }[] }> };
+
   readonly users: {
     me: () => Promise<User>;
     update: (data: UpdateUserRequest) => Promise<User>;
@@ -580,6 +582,7 @@ export class BackspaceApiClient {
         request<AttachProofResponse>('POST', '/auth/attach-proof', { targetDomain }),
     };
 
+    this.games = { search: query => request('GET', `/games/search?${new URLSearchParams({ q: query })}`) };
     this.users = {
       me: () => request<User>('GET', '/users/@me'),
       update: (data: UpdateUserRequest) => request<User>('PATCH', '/users/@me', data),

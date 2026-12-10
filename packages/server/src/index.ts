@@ -32,6 +32,7 @@ import { adminRoutes } from './routes/admin.js';
 import { adminUpdateRoutes } from './routes/adminUpdates.js';
 import { adminTelemetryRoutes } from './routes/adminTelemetry.js';
 import { gifRoutes } from './routes/gif.js';
+import { gameRoutes } from './routes/games.js';
 import { federationRoutes } from './routes/federation.js';
 import { cspReportRoutes } from './routes/cspReport.js';
 import { buildCspHeaderValue, CSP_REPORT_GROUP, CSP_REPORT_PATH } from './utils/csp.js';
@@ -253,6 +254,7 @@ async function main(): Promise<void> {
   await app.register(adminUpdateRoutes);
   await app.register(adminTelemetryRoutes);
   await app.register(gifRoutes);
+  await app.register(gameRoutes);
   await app.register(federationRoutes);
   // Registered here rather than beside the hook above so it sits behind the
   // rate limiter. The sink is unauthenticated by design and writes a log line

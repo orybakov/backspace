@@ -16,7 +16,7 @@ import { api } from '../../../api/client';
 import { useTransferStore } from '../../../stores/transferStore';
 import { waitForTransferAttachment } from '../../../utils/waitForTransfer';
 import { getAvatarGradient, adjustColor, mutedGradient, AVATAR_GRADIENT_MAP, BANNER_COLOR_PRESETS } from '../../../utils/gradients';
-import { AVATAR_COLORS, CARD_STYLE_KEYS, GAME_COLLECTION_MAX, GAME_TITLE_MAX, isGameCollection, readGameCollection, sameGameCollection, detachedHomeOf, readCardStyle, readCosmetics, sameCardStyle, sameProfileStyle, type CardStyle, type CosmeticsUpdate, type ProfileStyle, type UpdateUserRequest } from '@backspace/shared';
+import { AVATAR_COLORS, CARD_STYLE_KEYS, GAME_COLLECTION_MAX, GAME_TITLE_MAX, isGameCollection, isGameApp, readGameCollection, sameGameCollection, readGameApps, sameGameApps, type GameApp, detachedHomeOf, readCardStyle, readCosmetics, sameCardStyle, sameProfileStyle, type CardStyle, type CosmeticsUpdate, type ProfileStyle, type UpdateUserRequest } from '@backspace/shared';
 import { PASSWORD_MIN_LENGTH } from '@backspace/shared/src/constants';
 import type { User, ChosenUserStatus, AvatarColor } from '@backspace/shared';
 import { ProfileStudio } from './ProfileStudio';
@@ -44,9 +44,27 @@ export function AccountPanel() {
   const [card, setCard] = useState<CardStyle>(() => readCardStyle(user?.cosmetics));
   const [games, setGames] = useState(() => readGameCollection(user?.cosmetics));
   const [gameTitle, setGameTitle] = useState('');
-  const match = catalogGame(gameTitle);
-  const nextGames = [...games, match?.title ?? gameTitle.trim()];
-  const canAddGame = isGameCollection(nextGames) && !(match && games.some(title => catalogGame(title)?.id === match.id));
+  const [gameApps, setGameApps] = useState(() => readGameApps(user?.cosmetics));
+  const [remoteGames, setRemoteGames] = useState<{ query: string; owner: string; games: GameApp[] } | null>(null);
+  const query = gameTitle.trim();
+  const owner = user?.id;
+  useEffect(() => {
+    setRemoteGames(null);
+    if (!owner || !query) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      api.games.search(query).then(result => {
+        if (active) setRemoteGames({ query, owner, games: Array.isArray(result.games) ? result.games.filter(isGameApp) : [] });
+      }).catch(() => { if (active) setRemoteGames(null); });
+    }, 300);
+    return () => { active = false; clearTimeout(timer); };
+  }, [query, owner]);
+  const remote = remoteGames?.query === query && remoteGames.owner === owner ? remoteGames.games : [];
+  const match = catalogGame(query) ?? remote.find(game => game.title.toLowerCase() === query.toLowerCase());
+  const nextGames = [...games, match?.title ?? query];
+  const alreadyChosen = (game: GameApp) => games.some(title => (gameApps.find(app => app.title === title)?.id ?? catalogGame(title)?.id) === game.id);
+  const canAddGame = isGameCollection(nextGames) && !(match && alreadyChosen(match));
+  const options = [...searchGames(query, games), ...remote].filter((game, index, all) => all.findIndex(other => other.id === game.id) === index && !alreadyChosen(game) && isGameCollection([...games, game.title]));
   const savedUser = useRef(user);
   const previousSavedStatus = useRef(savedStatus);
 
@@ -90,7 +108,8 @@ export function AccountPanel() {
     setCustomHex(draft => changedAccount || draft === (previous?.accentColor ?? '') ? user.accentColor ?? '' : draft);
     setProfileStyle(draft => changedAccount || sameProfileStyle(draft, previous?.profileStyle) ? user.profileStyle ?? null : draft);
     setGames(draft => changedAccount || sameGameCollection(draft, readGameCollection(previous?.cosmetics)) ? readGameCollection(user.cosmetics) : draft);
-    if (changedAccount) setGameTitle('');
+    setGameApps(draft => changedAccount || sameGameApps(draft, readGameApps(previous?.cosmetics)) ? readGameApps(user.cosmetics) : draft);
+    if (changedAccount) { setGameTitle(''); setRemoteGames(null); }
     // Per field: a colour changed in another tab is adopted while a font edit here survives.
     setCard(draft => {
       const before = readCardStyle(previous?.cosmetics);
@@ -201,7 +220,7 @@ export function AccountPanel() {
     bannerFilename !== null ||
     !sameProfileStyle(profileStyle, user.profileStyle) ||
     !sameCardStyle(card, user.cosmetics) ||
-    !sameGameCollection(games, readGameCollection(user.cosmetics));
+    (!sameGameCollection(games, readGameCollection(user.cosmetics)) || !sameGameApps(gameApps, readGameApps(user.cosmetics)));
 
   // Compute banner display
   const currentBannerUrl = user.banner
@@ -351,11 +370,13 @@ export function AccountPanel() {
         const latest = useAuthStore.getState().user;
         const saved = readCosmetics(latest?.id === user.id ? latest.cosmetics : user.cosmetics);
         const savedCard = readCardStyle(user.cosmetics);
-        const update: Record<string, unknown> = Object.fromEntries(Object.entries(saved ?? {}).filter(([key]) => key !== 'tag' && key !== 'games' && !(CARD_STYLE_KEYS as readonly string[]).includes(key)));
+        const update: Record<string, unknown> = Object.fromEntries(Object.entries(saved ?? {}).filter(([key]) => key !== 'tag' && key !== 'games' && key !== 'gameApps' && !(CARD_STYLE_KEYS as readonly string[]).includes(key)));
         for (const key of CARD_STYLE_KEYS) if (card[key] !== savedCard[key]) update[key] = card[key] ?? null;
         updates.cosmetics = update as CosmeticsUpdate;
       }
-      if (!sameGameCollection(games, readGameCollection(user.cosmetics))) updates.cosmetics = { ...updates.cosmetics, games };
+      if (!sameGameCollection(games, readGameCollection(user.cosmetics)) || !sameGameApps(gameApps, readGameApps(user.cosmetics))) {
+        updates.cosmetics = { ...updates.cosmetics, games, ...(gameApps.length || readGameApps(user.cosmetics).length ? { gameApps } : {}) };
+      }
       await updateProfile(updates);
       const saved = useAuthStore.getState().user;
       if (saved?.id === user.id) {
@@ -403,6 +424,7 @@ export function AccountPanel() {
     setProfileStyle(user.profileStyle ?? null);
     setCard(readCardStyle(user.cosmetics));
     setGames(readGameCollection(user.cosmetics));
+    setGameApps(readGameApps(user.cosmetics));
     setGameTitle('');
     setDisplayName(user.displayName ?? '');
     setCustomStatus(user.customStatus ?? '');
@@ -779,22 +801,23 @@ export function AccountPanel() {
         <p className="text-xs text-txt-secondary">{t('social:profile.games.hint', { max: GAME_COLLECTION_MAX, length: GAME_TITLE_MAX })}</p>
         <ul className="space-y-1">
           {games.map(title => <li key={title} className="flex items-center gap-2">
-            <GameArt title={title} /><span className="flex-1 break-all text-sm">{title}</span>
-            <button type="button" className="text-xs text-txt-secondary hover:text-txt-primary" aria-label={`${t('common:actions.remove')}: ${title}`} onClick={() => setGames(current => current.filter(game => game !== title))}>{t('common:actions.remove')}</button>
+            <GameArt title={title} id={gameApps.find(game => game.title === title)?.id} /><span className="flex-1 break-all text-sm">{title}</span>
+            <button type="button" className="text-xs text-txt-secondary hover:text-txt-primary" aria-label={`${t('common:actions.remove')}: ${title}`} onClick={() => { setGames(current => current.filter(game => game !== title)); setGameApps(current => current.filter(game => game.title !== title)); }}>{t('common:actions.remove')}</button>
           </li>)}
         </ul>
         <form className="flex gap-2" onSubmit={event => {
           event.preventDefault();
-          if (canAddGame) { setGames(nextGames); setGameTitle(''); }
+          if (canAddGame) { setGames(nextGames); if (match) setGameApps(current => [...current, { id: match.id, title: match.title }]); setGameTitle(''); }
         }}>
           <input id="account-game-title" className="input-standard flex-1 min-w-0" value={gameTitle} maxLength={GAME_TITLE_MAX} disabled={games.length >= GAME_COLLECTION_MAX} onChange={event => setGameTitle(event.target.value)} />
           <button type="submit" className="px-3 rounded bg-accent-primary text-white disabled:opacity-40" disabled={!canAddGame}>{t('common:actions.add')}</button>
         </form>
-        {games.length < GAME_COLLECTION_MAX && searchGames(gameTitle, games).map(game => (
+        {games.length < GAME_COLLECTION_MAX && options.map(game => (
           <button key={game.id} type="button" className="flex items-center gap-2 w-full text-left rounded px-2 py-1 hover:bg-white/10 focus-visible:outline" onClick={() => {
-            setGames(current => isGameCollection([...current, game.title]) ? [...current, game.title] : current);
+            setGames(current => [...current, game.title]);
+            setGameApps(current => [...current, { id: game.id, title: game.title }]);
             setGameTitle('');
-          }}><GameArt title={game.title} /><span>{game.title}</span></button>
+          }}><GameArt title={game.title} id={game.id} /><span>{game.title}</span></button>
         ))}
       </section>
 

@@ -116,7 +116,23 @@ export function readGameCollection(raw: unknown): string[] {
 export function sameGameCollection(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((title, index) => title === b[index]);
 }
-export type Cosmetics = { [K in CosmeticSlot]?: Collection['items'][K] } & { sound?: JoinSound; tag?: WornSpaceTag } & CardStyle & { games?: string[] };
+export interface GameApp { id: number; title: string }
+export function isGameApp(value: unknown): value is GameApp {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const { id, title } = value as Record<string, unknown>;
+  return typeof id === 'number' && Number.isInteger(id) && id > 0 && id <= 0xffffffff && isGameCollection([title]);
+}
+export function isGameApps(value: unknown): value is GameApp[] {
+  return Array.isArray(value) && value.length <= GAME_COLLECTION_MAX && value.every(isGameApp) &&
+    isGameCollection(value.map(game => game.title)) && new Set(value.map(game => game.id)).size === value.length;
+}
+export function readGameApps(raw: unknown): GameApp[] {
+  return readCosmetics(raw)?.gameApps ?? [];
+}
+export function sameGameApps(a: GameApp[], b: GameApp[]): boolean {
+  return a.length === b.length && a.every(game => b.some(other => other.id === game.id && other.title === game.title));
+}
+export type Cosmetics = { [K in CosmeticSlot]?: Collection['items'][K] } & { sound?: JoinSound; tag?: WornSpaceTag } & CardStyle & { games?: string[]; gameApps?: GameApp[] };
 /**
  * What a client may send: card fields can be null to clear them. `tag` names
  * the space whose tag to wear (the server fills in the rest) or null to take it off.
@@ -138,6 +154,8 @@ export function isCosmetics(value: unknown): value is Cosmetics {
     ? isJoinSound(id)
     : key === 'games'
       ? isGameCollection(id)
+    : key === 'gameApps'
+      ? isGameApps(id)
     : key === 'tag'
       ? id === null || isTagRequest(id)
     : Object.hasOwn(CARD_STYLE_CHECKS, key)
@@ -165,7 +183,13 @@ export function readCosmetics(raw: unknown): Cosmetics | null {
   const tag = readWornSpaceTag(record.tag);
   if (tag) entries.push(['tag', tag]);
   entries.push(...Object.entries(readCardStyle(record)));
-  if (isGameCollection(record.games) && record.games.length) entries.push(['games', record.games]);
+  if (isGameCollection(record.games) && record.games.length) {
+    entries.push(['games', record.games]);
+    if (isGameApps(record.gameApps)) {
+      const apps = record.gameApps.filter(game => (record.games as string[]).includes(game.title));
+      if (apps.length) entries.push(['gameApps', apps.map(({ id, title }) => ({ id, title }))]);
+    }
+  }
   return entries.length ? Object.fromEntries(entries) as Cosmetics : null;
 }
 
@@ -179,13 +203,14 @@ export function mergeCosmetics(previous: unknown, update: unknown): Cosmetics | 
   const record = update && typeof update === 'object' && !Array.isArray(update) ? update as Record<string, unknown> : {};
   const card: Record<string, unknown> = { ...readCardStyle(readCosmetics(previous)) };
   for (const key of CARD_STYLE_KEYS) if (Object.hasOwn(record, key)) card[key] = record[key];
-  const metadataOnly = Object.keys(record).length > 0 && Object.keys(record).every(key => key === 'tag' || key === 'games');
-  const items = Object.fromEntries(Object.entries(readCosmetics(metadataOnly ? previous : update) ?? {}).filter(([key]) => key !== 'tag' && key !== 'games' && !(CARD_STYLE_KEYS as readonly string[]).includes(key)));
+  const metadataOnly = Object.keys(record).length > 0 && Object.keys(record).every(key => key === 'tag' || key === 'games' || key === 'gameApps');
+  const items = Object.fromEntries(Object.entries(readCosmetics(metadataOnly ? previous : update) ?? {}).filter(([key]) => key !== 'tag' && key !== 'games' && key !== 'gameApps' && !(CARD_STYLE_KEYS as readonly string[]).includes(key)));
   // The worn tag is kept unless the update names one (a full snapshot) or clears it with null.
   const tag = Object.hasOwn(record, 'tag') ? readWornSpaceTag(record.tag) : readCosmetics(previous)?.tag;
   // Omission (including legacy null outfit resets) never clears the public game list.
   const games = Object.hasOwn(record, 'games') ? record.games : readGameCollection(previous);
-  return readCosmetics({ ...items, ...card, games, ...(tag ? { tag } : {}) });
+  const gameApps = Object.hasOwn(record, 'gameApps') ? record.gameApps : readGameApps(previous);
+  return readCosmetics({ ...items, ...card, games, gameApps, ...(tag ? { tag } : {}) });
 }
 
 export function encodeCosmetics(value: Cosmetics | null): string | null {

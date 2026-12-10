@@ -14,7 +14,7 @@ const user: User = {
   isAdmin: false, isDeleted: false, discoverable: true, showActivity: true, createdAt: 1,
   homeInstance: null, homeUserId: null, profileStyle: null,
 };
-beforeEach(() => { useAuthStore.setState({ user: { ...user }, error: null }); });
+beforeEach(() => { vi.spyOn(api.games, 'search').mockResolvedValue({ games: [] }); useAuthStore.setState({ user: { ...user }, error: null }); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); useAuthStore.setState({ user: null }); });
 const aurora = () => within(screen.getByRole('group', { name: 'Background' })).getByRole('button', { name: 'Aurora' });
 describe('real AccountPanel Profile Studio integration', () => {
@@ -27,11 +27,34 @@ describe('real AccountPanel Profile Studio integration', () => {
     fireEvent.change(input, { target: { value: 'portal 2' } });
     expect(screen.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(update).toHaveBeenCalledWith({ cosmetics: { games: ['Portal 2'] } }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ cosmetics: { games: ['Portal 2'], gameApps: [{ id: 620, title: 'Portal 2' }] } }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Remove: Portal 2' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(update).toHaveBeenLastCalledWith({ cosmetics: { games: [] } }));
+    await waitFor(() => expect(update).toHaveBeenLastCalledWith({ cosmetics: { games: [], gameApps: [] } }));
+  });
+  it('selects and persists a debounced out-of-catalog result and discards stale requests on account switch', async () => {
+    const game = { id: 1234567, title: 'Outside the catalog' };
+    const search = vi.mocked(api.games.search).mockResolvedValue({ games: [game] });
+    const update = vi.spyOn(api.users, 'update').mockImplementation(async data => ({ ...user, ...data }) as User);
+    render(<AccountPanel />);
+    const input = screen.getByLabelText('Game collection');
+    fireEvent.change(input, { target: { value: 'Out' } });
+    fireEvent.change(input, { target: { value: 'Outside' } });
+    expect(search).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: game.title }));
+    expect(search).toHaveBeenCalledExactlyOnceWith('Outside');
+    expect(document.querySelector(`img[src="/api/games/art/${game.id}"]`)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ cosmetics: { games: [game.title], gameApps: [game] } }));
+    let release!: (value: { games: typeof game[] }) => void;
+    search.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+    fireEvent.change(input, { target: { value: 'Other' } });
+    await waitFor(() => expect(search).toHaveBeenCalledWith('Other'));
+    act(() => { useAuthStore.getState().setUser({ ...user, id: 'another' }); });
+    await act(async () => { release({ games: [game] }); });
+    expect(input).toHaveValue('');
+    expect(screen.queryByText(game.title)).toBeNull();
   });
   it('preserves every local draft through unrelated same-account WS changes and saves with the real action', async () => {
     const update = vi.spyOn(api.users, 'update').mockImplementation(async data => ({ ...useAuthStore.getState().user!, ...data }) as User);
