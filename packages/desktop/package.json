@@ -1,9 +1,9 @@
 {
   "name": "@backspace/desktop",
-  "version": "1.12.0",
+  "version": "1.12.1",
   "private": true,
   "license": "AGPL-3.0-only",
-  "description": "Backspace",
+  "description": "Shwift Desktop, based on Backspace",
   "author": {
     "name": "Jannis Braun",
     "email": "backspace@backspace.chat"
