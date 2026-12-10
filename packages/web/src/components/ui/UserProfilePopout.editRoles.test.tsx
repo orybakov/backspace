@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import type { MemberWithUser, Role, User } from '@backspace/shared';
@@ -73,12 +73,13 @@ function renderCard(userId: string, context: { spaceId: string; userId: string }
   const shown = useSpaceStore.getState().members.find((m) => m.userId === userId)!.user;
   render(
     <MemoryRouter>
-      <UserProfilePopout user={shown} member={context} onClose={onClose} anchor={anchor} />
+      <UserProfilePopout user={shown} origin="" member={context} onClose={onClose} anchor={anchor} />
     </MemoryRouter>,
   );
+  fireEvent.click(screen.getByRole('button', { name: 'Member actions' }));
 }
 
-const editRoles = () => screen.queryByRole('button', { name: 'Edit Roles' });
+const editRoles = () => screen.queryByRole('menuitem', { name: 'Edit Roles' });
 
 beforeEach(() => {
   useUIStore.setState({ isMobile: false, activeModal: null, modalData: {} });
@@ -94,7 +95,7 @@ describe('UserProfilePopout: Edit Roles', () => {
     const onClose = vi.fn();
     renderCard('helper', { spaceId: SPACE_ID, userId: 'helper' }, onClose);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Edit Roles' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit Roles' }));
 
     expect(onClose).toHaveBeenCalled();
     expect(useUIStore.getState().activeModal).toBe('memberRoles');

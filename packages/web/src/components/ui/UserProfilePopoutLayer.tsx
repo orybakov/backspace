@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useUIStore } from '../../stores/uiStore';
 import { usePortalContainer } from '../../hooks/usePortalContainer';
@@ -16,6 +16,7 @@ export function UserProfilePopoutLayer() {
   const popout = useUIStore((s) => s.userProfilePopout);
   const closeUserProfile = useUIStore((s) => s.closeUserProfile);
   const portalContainer = usePortalContainer();
+  const escapeRef = useRef<(() => boolean) | null>(null);
   const open = Boolean(popout.user && popout.anchor);
 
   // Escape closes the card first, never the dialog it was opened from; focus goes back where it was.
@@ -23,10 +24,10 @@ export function UserProfilePopoutLayer() {
     if (!open) return;
     const returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.isComposing) return;
       event.preventDefault();
       event.stopPropagation();
-      useUIStore.getState().closeUserProfile();
+      if (!escapeRef.current?.()) useUIStore.getState().closeUserProfile();
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => {
@@ -40,7 +41,7 @@ export function UserProfilePopoutLayer() {
   return createPortal(
     <>
       <div
-        className="fixed inset-0 z-[145]"
+        className="fixed inset-0 z-[200]"
         onClick={closeUserProfile}
       />
       <UserProfilePopout
@@ -50,6 +51,7 @@ export function UserProfilePopoutLayer() {
         anchor={popout.anchor}
         placement={popout.placement}
         member={popout.member}
+        escapeRef={escapeRef}
       />
     </>,
     portalContainer,

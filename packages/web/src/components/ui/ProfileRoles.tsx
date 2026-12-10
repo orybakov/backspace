@@ -7,11 +7,11 @@ import type { Role } from '@backspace/shared';
  * the profile's section style and one chip per role, a dot in the role colour
  * next to its name. Renders nothing for a member with no roles.
  */
-export function ProfileRoles({ roles }: { roles: Role[] }) {
+export function ProfileRoles({ roles, controls }: { roles: Role[]; controls?: React.ReactNode }) {
   const { t } = useTranslation(['social']);
   const headingId = useId();
 
-  if (roles.length === 0) return null;
+  if (!controls && roles.length === 0) return null;
 
   return (
     <div>
@@ -19,7 +19,7 @@ export function ProfileRoles({ roles }: { roles: Role[] }) {
         {t('social:profile.roles')}
       </span>
       <ul aria-labelledby={headingId} className="flex flex-wrap gap-1.5 mt-1.5">
-        {roles.map((role) => (
+        {controls ?? roles.map((role) => (
           <li
             key={role.id}
             className="inline-flex items-center gap-1.5 max-w-full min-w-0 px-2 py-[3px] rounded-md bg-white/[0.05]"

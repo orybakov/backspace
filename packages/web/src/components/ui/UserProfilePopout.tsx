@@ -6,7 +6,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFormatters } from '../../i18n/formatters';
 import { useNavigate } from 'react-router-dom';
-import { MAX_MESSAGE_LENGTH, readGameApps, readGameCollection, type User } from '@backspace/shared';
+import { readGameApps, readGameCollection, type User } from '@backspace/shared';
 import { Avatar } from '../ui/Avatar';
 import { Username } from '../ui/Username';
 import { ProfileBio } from './ProfileBio';
@@ -26,9 +26,11 @@ import { computeFloatingPosition, type AnchorRect, type Placement } from '../../
 import { useProfileMemberRoles } from '../../hooks/useProfileMember';
 import { useShownStatus } from '../../hooks/useShownStatus';
 import { viewerCanEditMemberRoles } from '../../utils/roleHierarchy';
+import { InlineProfileRoles } from './InlineProfileRoles';
 import { ProfileRoles } from './ProfileRoles';
 import { ProfileBadges } from './ProfileBadges';
 import { ProfileSpaceNickname } from './ProfileSpaceNickname';
+import { ProfileQuickActions, ProfileQuickComposer, useProfileOverlayEscape } from './ProfileQuickActions';
 
 /** Gap between the card and the element it was opened from. */
 /** Faces shown in the mutual friends stack; the count says the rest. */
@@ -47,9 +49,10 @@ interface UserProfilePopoutProps {
   placement?: Placement;
   /** The space member the card was opened for; shows their roles in that space. */
   member?: ProfileMemberContext | null;
+  escapeRef?: React.MutableRefObject<(() => boolean) | null>;
 }
 
-export function UserProfilePopout({ user: propUser, origin, onClose, anchor, placement = 'right', member = null }: UserProfilePopoutProps) {
+export function UserProfilePopout({ user: propUser, origin, onClose, anchor, placement = 'right', member = null, escapeRef }: UserProfilePopoutProps) {
   useEmojiShortcodeNames();
   const { t } = useTranslation(['social', 'common']);
   const navigate = useNavigate();
@@ -78,7 +81,7 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
     const target = s.members.find((m) => m.userId === member.userId);
     if (!space || !target) return false;
     return viewerCanEditMemberRoles(space, s.members, s.roles, s.spacePermissions.get(space.id), target);
-  }) && !isMobile;
+  });
 
   const [mutuals, setMutuals] = useState<{ friends: TaggedMutualFriend[]; spaces: number } | null>(null);
   const [message, setMessage] = useState('');
@@ -88,6 +91,7 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
   // Which card is showing; a send finishing after it closed or changed must not close or navigate.
   const openCard = useRef(0);
   const cardKey = `${origin}:${user.id}`;
+  const overlay = useProfileOverlayEscape(escapeRef, cardKey);
   useEffect(() => {
     // Each person shown is a new opening: its field starts empty and unlocked.
     const opening = ++openings;
@@ -249,6 +253,8 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
         }
       />
 
+      <ProfileQuickActions key={cardKey} overlay={overlay} onViewProfile={handleViewFullProfile} onEditRoles={canEditRoles && !isMobile ? handleEditRoles : undefined} />
+
       {/* Body */}
       <div className="px-3 pb-3 relative">
         {/* Avatar */}
@@ -353,49 +359,19 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
           </button>
         )}
 
-        {roles.length > 0 && (
+        {(roles.length > 0 || canEditRoles) && (
           <>
             <div className="border-t border-white/[0.06] my-3" />
-            <ProfileRoles roles={roles} />
+            <ProfileRoles roles={roles} controls={canEditRoles && member ? <InlineProfileRoles key={cardKey} member={member} /> : undefined} />
           </>
         )}
 
 
         {/* Actions. Nobody sends themselves a message. */}
         {!isYou && (
-          <form className="profile-message mt-3 flex items-center gap-1 rounded-lg bg-black/25 border border-white/[0.08] focus-within:border-white/20 transition-colors"
-            onSubmit={(event) => { event.preventDefault(); void handleSendMessage(); }}>
-            <input
-              value={message}
-              onChange={(event) => setMessage(event.target.value)}
-              maxLength={MAX_MESSAGE_LENGTH}
-              readOnly={sending}
-              placeholder={t('social:profile.messagePlaceholder', { name: displayName })}
-              aria-label={t('social:profile.messagePlaceholder', { name: displayName })}
-              className="min-w-0 flex-1 bg-transparent px-3 py-2 text-[13px] text-txt-primary placeholder:text-txt-tertiary outline-none select-text"
-            />
-            <button type="submit" disabled={sending} aria-label={t('social:profile.sendMessage')} title={t('social:profile.sendMessage')}
-              className="mr-1 inline-flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md text-txt-secondary hover:text-txt-primary hover:bg-white/[0.08] disabled:opacity-50">
-              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
-                <path d="M3.4 20.4 21 12 3.4 3.6 3.4 10.1 15 12 3.4 13.9z" />
-              </svg>
-            </button>
-          </form>
+          <ProfileQuickComposer key={cardKey} overlay={overlay} message={message} setMessage={setMessage} sending={sending}
+            displayName={displayName} onSend={handleSendMessage} />
         )}
-        {canEditRoles && (
-          <button
-            onClick={handleEditRoles}
-            className="w-full mt-1.5 py-2 rounded-lg text-[13px] font-medium text-txt-secondary hover:text-txt-primary bg-transparent hover:bg-white/[0.04] transition-colors"
-          >
-            {t('social:profile.editRoles')}
-          </button>
-        )}
-        <button
-          onClick={handleViewFullProfile}
-          className="w-full mt-1.5 py-2 rounded-lg text-[13px] font-medium text-txt-tertiary hover:text-txt-secondary bg-transparent hover:bg-white/[0.04] transition-colors"
-        >
-          {t('social:profile.viewFull')}
-        </button>
       </div>
     </div>
   );

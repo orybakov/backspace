@@ -266,6 +266,7 @@ export class BackspaceApiClient {
     join: (id: string, data: JoinSpaceRequest) => Promise<Space>;
     joinByCode: (inviteCode: string) => Promise<Space>;
     members: (id: string) => Promise<MemberWithUser[]>;
+    changeMemberRole: (spaceId: string, userId: string, roleId: string, add: boolean) => Promise<{ success: boolean }>;
     updateMember: (spaceId: string, userId: string, data: UpdateMemberRequest) => Promise<MemberWithUser>;
     removeMember: (spaceId: string, userId: string) => Promise<{ success: boolean }>;
     getBans: (spaceId: string) => Promise<{ spaceId: string; userId: string; reason: string | null; bannedBy: string; createdAt: number; user: any; moderator: any }[]>;
@@ -642,6 +643,10 @@ export class BackspaceApiClient {
       join: (id: string, data: JoinSpaceRequest) => request<Space>('POST', `/spaces/${id}/join`, data),
       joinByCode: (inviteCode: string) => request<Space>('POST', '/spaces/join', { inviteCode }),
       members: (id: string) => request<MemberWithUser[]>('GET', `/spaces/${id}/members`),
+      changeMemberRole: (spaceId, userId, roleId, add) => {
+        const path = `/spaces/${encodeURIComponent(spaceId)}/members/${encodeURIComponent(userId)}/roles`;
+        return add ? request('POST', path, { roleId }) : request('DELETE', `${path}/${encodeURIComponent(roleId)}`);
+      },
       updateMember: (spaceId: string, userId: string, data: UpdateMemberRequest) =>
         request<MemberWithUser>('PATCH', `/spaces/${spaceId}/members/${userId}`, data),
       removeMember: (spaceId: string, userId: string) =>
