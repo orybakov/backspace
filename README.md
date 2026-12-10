@@ -1,17 +1,17 @@
 <div align="center">
 
-<img src="packages/web/public/icons/logo.png" alt="Backspace" width="160" />
+<img src="packages/web/public/icons/logo.png" alt="Shwift" width="160" />
 
-# Backspace
+# Shwift
 
 **A self-hosted communication platform you own. Text, voice, video, and federation.**
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-3da639.svg)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6.svg)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/node-24_LTS-339933.svg)](https://nodejs.org/)
-[![Release](https://img.shields.io/github/v/release/TheZwiss/backspace?color=16a34a&label=release)](https://github.com/TheZwiss/backspace/releases)
-[![CodeQL](https://github.com/TheZwiss/backspace/actions/workflows/codeql.yml/badge.svg)](https://github.com/TheZwiss/backspace/actions/workflows/codeql.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/TheZwiss/backspace/badge)](https://scorecard.dev/viewer/?uri=github.com/TheZwiss/backspace)
+[![Upstream release](https://img.shields.io/github/v/release/TheZwiss/backspace?color=16a34a&label=release)](https://github.com/TheZwiss/backspace/releases)
+[![Upstream CodeQL](https://github.com/TheZwiss/backspace/actions/workflows/codeql.yml/badge.svg)](https://github.com/TheZwiss/backspace/actions/workflows/codeql.yml)
+[![Upstream OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/TheZwiss/backspace/badge)](https://scorecard.dev/viewer/?uri=github.com/TheZwiss/backspace)
 [![Security policy](https://img.shields.io/badge/security-policy-blue.svg)](SECURITY.md)
 
 **English** · [Русский](README.ru.md)
@@ -20,39 +20,33 @@
 
 ---
 
-Backspace is a self-hosted, open-source Discord alternative: a Discord-style chat
-platform you run on your own hardware. Spaces, channels, roles, voice and video,
-screen sharing, direct messages, friends, file sharing, and message search. On top
-of that, **server-to-server federation** lets independent Backspace instances talk
-to each other while each stays under its own control.
-
-It is **free and open source** under the **GNU AGPL-3.0**, and dual-licensed: a
-commercial license is available if the AGPL doesn't fit your use. See
-[License](#license) for the details.
-
-> **Project status** <a name="project-status"></a>
-> Backspace 1.x. Stable, self-hostable, and actively developed. The release
-> badge above tracks the current version.
+Shwift is an open-source, self-hosted communication platform running at
+[voice.shwift.ru](https://voice.shwift.ru). It builds on **[Backspace](https://github.com/TheZwiss/backspace)**,
+created by Jannis Braun, whose work makes this fork possible. It retains spaces,
+channels, roles, voice and video, screen sharing, direct messages, friends, file
+sharing, search and federation with independent Shwift and Backspace instances.
 
 ## About this fork
 
-This is **Backspace Custom**, a fork of [TheZwiss/backspace](https://github.com/TheZwiss/backspace) running at [voice.shwift.ru](https://voice.shwift.ru). It tracks upstream releases (currently **v1.12.0**) and adds:
-
-- **Interface Studio and Profile Studio**: device-local themes, accent and density, and server-saved profile presets (background, avatar frame, name, status and decoration).
-- **Collectibles**: free cosmetic collections (avatar frames, profile effects, card borders, backgrounds and name colours). No currency, payments or progression.
-- **Midnight Frost**: a seasonal New Year theme with layered decorations that never capture clicks, can be switched off per device and respect `prefers-reduced-motion`.
-- **Own desktop builds**: the Electron app points at the fork's instance and updates from it, with a public `/download` page.
+- **Profile Studio**: saved profile presets and a compact profile card with a game collection and opt-in automatic collection updates.
+- **Interface Studio**: device-local themes, accents and density, including seasonal themes such as Midnight Frost with reduced-motion support.
+- **Collectibles**: free cosmetic collections (avatar frames, profile effects, card borders, backgrounds and name colours).
+- **Custom space emoji and stickers**.
+- **Shwift Desktop 1.12.1**: own Electron builds with automatic updates, available at [voice.shwift.ru/download](https://voice.shwift.ru/download).
 - **Screen-share auto-start** in the browser picker.
 
-Fork-only migrations come after upstream's (`0032_profile_studio`, `0033_neon_collectibles`). Federation accepts profile style and cosmetics only from a user's verified home instance. Licensed under AGPL-3.0-only like upstream; the running instance serves its matching source at `/source/backspace-custom.tar.gz`.
+Shwift is licensed under **GNU AGPL-3.0-only**, like its upstream. The running instance
+serves its matching source at [/source/backspace-custom.tar.gz](https://voice.shwift.ru/source/backspace-custom.tar.gz).
+See [LICENSE](LICENSE) and the upstream commercial licensing terms in
+[LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md).
 
-## What makes Backspace different
+## What makes Shwift different
 
 Self-hosted chat usually forces a trade-off: gaming-grade voice and video, *or* a
 polished Discord-style experience, *or* federation between independent servers.
 Rarely all three, and rarely with the fine-grained media controls people expect.
 
-Backspace does all three at once:
+Shwift does all three at once:
 
 - **Voice and video with a real control surface.** This goes past a screen-share
   button. Choose resolution, frame rate, codec (VP9 or H.264), and

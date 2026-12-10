@@ -54,7 +54,7 @@ function rowToAdminSettings(row: SettingsRow, sqlite: Database.Database): Instan
   const maxUploadBytes = row.maxUploadSizeBytes ?? config.maxUploadSize;
   const directory = readDirectoryState(sqlite);
   return {
-    instanceName: row.instanceName ?? 'Backspace',
+    instanceName: row.instanceName ?? 'Shwift',
     registrationOpen: row.registrationOpen !== null ? row.registrationOpen === 1 : config.registrationOpen,
     federatedRegistrationOpen: row.federatedRegistrationOpen === 1,
     discoveryEnabled: row.discoveryEnabled === 1,
@@ -117,7 +117,7 @@ function directoryDocumentChanged(updateData: SettingsUpdate, currentRow: Settin
     if (updateData[key] !== undefined && updateData[key] !== currentRow[key]) return true;
   }
   return updateData.instanceName !== undefined
-    && updateData.instanceName !== (currentRow.instanceName ?? 'Backspace');
+    && updateData.instanceName !== (currentRow.instanceName ?? 'Shwift');
 }
 
 export async function settingsRoutes(app: FastifyInstance): Promise<void> {

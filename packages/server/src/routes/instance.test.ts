@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as schema from '../db/schema.js';
 import { setWorkerId } from '../utils/snowflake.js';
+import { ensureDefaults } from '../db/migrate.js';
 import { config } from '../config.js';
 
 setWorkerId(3);
@@ -64,20 +65,30 @@ beforeEach(async () => {
   applyMigrations(sqlite);
   testDb = drizzle(sqlite, { schema });
 
-  // Seed the singleton instance_settings row mirroring ensureDefaults() —
-  // tests don't run the boot-time helper, so we insert manually with the
-  // schema-default values for the new federatedRegistrationOpen column plus
-  // the persistent epoch (instanceId) that ensureDefaults mints on boot.
-  testDb.insert(schema.instanceSettings).values({
-    id: 1,
-    instanceId: '123e4567-e89b-12d3-a456-426614174000',
-    updatedAt: Date.now(),
-  }).run();
+  ensureDefaults(sqlite);
 
   app = await buildApp();
 });
 
 describe('GET /api/instance/info', () => {
+  it('persists Shwift on a fresh database and returns it from instance info', async () => {
+    expect(sqlite.prepare('SELECT instance_name FROM instance_settings WHERE id = 1').get())
+      .toEqual({ instance_name: 'Shwift' });
+    const res = await app.inject({ method: 'GET', url: '/api/instance/info' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().name).toBe('Shwift');
+  });
+
+  it.each([null, 'Backspace', 'Custom name'])('preserves existing name %s on boot and uses a fallback for null', async (name) => {
+    testDb.update(schema.instanceSettings).set({ instanceName: name }).run();
+    ensureDefaults(sqlite);
+    expect(sqlite.prepare('SELECT instance_name FROM instance_settings WHERE id = 1').get())
+      .toEqual({ instance_name: name });
+    const res = await app.inject({ method: 'GET', url: '/api/instance/info' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().name).toBe(name ?? 'Shwift');
+  });
+
   it('includes federatedRegistrationOpen (default true)', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/instance/info' });
     expect(res.statusCode).toBe(200);

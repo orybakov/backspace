@@ -1,17 +1,17 @@
 <div align="center">
 
-<img src="packages/web/public/icons/logo.png" alt="Backspace" width="160" />
+<img src="packages/web/public/icons/logo.png" alt="Shwift" width="160" />
 
-# Backspace
+# Shwift
 
 **Платформа для общения, которую вы держите у себя. Текст, голос, видео и федерация.**
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-3da639.svg)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6.svg)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/node-24_LTS-339933.svg)](https://nodejs.org/)
-[![Release](https://img.shields.io/github/v/release/TheZwiss/backspace?color=16a34a&label=release)](https://github.com/TheZwiss/backspace/releases)
-[![CodeQL](https://github.com/TheZwiss/backspace/actions/workflows/codeql.yml/badge.svg)](https://github.com/TheZwiss/backspace/actions/workflows/codeql.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/TheZwiss/backspace/badge)](https://scorecard.dev/viewer/?uri=github.com/TheZwiss/backspace)
+[![Upstream release](https://img.shields.io/github/v/release/TheZwiss/backspace?color=16a34a&label=release)](https://github.com/TheZwiss/backspace/releases)
+[![Upstream CodeQL](https://github.com/TheZwiss/backspace/actions/workflows/codeql.yml/badge.svg)](https://github.com/TheZwiss/backspace/actions/workflows/codeql.yml)
+[![Upstream OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/TheZwiss/backspace/badge)](https://scorecard.dev/viewer/?uri=github.com/TheZwiss/backspace)
 [![Security policy](https://img.shields.io/badge/security-policy-blue.svg)](SECURITY.md)
 
 [English](README.md) · **Русский**
@@ -25,24 +25,36 @@
 > его у себя. Для продвинутых сценариев (свой обратный прокси, туннели,
 > разработка, архитектура) смотрите английскую версию: она обновляется первой.
 
-Backspace — аналог Discord с открытым исходным кодом, который вы запускаете на
-собственном железе: пространства, каналы, роли, голос и видео, демонстрация
-экрана, личные сообщения, друзья, обмен файлами и поиск по сообщениям. Сверх
-того **федерация между серверами** позволяет независимым серверам Backspace
-общаться друг с другом, и каждый остаётся под управлением своего владельца.
+Shwift — открытая платформа для общения на собственном сервере,
+доступная на [voice.shwift.ru](https://voice.shwift.ru). Это форк проекта
+**[Backspace](https://github.com/TheZwiss/backspace)**, созданного Jannis Braun.
+Мы благодарны автору за основу проекта. Shwift сохраняет пространства, каналы,
+роли, голос и видео, демонстрацию экрана, личные сообщения, друзей, обмен файлами,
+поиск и федерацию между независимыми серверами Shwift и Backspace.
 
-Это **свободное программное обеспечение** под **GNU AGPL-3.0** с двойным
-лицензированием: если AGPL вам не подходит, доступна коммерческая лицензия.
-Подробности — в разделе [License](README.md#license) английского README.
+## Возможности форка
 
-## Чем Backspace отличается
+- **Profile Studio**: сохраняемые пресеты профиля и компактная карточка с коллекцией игр и автопополнением только с согласия пользователя.
+- **Interface Studio**: локальные настройки тем, акцентов и плотности интерфейса, сезонные темы (например, Midnight Frost) с учётом настройки уменьшенного движения.
+- **Collectibles**: бесплатные коллекции украшений профиля, рамок, эффектов, фонов и цветов имени.
+- **Кастомные эмодзи и стикеры пространств**.
+- **Shwift Desktop 1.12.1**: собственные сборки Electron с автообновлением, доступные на [voice.shwift.ru/download](https://voice.shwift.ru/download).
+- **Автозапуск демонстрации экрана** в браузере.
+
+Shwift распространяется под **GNU AGPL-3.0-only**, как и апстрим.
+Исходный код запущенной версии доступен по адресу
+[/source/backspace-custom.tar.gz](https://voice.shwift.ru/source/backspace-custom.tar.gz).
+См. [LICENSE](LICENSE) и условия коммерческого лицензирования апстрима
+[LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md).
+
+## Чем Shwift отличается
 
 Свой сервер для общения обычно заставляет выбирать: либо голос и видео
 игрового уровня, либо вылизанный интерфейс в духе Discord, либо федерация между
 независимыми серверами. Редко все три сразу, и почти никогда с теми подробными
 настройками медиа, которых люди ждут.
 
-Backspace делает все три вещи одновременно:
+Shwift делает все три вещи одновременно:
 
 - **Голос и видео с настоящим пультом управления.** Это больше, чем кнопка
   «показать экран». Разрешение, частота кадров, кодек (VP9 или аппаратный

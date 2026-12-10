@@ -731,7 +731,7 @@ describe('GeneralPanel discovery ladder without a directory endpoint', () => {
 });
 
 describe('GeneralPanel listing note', () => {
-  const NOTE = 'Turning this on does not list any spaces by itself. Each space still has to switch on "List in the global Backspace directory" in its Discovery settings.';
+  const NOTE = 'Turning this on does not list any spaces by itself. Each space still has to switch on "List in the global Shwift directory" in its Discovery settings.';
   const SHOW = 'Show me where';
   const SAVE_AND_SHOW = 'Save and show me where';
   const MANAGE = permissionsToString(PermissionBits.MANAGE_SPACE);

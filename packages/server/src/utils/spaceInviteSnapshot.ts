@@ -30,7 +30,7 @@ export function getLocalInvitePreview(inviteCode: string): InvitePreview | null 
 
   const settings = db.select().from(schema.instanceSettings)
     .where(eq(schema.instanceSettings.id, 1)).get();
-  const instanceName = settings?.instanceName ?? 'Backspace';
+  const instanceName = settings?.instanceName ?? 'Shwift';
 
   return {
     spaceId: space.id,
@@ -94,7 +94,7 @@ export async function fetchSpaceInviteSnapshot(
       icon: data.icon ?? null,
       avatarColor: data.avatarColor ?? null,
       memberCount: typeof data.memberCount === 'number' ? data.memberCount : 0,
-      instanceName: data.instanceName ?? 'Backspace',
+      instanceName: data.instanceName ?? 'Shwift',
     };
   } catch {
     return null;
