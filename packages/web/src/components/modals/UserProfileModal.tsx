@@ -32,7 +32,7 @@ import { useShownStatus } from '../../hooks/useShownStatus';
 import { ProfileRoles } from '../ui/ProfileRoles';
 import { ProfileBadges } from '../ui/ProfileBadges';
 
-type Tab = 'about' | 'friends' | 'spaces';
+type Tab = 'about' | 'friends' | 'spaces' | 'games';
 
 export function UserProfileModal() {
   useEmojiShortcodeNames();
@@ -68,7 +68,7 @@ export function UserProfileModal() {
         }
       : canonicalUser
     : loadedUser;
-  const [activeTab, setActiveTab] = useState<Tab>('about');
+  const [requestedTab, setActiveTab] = useState<Tab>('about');
   const [mutualFriends, setMutualFriends] = useState<TaggedMutualFriend[]>([]);
   const [mutualSpaces, setMutualSpaces] = useState<MutualSpace[]>([]);
   const [loadingMutuals, setLoadingMutuals] = useState(false);
@@ -79,7 +79,7 @@ export function UserProfileModal() {
   const passedUser = modalData?.user as User | undefined;
   const passedOrigin = (modalData?.origin as string | undefined) ?? '';
   // The card's mutual friends stack opens straight on that tab.
-  const openTab: Tab = modalData?.tab === 'friends' ? 'friends' : 'about';
+  const openTab: Tab = modalData?.tab === 'friends' || modalData?.tab === 'games' ? modalData.tab : 'about';
   const memberContext = (modalData?.member as ProfileMemberContext | null | undefined) ?? null;
   const memberSpaceId = memberContext?.spaceId;
   const memberUserId = memberContext?.userId;
@@ -108,17 +108,21 @@ export function UserProfileModal() {
     }
   }, []);
 
-  const loadMutuals = useCallback(async (id: string, targetUser?: User) => {
+  const loadMutuals = useCallback(async (id: string, targetUser: User | undefined, current: () => boolean) => {
+    setMutualFriends([]);
+    setMutualSpaces([]);
     setLoadingMutuals(true);
     try {
       const data = await loadFederatedMutuals(id, targetUser?.homeUserId);
+      if (!current()) return;
       setMutualFriends(data.mutualFriends);
       setMutualSpaces(data.mutualSpaces);
     } catch {
+      if (!current()) return;
       setMutualFriends([]);
       setMutualSpaces([]);
     } finally {
-      setLoadingMutuals(false);
+      if (current()) setLoadingMutuals(false);
     }
   }, []);
 
@@ -143,7 +147,7 @@ export function UserProfileModal() {
       // A passed native snapshot (e.g. Discover) may carry a stale profile
       // style; a member row is already live and needs no request.
       if (!knownUser || (passedUser && !passedUser.homeInstance)) loadUser(userId, origin, () => active);
-      loadMutuals(userId, knownUser);
+      loadMutuals(userId, knownUser, () => active);
     }
     return () => { active = false; };
   }, [isOpen, userId, passedUser, passedOrigin, memberSpaceId, memberUserId, loadUser, loadMutuals, openTab]);
@@ -246,7 +250,6 @@ export function UserProfileModal() {
     const friendOrigin = friend._instanceOrigin;
     setUserOrigin(friendOrigin);
     setUser(friend);
-    loadMutuals(friend.id, friend);
     setActiveTab('about');
     // Update modal data so re-opening preserves context
     useUIStore.getState().openModal('userProfile', { userId: friend.id, user: friend, origin: friendOrigin });
@@ -257,10 +260,13 @@ export function UserProfileModal() {
     navigate(`/channels/${spaceId}`);
   };
 
+  const hasGames = readGameCollection(user.cosmetics).length > 0;
+  const activeTab = requestedTab === 'games' && !hasGames ? 'about' : requestedTab;
   const tabs: { key: Tab; label: string; count?: number }[] = [
     { key: 'about', label: t('social:profile.tabs.about') },
     { key: 'friends', label: t('social:profile.tabs.mutualFriends'), count: mutualFriends.length },
     { key: 'spaces', label: t('social:profile.tabs.mutualSpaces'), count: mutualSpaces.length },
+    ...(hasGames ? [{ key: 'games' as const, label: t('social:profile.games.title') }] : []),
   ];
 
   return (
@@ -319,7 +325,7 @@ export function UserProfileModal() {
 
         {/* Tab bar */}
         <div className="px-5 flex-shrink-0 border-b border-white/[0.06]">
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1">
             {tabs.map((tab) => (
               <button
                 key={tab.key}
@@ -356,14 +362,6 @@ export function UserProfileModal() {
                 </div>
               )}
 
-              {readGameCollection(user.cosmetics).length > 0 && (
-                <div>
-                  <span className="text-[11px] uppercase tracking-wide font-semibold text-txt-tertiary">{t('social:profile.games.title')}</span>
-                  <ul className="flex flex-wrap gap-1.5 mt-1">
-                    {readGameCollection(user.cosmetics).map(title => <li key={title} className="inline-flex items-center gap-2 rounded-md bg-white/[0.06] px-2 py-1 text-[13px] break-all max-w-full"><GameArt title={title} id={readGameApps(user.cosmetics).find(game => game.title === title)?.id} />{title}</li>)}
-                  </ul>
-                </div>
-              )}
               <ProfileRoles roles={roles} />
 
               {/* Member Since */}
@@ -376,6 +374,19 @@ export function UserProfileModal() {
                 </div>
               </div>
 
+            </div>
+          )}
+
+          {activeTab === 'games' && (
+            <div>
+              {readGameCollection(user.cosmetics).length > 0 && (
+                <div>
+                  <span className="text-[11px] uppercase tracking-wide font-semibold text-txt-tertiary">{t('social:profile.games.title')}</span>
+                  <ul className="flex flex-wrap gap-1.5 mt-1">
+                    {readGameCollection(user.cosmetics).map(title => <li key={title} className="inline-flex items-center gap-2 rounded-md bg-white/[0.06] px-2 py-1 text-[13px] break-all max-w-full"><GameArt title={title} id={readGameApps(user.cosmetics).find(game => game.title === title)?.id} />{title}</li>)}
+                  </ul>
+                </div>
+              )}
             </div>
           )}
 

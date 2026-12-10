@@ -26,12 +26,13 @@ describe('public Profile Studio modal real-store integration', () => {
     vi.spyOn(api.users, 'get').mockResolvedValue({ ...native, cosmetics: { games: ['Portal 2', 'Outside the catalog'], gameApps: [{id: 1234567, title: 'Outside the catalog'}] } });
     useUIStore.getState().openModal('userProfile', { userId: native.id, user: native });
     render(<MemoryRouter><UserProfileModal /></MemoryRouter>);
-    await waitFor(() => expect(screen.getByText('Portal 2')).toBeTruthy());
-    expect(screen.getByText('Game collection')).toBeTruthy();
+    const gamesTab = await screen.findByRole('button', { name: 'Game collection' });
+    act(() => gamesTab.click());
+    expect(screen.getByText('Portal 2')).toBeTruthy();
     expect(screen.getByText('Outside the catalog')).toBeTruthy();
     expect(document.querySelector('img[src="/api/games/art/1234567"]')).toBeTruthy();
     act(() => { useSpaceStore.getState().upsertUserView({ ...native, cosmetics: null }, ''); });
-    expect(screen.queryByText('Game collection')).toBeNull();
+    expect(screen.queryByText('Portal 2')).toBeNull();
   });
   it('refreshes stale native Discover snapshot and reacts to canonical WS style/reset', async () => {
     const get = vi.spyOn(api.users, 'get').mockResolvedValue({ ...native, profileStyle: style });

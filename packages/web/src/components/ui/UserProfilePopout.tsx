@@ -1,10 +1,12 @@
+import { catalogGame } from '../../utils/gameCatalog';
+import iconIds from '../../utils/gameIconIds.json';
 import { SpaceTagChip } from './SpaceTagChip';
 import { profilePresentation } from '../../utils/profilePresentation';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFormatters } from '../../i18n/formatters';
 import { useNavigate } from 'react-router-dom';
-import { MAX_MESSAGE_LENGTH, type User } from '@backspace/shared';
+import { MAX_MESSAGE_LENGTH, readGameApps, readGameCollection, type User } from '@backspace/shared';
 import { Avatar } from '../ui/Avatar';
 import { Username } from '../ui/Username';
 import { ProfileBio } from './ProfileBio';
@@ -194,6 +196,13 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
     openModal('userProfile', { userId: user.id, user, origin, member });
   };
 
+  const games = readGameCollection(user.cosmetics);
+  const gameApps = readGameApps(user.cosmetics);
+  const handleViewGames = () => {
+    onClose();
+    openModal('userProfile', { userId: user.id, user, origin, member, tab: 'games' });
+  };
+
   const handleEditRoles = () => {
     if (!member) return;
     onClose();
@@ -226,7 +235,7 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
     <div
       ref={cardRef}
       data-user-profile-popout
-      className={`fixed z-[200] w-[340px] max-w-[calc(var(--app-vw)*100_-_24px)] rounded-[12px] overflow-hidden animate-fade-in select-none glass-modal ${presentation.className}`}
+      className={`fixed z-[200] w-[304px] max-w-[calc(var(--app-vw)*100_-_24px)] rounded-[12px] max-h-[calc(var(--app-vh)*100_-_24px)] overflow-x-hidden overflow-y-auto animate-fade-in select-none glass-modal ${presentation.className}`}
       style={{ ...cardStyle, ...presentation.style }}
     >
       <span aria-hidden="true" className="cosmetic-fx"><i /></span>
@@ -241,8 +250,7 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
       />
 
       {/* Body */}
-      <div className="px-4 pb-4 relative">
-        <ProfileBadges user={user} compact className="absolute right-3 top-2 max-w-[55%] justify-end" />
+      <div className="px-3 pb-3 relative">
         {/* Avatar */}
         {/* The picture escalates to the full profile — the card is a preview, and
             clicking the face is the obvious way to ask for the whole thing. It
@@ -257,47 +265,22 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
           profileFrame={presentation.frame}
           onClick={handleAvatarClick}
           ring={{ width: 4, color: 'rgba(20,20,26,0.85)' }}
-          className="mt-[-44px] mb-3"
+          className="mt-[-44px] mb-2"
         />
 
         {/* Name & info */}
         <div>
           <ProfileSpaceNickname member={member} />
-          <span className="profile-name text-[16px] font-semibold leading-tight">{displayName}</span>{' '}<SpaceTagChip tag={user.cosmetics?.tag} />
-          <div className="text-[13px] text-txt-tertiary">
+          <span className="profile-name text-[16px] font-semibold leading-tight break-words">{displayName}</span>
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-txt-tertiary break-all">
             <Username username={user.username} showAt className="text-[13px] text-txt-tertiary" />
+            <SpaceTagChip tag={user.cosmetics?.tag} />
           </div>
-          {user.customStatus && (
-            <div className="profile-custom-status text-[13px] text-txt-secondary italic mt-1">
-              {replaceEmojiShortcodes(user.customStatus)}
-            </div>
-          )}
+          <ProfileBadges user={user} compact className="mt-2" />
         </div>
 
-        {/* Bio */}
-        {user.bio && (
-          <>
-            <div className="border-t border-white/[0.06] my-3" />
-            <div>
-              <span className="text-[11px] uppercase tracking-wide font-semibold text-txt-tertiary">
-                {t('social:profile.aboutMe')}
-              </span>
-              <ProfileBio bio={user.bio} />
-            </div>
-          </>
-        )}
-
-        {roles.length > 0 && (
-          <>
-            <div className="border-t border-white/[0.06] my-3" />
-            <ProfileRoles roles={roles} />
-          </>
-        )}
-
-        <div className="border-t border-white/[0.06] my-3" />
-
         {/* Member since + Mutuals */}
-        <div className="space-y-1.5">
+        <div className="space-y-1.5 mt-2">
           <div>
             <span className="text-[11px] uppercase tracking-wide font-semibold text-txt-tertiary">
               {t('social:profile.memberSince')}
@@ -307,7 +290,7 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
             </span>
           </div>
           {mutuals && (mutuals.friends.length > 0 || mutuals.spaces > 0) && (
-            <div className="flex items-center gap-2 text-[12px] text-txt-tertiary">
+            <div className="flex flex-wrap items-center gap-2 text-[12px] text-txt-tertiary">
               {mutuals.friends.length > 0 && (
                 <button type="button" onClick={handleViewMutualFriends} data-mutual-friends
                   className="inline-flex items-center gap-1.5 rounded-md hover:text-txt-secondary focus-visible:text-txt-secondary">
@@ -331,6 +314,52 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
             </div>
           )}
         </div>
+
+          {user.customStatus && (
+            <div className="profile-custom-status text-[13px] text-txt-secondary italic mt-1">
+              {replaceEmojiShortcodes(user.customStatus)}
+            </div>
+          )}
+
+        {/* Bio */}
+        {user.bio && (
+          <>
+            <div className="border-t border-white/[0.06] my-3" />
+            <div>
+              <span className="text-[11px] uppercase tracking-wide font-semibold text-txt-tertiary">
+                {t('social:profile.aboutMe')}
+              </span>
+              <ProfileBio bio={user.bio} />
+            </div>
+          </>
+        )}
+
+        {games.length > 0 && (
+          <button type="button" onClick={handleViewGames}
+            aria-label={`${t('social:profile.games.title')}: ${games.slice(0, 4).join(', ')}`}
+            className="mt-2 bg-white/[0.05] w-full flex items-center justify-between gap-2 rounded-md px-1 py-1.5 text-left text-[13px] font-medium hover:bg-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary">
+            <span>{t('social:profile.games.title')}</span>
+            <span className="flex gap-1" aria-hidden="true">
+              {games.slice(0, 4).map(title => {
+                const id = gameApps.find(app => app.title === title)?.id ?? catalogGame(title)?.id;
+                return (
+                <span key={title} title={title} className="relative overflow-hidden flex h-6 w-6 shrink-0 items-center justify-center rounded bg-white/[0.10] text-[10px] font-semibold text-txt-primary">
+                  {title.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase()}
+                  {id && iconIds.includes(id) && <img src={`/game-icons/${id}.webp`} alt="" width={24} height={24} className="absolute inset-0" onError={e => { e.currentTarget.hidden = true; }} />}
+                </span>
+                );
+              })}
+            </span>
+          </button>
+        )}
+
+        {roles.length > 0 && (
+          <>
+            <div className="border-t border-white/[0.06] my-3" />
+            <ProfileRoles roles={roles} />
+          </>
+        )}
+
 
         {/* Actions. Nobody sends themselves a message. */}
         {!isYou && (
