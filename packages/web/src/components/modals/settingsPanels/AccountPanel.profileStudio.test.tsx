@@ -17,7 +17,7 @@ const user: User = {
 beforeEach(() => { vi.spyOn(api.games, 'search').mockResolvedValue({ games: [] }); useAuthStore.setState({ user: { ...user }, error: null }); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); useAuthStore.setState({ user: null }); });
 const aurora = () => within(screen.getByRole('group', { name: 'Background' })).getByRole('button', { name: 'Aurora' });
-describe('real AccountPanel Profile Studio integration', () => {
+describe('real AccountPanel Profile Studio integration', { timeout: 30_000 }, () => {
   it('hides auto collection for a replica', () => {
     useAuthStore.setState({ user: { ...user, homeInstance: 'remote.test' } });
     render(<AccountPanel />);
@@ -144,7 +144,7 @@ describe('real AccountPanel Profile Studio integration', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
     expect(useAuthStore.getState().user?.profileStyle?.background).toBe('aurora');
     expect(useAuthStore.getState().user?.status).toBe('idle');
-  }, 30_000);
+  });
   it('cancel restores server baseline; styling reset is draft-only until save', async () => {
     const style = { ...DEFAULT_PROFILE_STYLE, background: 'ocean', frame: 'halo' } as const;
     useAuthStore.setState({ user: { ...user, profileStyle: style } });

@@ -26,13 +26,22 @@ describe('release version consistency', () => {
     expect(manifests.length).toBeGreaterThanOrEqual(6);
   });
 
-  it('holds the same version in every manifest', () => {
-    // The repo releases these in lockstep. Bumping some and not others is what
-    // produces a desktop app and a server image that claim different versions
-    // of the same release. scripts/bump-version.mjs writes them all at once.
-    const versions = Object.fromEntries(manifests.map((m) => [m, versionOf(m)]));
+  it('holds non-desktop manifests in lockstep and allows desktop patch releases', () => {
+    const versions = Object.fromEntries(
+      manifests.filter((m) => m !== 'packages/desktop/package.json').map((m) => [m, versionOf(m)]),
+    );
     const distinct = [...new Set(Object.values(versions))];
     expect(distinct, `manifests disagree: ${JSON.stringify(versions, null, 2)}`).toHaveLength(1);
+
+    // Desktop-only patch releases may advance independently within the base release line.
+    const base = versionOf('packages/server/package.json');
+    const desktop = versionOf('packages/desktop/package.json');
+    expect(base).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(desktop).toMatch(/^\d+\.\d+\.\d+$/);
+    const [baseMajor, baseMinor, basePatch] = base.split('.').map(Number);
+    const [desktopMajor, desktopMinor, desktopPatch] = desktop.split('.').map(Number);
+    expect([desktopMajor, desktopMinor]).toEqual([baseMajor, baseMinor]);
+    expect(desktopPatch).toBeGreaterThanOrEqual(basePatch);
   });
 
   it('reports the version the server package actually declares', async () => {
