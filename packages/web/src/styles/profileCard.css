@@ -63,4 +63,5 @@ html:not([data-animations=off]) .profile-fx-neon .profile-name, html:not([data-a
 /* Compact profile labels must remain readable over a member’s chosen gradient.
    Custom stops are darkened for white text by profilePresentation. */
 [data-user-profile-popout] { --text-tertiary: var(--text-secondary); }
+[data-user-profile-popout].profile-bg-default:not(.profile-card-themed) { background-color: rgb(var(--bg-elevated)); }
 [data-user-profile-popout].profile-card-themed { --text-tertiary: 255 255 255; --text-secondary: 255 255 255; }
