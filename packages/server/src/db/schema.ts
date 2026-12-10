@@ -67,6 +67,16 @@ export const users = sqliteTable('users', {
   detachedHomeUserIdx: index('idx_users_detached_home_user_id').on(table.detachedHomeUserId),
 }));
 
+// Private names keyed by the owner's and contact's instance-local user IDs.
+export const contactAliases = sqliteTable('contact_aliases', {
+  ownerId: text('owner_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  targetId: text('target_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  alias: text('alias').notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.ownerId, table.targetId] }),
+  targetIdx: index('idx_contact_aliases_target_id').on(table.targetId),
+}));
+
 export const spaces = sqliteTable('spaces', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),

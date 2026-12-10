@@ -1,3 +1,4 @@
+import { useContactName } from '../../utils/contactAlias';
 import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useVoiceStore } from '../../stores/voiceStore';
@@ -58,6 +59,7 @@ export function MobileChatScreen({ params }: MobileChatScreenProps) {
   const isGroup = !!dm?.ownerId;
   const rawMainOther = !isGroup ? otherMembers[0] : undefined;
   const canonicalMainOther = useCanonicalUserView((rawMainOther as unknown as User) ?? FALLBACK_USER, viewer.origin);
+  const contactName = useContactName(rawMainOther ? canonicalMainOther : null, viewer.origin);
   const dmPartnerDeleted = dm ? isDeletedPartnerDm(dm, viewer) : false;
   // The header call button has five states, in this order of precedence:
   // in a call with this DM (opens the call screen), ringing this DM (cancels),
@@ -99,7 +101,7 @@ export function MobileChatScreen({ params }: MobileChatScreenProps) {
       channelName = formatDmHeaderName(dm, viewer);
       inputPlaceholder = t('spaces:main.dm.composerPlaceholder', { target: formatDmInputLabel(dm, viewer) });
     } else if (dm && rawMainOther) {
-      channelName = userDisplayName(canonicalMainOther);
+      channelName = contactName;
       // Use the canonical `channelName` directly so header + placeholder stay
       // aligned even when the raw partner and canonical view disagree.
       inputPlaceholder = t('spaces:main.dm.composerPlaceholder', { target: `@${channelName}` });

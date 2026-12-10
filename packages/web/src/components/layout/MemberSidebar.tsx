@@ -1,3 +1,4 @@
+import { useContactName } from '../../utils/contactAlias';
 import { SpaceTagChip } from '../ui/SpaceTagChip';
 import { OwnerTitleHeading } from './OwnerTitleHeading';
 import { useMemberContextMenu } from './memberMenu/useMemberContextMenu';
@@ -44,7 +45,7 @@ function MemberSidebarRow({
   const origin = useSpaceOrigin(member.spaceId);
   const canonical = useCanonicalUserView(member.user, origin);
   const nameProps = nameStyleProps(canonical, colorStyle);
-  const displayName = spaceMemberName(member, canonical);
+  const displayName = useContactName(canonical, origin, spaceMemberName(member, canonical));
 
   const rowClass = isRichActivity
     ? `flex items-center gap-3 px-2.5 py-2 rounded-[10px] mb-0.5 cursor-pointer transition-colors glass-pill border-l-2 ${accentClass} ${ROW_FOCUS_CLASS}`

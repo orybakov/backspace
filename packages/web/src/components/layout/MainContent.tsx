@@ -1,3 +1,4 @@
+import { useContactName } from '../../utils/contactAlias';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
@@ -102,6 +103,7 @@ export function MainContent() {
   const _rawFirstOther = _dmChannel?.members.filter(m => !isMine(m, dmViewer.origin, dmViewer.self))[0] ?? null;
   const _FALLBACK_USER = { id: '', username: '', createdAt: 0, isAdmin: false, replicatedInstances: [] } as unknown as User;
   const _canonicalFirstOther = useCanonicalUserView(_rawFirstOther ?? _FALLBACK_USER, dmViewer.origin);
+  const contactName = useContactName(_rawFirstOther ? _canonicalFirstOther : null, dmViewer.origin);
 
   // Reset search when channel changes
   useEffect(() => {
@@ -214,7 +216,7 @@ export function MainContent() {
     // so replicated aliases still surface the home-instance display name.
     const dmName = isGroupDm && dmChannel
       ? formatDmHeaderName(dmChannel, dmViewer)
-      : ((firstOther && userDisplayName(firstOther)) || t('spaces:main.dm.fallbackName'));
+      : ((firstOther && contactName) || t('spaces:main.dm.fallbackName'));
     // Message-input placeholder — groups use `formatDmInputLabel` which
     // collapses unnamed groups to "the group" so the textarea doesn't render
     // "Message #Alice, Bob, Charlie, Dave". 1-on-1 reuses the canonical

@@ -229,6 +229,8 @@ export class BackspaceApiClient {
 
   readonly users: {
     me: () => Promise<User>;
+    getContactAliases: () => Promise<{ aliases: Record<string, string> }>;
+    putContactAlias: (targetId: string, alias: string) => Promise<void>;
     update: (data: UpdateUserRequest) => Promise<User>;
     get: (id: string) => Promise<User>;
     verifyPassword: (password: string) => Promise<VerifyPasswordResponse>;
@@ -586,6 +588,10 @@ export class BackspaceApiClient {
     this.games = { search: query => request('GET', `/games/search?${new URLSearchParams({ q: query })}`) };
     this.users = {
       me: () => request<User>('GET', '/users/@me'),
+      getContactAliases: () => request('GET', '/users/me/contact-aliases'),
+      putContactAlias: async (targetId, alias) => {
+        await send('PUT', `/users/me/contact-aliases/${encodeURIComponent(targetId)}`, { alias });
+      },
       update: (data: UpdateUserRequest) => request<User>('PATCH', '/users/@me', data),
       get: (id: string) => request<User>('GET', `/users/${id}`),
       verifyPassword: (password: string) =>

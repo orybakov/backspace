@@ -1,3 +1,4 @@
+import { useContactName } from '../../utils/contactAlias';
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { User } from '@backspace/shared';
@@ -49,7 +50,7 @@ function ActivityFriendItem({
   onDmClick: (person: IdentityFields, origin: string) => void;
 }) {
   const canonical = useCanonicalUserView(friend as unknown as User, friend._instanceOrigin);
-  const friendDisplayName = userDisplayName(canonical);
+  const friendDisplayName = useContactName(canonical, friend._instanceOrigin);
 
   const rowClass = isRichActivity
     ? `flex items-center gap-3 px-4 py-2.5 rounded-[10px] mb-1 cursor-pointer transition-colors glass-pill border-l-2 ${accentClass}`
@@ -912,7 +913,7 @@ function FriendItem({ friend, onRemove, onDm }: { friend: TaggedFriend, onRemove
   const { t } = useTranslation(['social', 'common']);
   const canonical = useCanonicalUserView(friend as unknown as User, friend._instanceOrigin);
   const instanceLabel = friend._instanceOrigin ? (() => { try { return new URL(friend._instanceOrigin).host; } catch { return friend._instanceOrigin; } })() : '';
-  const friendDisplayName = userDisplayName(canonical);
+  const friendDisplayName = useContactName(canonical, friend._instanceOrigin);
   return (
     <div className="flex items-center justify-between px-3 h-[62px] rounded-[8px] hover:bg-interactive-hover group transition-colors border-t border-interactive-muted mx-2">
       <div className="flex items-center gap-3">

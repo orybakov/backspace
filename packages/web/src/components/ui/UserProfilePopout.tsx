@@ -1,3 +1,5 @@
+import { ContactAliasEditor } from '../ui/ContactAliasEditor';
+import { useContactName } from '../../utils/contactAlias';
 import { catalogGame } from '../../utils/gameCatalog';
 import iconIds from '../../utils/gameIconIds.json';
 import { SpaceTagChip } from './SpaceTagChip';
@@ -64,7 +66,7 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
   // row's identity fields and `origin` stay what every request below uses.
   const user = useCanonicalUserView(propUser, origin);
   const { baseName, domain } = parseFederatedUsername(user.username);
-  const displayName = user.displayName ?? baseName;
+  const displayName = useContactName(user, origin, user.displayName ?? baseName);
   const presentation = profilePresentation(user);
   const shownStatus = useShownStatus(user, origin, user.status);
   const self = useSelfIdentity();
@@ -283,6 +285,7 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
             <SpaceTagChip tag={user.cosmetics?.tag} />
           </div>
           <ProfileBadges user={user} compact className="mt-2" />
+          <ContactAliasEditor user={user} origin={origin} />
         </div>
 
         {/* Member since + Mutuals */}

@@ -1,3 +1,4 @@
+import { useContactName } from '../../utils/contactAlias';
 import { SpaceTagChip } from '../ui/SpaceTagChip';
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -38,7 +39,7 @@ function MobileMemberRow({
   const origin = useSpaceOrigin(member.spaceId);
   const canonical = useCanonicalUserView(member.user, origin);
   const nameProps = nameStyleProps(canonical, colorStyle);
-  const displayName = spaceMemberName(member, canonical);
+  const displayName = useContactName(canonical, origin, spaceMemberName(member, canonical));
 
   const rowClass = isRichActivity
     ? `flex items-center gap-2.5 px-4 py-2.5 rounded-[10px] mb-1 cursor-pointer transition-colors glass-pill border-l-2 ${accentClass} active:bg-interactive-hover`

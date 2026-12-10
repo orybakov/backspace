@@ -1,3 +1,5 @@
+import { contactAliasMenuItems } from '../ui/contactAliasMenu';
+import { useContactName } from '../../utils/contactAlias';
 import { SpaceTagChip } from '../ui/SpaceTagChip';
 import React, { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -99,7 +101,7 @@ export function DmMemberRow({
   const rowRef = useRef<HTMLDivElement>(null);
 
   const { baseName, domain } = parseFederatedUsername(canonical.username);
-  const displayName = canonical.displayName ?? baseName;
+  const displayName = useContactName(canonical, origin, canonical.displayName ?? baseName);
   const isOffline = canonical.status === 'offline';
   const showGlobe = isFederationGlobeApplicable(canonical);
 
@@ -124,6 +126,8 @@ export function DmMemberRow({
         }
       },
     });
+
+    if (!isSelf) items.push(...contactAliasMenuItems(canonical, origin));
 
     const showTransfer = callerIsOwner && !isSelf;
     const showKick = callerIsOwner && !isSelf;

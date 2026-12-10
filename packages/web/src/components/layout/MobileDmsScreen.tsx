@@ -1,3 +1,4 @@
+import { useContactName } from '../../utils/contactAlias';
 import { WinterPostcard } from '../ui/WinterPostcard';
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -36,7 +37,7 @@ function MobileFriendBubble({
   const avatarUrl = canonical.avatar
     ? resolveAssetUrl(canonical.avatar, friend._instanceOrigin) ?? `/api/uploads/${canonical.avatar}`
     : null;
-  const displayName = userDisplayName(canonical);
+  const displayName = useContactName(canonical, friend._instanceOrigin);
 
   return (
     <button
@@ -90,13 +91,14 @@ function MobileDmRow({
   const rawMainUser = otherMembers[0] ?? null;
   const canonicalMainUser = useCanonicalUserView(rawMainUser ?? FALLBACK_USER, viewer.origin);
   const mainUser = rawMainUser ? canonicalMainUser : null;
+  const contactName = useContactName(mainUser, viewer.origin);
 
   // Group DMs → `formatDmHeaderName` (single source of truth shared with
   // `MobileChatScreen`, `MainContent`, `DmListItem`, welcome hero). 1:1 DMs
   // keep the canonical view of the single other member.
   const name = isGroup
     ? formatDmHeaderName(dm, viewer)
-    : (mainUser && userDisplayName(mainUser)) || t('common:states.unknown');
+    : (mainUser && contactName) || t('common:states.unknown');
 
   // Show a single federation globe next to the group name when any non-self
   // member is federated. No tooltip on mobile — the new `group-dm-info` screen

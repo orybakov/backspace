@@ -98,5 +98,10 @@
     "online": "Online — {{n}}",
     "offline": "Offline — {{n}}"
   },
-  "instanceNotConnected": "Not connected to {{host}}. Connect to it again and retry."
+  "instanceNotConnected": "Not connected to {{host}}. Connect to it again and retry.",
+  "contactAlias": {
+    "add": "Add private contact name",
+    "edit": "Edit private contact name",
+    "label": "Private contact name (only you can see it)"
+  }
 }

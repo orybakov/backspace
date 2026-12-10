@@ -1,3 +1,4 @@
+import { useContactName } from '../../utils/contactAlias';
 import { useMentionComposer } from './useMentionComposer';
 import { useComposerMention } from './useComposerMention';
 import { MentionTextarea } from './MentionTextarea';
@@ -93,6 +94,7 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
   const returnToPresent = useChatStore((s) => s.returnToPresent);
   // This channel's reply only: reply state is per channel (#390).
   const chatReplyTo = useChatStore((s) => s.replyTargets.get(channelId) ?? null);
+  const replyName = useContactName(chatReplyTo?.user, getChannelOrigin(channelId));
   const chatSetReplyTo = useChatStore((s) => s.setReplyTo);
   const editingMessageId = useChatStore((s) => s.editingMessageId);
   const setEditingMessage = useChatStore((s) => s.setEditingMessage);
@@ -787,7 +789,7 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
           <div className="flex items-center gap-1 text-[14px] text-txt-message truncate">
             <span className="opacity-60">{t('chat:composer.replyingTo')}</span>
             <span className="font-bold">
-              {chatReplyTo.user.displayName ?? chatReplyTo.user.username}
+              {replyName}
             </span>
           </div>
           <button

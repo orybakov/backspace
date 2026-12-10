@@ -146,7 +146,7 @@ export const mobileScreenMap: Readonly<Record<string, (params?: Record<string, s
       const member = params.spaceId && params.memberUserId
         ? { spaceId: params.spaceId, userId: params.memberUserId }
         : null;
-      useUIStore.getState().openModal('userProfile', { userId: params.userId, origin: params.origin ?? '', member });
+      useUIStore.getState().openModal('userProfile', { userId: params.userId, origin: params.origin ?? '', member, editContactAlias: params.editContactAlias === 'true' });
     }
     return <UserProfileModal />;
   },

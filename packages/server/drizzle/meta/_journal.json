@@ -267,6 +267,13 @@
       "when": 1796893472669,
       "tag": "0037_auto_collect_games",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1796895000000,
+      "tag": "0038_contact_aliases",
+      "breakpoints": true
     }
   ]
 }

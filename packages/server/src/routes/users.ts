@@ -72,6 +72,41 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
     return reply.code(200).send(sanitizeUser(user, true));
   });
 
+  // Contact aliases are private to the authenticated account on this instance.
+  app.get('/api/users/me/contact-aliases', { preHandler: authenticate }, async (request, reply) => {
+    const rows = getDb().select({ targetId: schema.contactAliases.targetId, alias: schema.contactAliases.alias })
+      .from(schema.contactAliases).where(eq(schema.contactAliases.ownerId, request.userId)).all();
+    return reply.header('Cache-Control', 'no-store').send({ aliases: Object.fromEntries(rows.map(row => [row.targetId, row.alias])) });
+  });
+
+  app.put<{ Params: { targetId: string }; Body: { alias: string } }>(
+    '/api/users/me/contact-aliases/:targetId', { preHandler: authenticate }, async (request, reply) => {
+      const input = request.body?.alias;
+      if (typeof input !== 'string') return sendError(reply, 400, 'invalid_body');
+      const alias = input.trim();
+      // Empty (including whitespace-only) clears the alias. Nonempty aliases
+      // must be single-line and cannot contain control or bidi formatting marks.
+      if (alias !== '' && (alias.length > 64 || /[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(input))) {
+        return sendError(reply, 400, 'invalid_body');
+      }
+
+      const db = getDb();
+      const { targetId } = request.params;
+      const ownerId = request.userId;
+      const target = db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.id, targetId)).get();
+      if (!target) return sendError(reply, 404, 'user_not_found');
+
+      if (alias === '') {
+        db.delete(schema.contactAliases).where(and(eq(schema.contactAliases.ownerId, ownerId), eq(schema.contactAliases.targetId, targetId))).run();
+      } else {
+        db.insert(schema.contactAliases).values({ ownerId, targetId, alias }).onConflictDoUpdate({
+          target: [schema.contactAliases.ownerId, schema.contactAliases.targetId],
+          set: { alias },
+        }).run();
+      }
+      return reply.code(204).send();
+    });
+
   // POST /api/users/@me/verify-password — verify password matches current account
   app.post<{ Body: VerifyPasswordRequest }>('/api/users/@me/verify-password', { preHandler: authenticate }, async (request, reply) => {
     const { password } = request.body;

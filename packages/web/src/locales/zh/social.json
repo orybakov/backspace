@@ -96,5 +96,10 @@
     "online": "在线 — {{n}}",
     "offline": "离线 — {{n}}"
   },
-  "instanceNotConnected": "未连接到 {{host}}。请重新连接后再试。"
+  "instanceNotConnected": "未连接到 {{host}}。请重新连接后再试。",
+  "contactAlias": {
+    "add": "Add private contact name",
+    "edit": "Edit private contact name",
+    "label": "Private contact name (only you can see it)"
+  }
 }

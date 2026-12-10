@@ -1,3 +1,4 @@
+import { useContactAliasStore } from './contactAliasStore';
 import { useChannelPokeStore } from './channelPokeStore';
 import { useUnreadCountStore } from './unreadCountStore';
 import { useMemo } from 'react';
@@ -76,6 +77,7 @@ interface AuthState {
  * could land in the new one.
  */
 function resetUserStores() {
+  useContactAliasStore.getState().reset();
   useChatStore.getState().clearAllMessages();
   useSpaceStore.getState().reset();
   useChannelPokeStore.getState().reset();
@@ -218,6 +220,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     resetUserStores();
     localStorage.setItem('backspace_token', token);
     set({ token, user, trueHomeStatus: seedTrueHomeStatus(user), myRowIds: new Map(), isLoading: false });
+    void useContactAliasStore.getState().load(token);
     useInstanceStore.getState().autoConnectAll().catch(() => {});
   },
 
@@ -257,12 +260,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ isLoading: true });
     try {
       const user = await api.users.me();
+      if (get().token !== token) return;
       // A value already in the page (the true home's report, or the kept
       // report a sign-in started from, with its expiry) is kept as it is.
       set({ user, trueHomeStatus: get().trueHomeStatus ?? seedTrueHomeStatus(user), isLoading: false });
+      void useContactAliasStore.getState().load(token);
       // Auto-connect to remote instances (fire-and-forget)
       useInstanceStore.getState().autoConnectAll().catch(() => {});
     } catch {
+      if (get().token !== token) return;
+      useContactAliasStore.getState().reset();
       localStorage.removeItem('backspace_token');
       cancelKeptStatusExpiry();
       set({ token: null, user: null, trueHomeStatus: null, myRowIds: new Map(), isLoading: false });
@@ -309,11 +316,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // federated account authenticates with its own home-issued per-remote
     // secret, so the home password is not a credential anywhere else and there
     // is nothing to propagate (client-federation.md §1).
+    const token = get().token;
+    const generation = useContactAliasStore.getState().generation;
     const response = await api.users.changePassword({ currentPassword, newPassword });
+    if (get().token !== token || useContactAliasStore.getState().generation !== generation) return;
 
     // Update token in state and localStorage
     localStorage.setItem('backspace_token', response.token);
     set({ token: response.token });
+    void useContactAliasStore.getState().load(response.token);
   },
 
   deleteAccount: async (password: string, username: string) => {

@@ -1,3 +1,5 @@
+import { ContactAliasEditor } from '../ui/ContactAliasEditor';
+import { useContactName } from '../../utils/contactAlias';
 import { GameArt } from '../ui/GameArt';
 import { SpaceTagChip } from '../ui/SpaceTagChip';
 import { profilePresentation } from '../../utils/profilePresentation';
@@ -174,10 +176,11 @@ export function UserProfileModal() {
 
   const shownStatus = useShownStatus(user, userOrigin, user?.status);
 
+  const contactName = useContactName(user, userOrigin);
   if (!isOpen || !user) return null;
 
   const { baseName, domain } = parseFederatedUsername(user.username);
-  const displayName = user.displayName ?? baseName;
+  const displayName = contactName;
   const presentation = profilePresentation(user);
 
   // Banner. Another instance's assets are absolute URLs
@@ -320,6 +323,7 @@ export function UserProfileModal() {
               </div>
             )}
             <ProfileBadges user={user} className="mt-2" />
+            <ContactAliasEditor user={user} origin={userOrigin} startEditing={modalData?.editContactAlias === true} />
           </div>
         </div>
 

@@ -1,3 +1,6 @@
+import { contactAliasMenuItems } from '../ui/contactAliasMenu';
+import { useContextMenuStore } from '../../stores/contextMenuStore';
+import { useContactName } from '../../utils/contactAlias';
 import { useTranslation } from 'react-i18next';
 import type { DmChannel, User } from '@backspace/shared';
 import { Avatar } from '../ui/Avatar';
@@ -50,9 +53,10 @@ export function DmListItem({ dm, isActive, isUnread, user, onSelect, onClose, on
   // Groups → `formatDmHeaderName` (honors `dm.name`, falls back to joined
   // names — same path used by the chat header, welcome hero, and mobile).
   // 1-on-1 keeps the canonical-view name so replicated aliases stay correct.
+  const contactName = useContactName(firstOther, viewer.origin);
   const displayName = isGroup
     ? formatDmHeaderName(dm, viewer)
-    : firstOther ? userDisplayName(firstOther) : '';
+    : contactName;
 
   // Group globe: at least one member is federated → render once with comma-joined tooltip.
   const groupFederatedMembers = isGroup
@@ -69,9 +73,15 @@ export function DmListItem({ dm, isActive, isUnread, user, onSelect, onClose, on
       onClose(dm.id);
     }
   };
-  const handleContextMenu = onContextMenu
-    ? (e: React.MouseEvent) => onContextMenu(e, dm.id)
-    : undefined;
+  const handleContextMenu = (e: React.MouseEvent) => {
+    if (isGroup) { onContextMenu?.(e, dm.id); return; }
+    if (!firstOther) return;
+    const items = contactAliasMenuItems(firstOther, viewer.origin);
+    if (!items.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    useContextMenuStore.getState().open({ x: e.clientX, y: e.clientY }, items);
+  };
 
   // ── State-driven classes ──────────────────────────────────────────────
   // Container: 6px radius (up from 4px), 44px height (up from 42px)
@@ -208,10 +218,5 @@ export function DmListItem({ dm, isActive, isUnread, user, onSelect, onClose, on
     </div>
   );
 
-  // Group DMs get a context menu wrapper
-  if (isGroup && handleContextMenu) {
-    return <div onContextMenu={handleContextMenu}>{itemJsx}</div>;
-  }
-
-  return itemJsx;
+  return <div onContextMenu={handleContextMenu}>{itemJsx}</div>;
 }

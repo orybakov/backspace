@@ -1,3 +1,5 @@
+import { aliasName } from '../../utils/contactAlias';
+import { useContactAliasStore } from '../../stores/contactAliasStore';
 import { SpaceTagChip } from '../ui/SpaceTagChip';
 import { selectionToPlainText, copyEmojiSelection } from '../../utils/selectionText';
 import { composerMentions, EmojiPlaceholders } from './composerMentions';
@@ -463,7 +465,8 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   // nickname. message.userId is the id on the space's instance, the id the
   // loaded member list carries. A DM has no roster.
   const spaceMemberOf = (userId: string) => (isDmMessage ? undefined : members.find(m => m.userId === userId));
-  const displayName = spaceMemberName(spaceMemberOf(message.userId), displayIdentity);
+  const aliases = useContactAliasStore(s => s.aliases);
+  const displayName = aliasName(aliases, displayIdentity, displayOrigin, spaceMemberName(spaceMemberOf(message.userId), displayIdentity));
 
   const getMemberDisplayColor = (userId: string) => {
     if (isDmMessage) return { color: '#d8d8de' };
@@ -580,7 +583,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
           const replyIdentity = isMine(replyTo.user, messageOrigin, self) && currentUser
             ? currentUser
             : (_rawReplyUser ? _canonicalReplyUser : replyTo.user);
-          const replyDisplayName = spaceMemberName(spaceMemberOf(replyTo.userId), replyIdentity);
+          const replyDisplayName = aliasName(aliases, replyTo.user, messageOrigin, spaceMemberName(spaceMemberOf(replyTo.userId), replyIdentity));
           const preview = (
             <>
               <Avatar src={replyIdentity.avatar} name={replyDisplayName} size={16} user={replyIdentity} />

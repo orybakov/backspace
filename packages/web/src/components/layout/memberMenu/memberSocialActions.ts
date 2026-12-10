@@ -1,3 +1,4 @@
+import { contactAliasMenuItems } from '../../ui/contactAliasMenu';
 import { openDirectMessage } from '../../../utils/openDirectMessage';
 import { selfIdentityOf } from '../../../utils/identity';
 import type { User } from '@backspace/shared';
@@ -28,17 +29,19 @@ export function friendshipMenuItems(user: User, origin: string, t: TFunction<rea
   const action = (key: string, label: string, run: () => Promise<unknown>): ContextMenuAction => ({
     type: 'action', key, label, onClick: () => { void runMemberAction(run); },
   });
+  const aliasItems = contactAliasMenuItems(user, origin);
   switch (friendship.state) {
     case 'self': return [];
-    case 'friends': return [action('remove-friend', t('social:friend.remove'), () => social.removeFriend(friendship.friend, friendship.friend._instanceOrigin))];
-    case 'outbound_pending': return [action('cancel-friend', t('social:request.cancel'), () => social.cancelFriendRequest(friendship.request.id, friendship.request._instanceOrigin, friendship.request.user ?? undefined))];
+    case 'friends': return [...aliasItems, action('remove-friend', t('social:friend.remove'), () => social.removeFriend(friendship.friend, friendship.friend._instanceOrigin))];
+    case 'outbound_pending': return [...aliasItems, action('cancel-friend', t('social:request.cancel'), () => social.cancelFriendRequest(friendship.request.id, friendship.request._instanceOrigin, friendship.request.user ?? undefined))];
     case 'inbound_pending': return [
+      ...aliasItems,
       action('accept-friend', t('common:actions.accept'), () => social.updateFriendRequest(friendship.request.id, friendship.request._instanceOrigin, 'accepted', friendship.request.user ?? undefined)),
       action('decline-friend', t('common:actions.decline'), () => social.updateFriendRequest(friendship.request.id, friendship.request._instanceOrigin, 'declined', friendship.request.user ?? undefined)),
     ];
     case 'none': {
       // The home identity is authoritative; a replica's username may only be a label.
-      return [action('add-friend', t('social:profile.addFriend'), () => social.sendFriendRequest(friendRequestTarget(user, origin)))];
+      return [...aliasItems, action('add-friend', t('social:profile.addFriend'), () => social.sendFriendRequest(friendRequestTarget(user, origin)))];
     }
   }
 }
