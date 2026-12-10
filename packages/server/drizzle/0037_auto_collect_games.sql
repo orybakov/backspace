@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `auto_collect_games` integer DEFAULT 0 NOT NULL;

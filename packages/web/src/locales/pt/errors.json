@@ -237,5 +237,6 @@
   "cosmetics_invalid": "Item ou espaço de cosmético desconhecido.",
   "profile_style_invalid": "Este estilo de perfil não é compatível. Escolha uma predefinição disponível.",
   "tag_invalid": "Você só pode usar a tag de um espaço do qual participa, e esse espaço precisa ter uma tag.",
-  "space_tag_invalid": "A tag do espaço tem de 2 a 4 letras ou dígitos, com ícone e cor da lista."
+  "space_tag_invalid": "A tag do espaço tem de 2 a 4 letras ou dígitos, com ícone e cor da lista.",
+  "game_collection_conflict": "A coleção mudou. Confira a lista atualizada e salve novamente."
 }

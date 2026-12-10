@@ -65,7 +65,10 @@
   "profile": {
     "games": {
       "title": "Coleção de jogos",
-      "hint": "Busque pelo título e escolha um jogo com imagem ou adicione um título próprio. Até {{max}} jogos no perfil público."
+      "hint": "Busque pelo título e escolha um jogo com imagem ou adicione um título próprio. Até {{max}} jogos no perfil público.",
+      "autoCollect": "Colecionar automaticamente jogos jogados",
+      "autoCollectHint": "Apenas jogos exibidos como “Jogando” na sua atividade são adicionados à coleção pública após sair do jogo. Até {{max}} jogos; os existentes nunca são substituídos. Desativar impede novas adições sem apagar os jogos salvos.",
+      "concurrentLimit": "A coleção mudou durante a edição. Remova jogos até restarem no máximo {{max}} para salvar."
     },
     "tabs": {
       "about": "Sobre",

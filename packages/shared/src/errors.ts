@@ -42,6 +42,7 @@ export const ERROR_CODES = [
   'bio_too_long',
   'custom_status_too_long',
   'profile_managed_by_home',
+  'game_collection_conflict',
   'account_deletion_blocked_owned_spaces',
   'account_deletion_password_incorrect',
 

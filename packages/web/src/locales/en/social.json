@@ -63,7 +63,10 @@
   "profile": {
     "games": {
       "title": "Game collection",
-      "hint": "Search by title and choose a game with artwork, or add a custom title. Up to {{max}} games in your public profile."
+      "hint": "Search by title and choose a game with artwork, or add a custom title. Up to {{max}} games in your public profile.",
+      "autoCollect": "Automatically collect played games",
+      "autoCollectHint": "Only games shown as “Playing” in your activity are added to your public collection after you exit the game. Up to {{max}} games; a full collection is never evicted. Turning this off stops future additions without deleting saved games.",
+      "concurrentLimit": "The collection changed while you were editing. Remove games until you have at most {{max}} to save."
     },
     "tabs": {
       "about": "About",

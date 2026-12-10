@@ -8,11 +8,12 @@ import { connectionManager } from '../ws/handler.js';
 import type { UpdateUserRequest, VerifyPasswordRequest, VerifyPasswordResponse, ChangePasswordRequest, ChangePasswordResponse, DeleteAccountRequest, FederationCredentialRequest, FederationCredentialResponse, ReplicatedInstance, SpaceLayoutItem, SpaceFolder, FederationIdentityDeleteRequest, FederationIdentityDeleteResponse, FederationIdentityDeleteResult, FederationProfileUpdatePayload } from '@backspace/shared';
 import { AVATAR_COLORS, isChosenUserStatus, type ChosenUserStatus } from '@backspace/shared';
 import { PASSWORD_MIN_LENGTH } from '@backspace/shared/src/constants.js';
-import { isCosmetics, encodeCosmetics, mergeCosmetics, isProfileStyle, encodeProfileStyle, readCosmetics, decodeProfileStyle } from '@backspace/shared';
+import { isCosmetics, encodeCosmetics, mergeCosmetics, isProfileStyle, encodeProfileStyle, readCosmetics, decodeProfileStyle, readGameCollection, readGameApps, isGameCollection, isGameApps, sameGameCollection, sameGameApps } from '@backspace/shared';
 import { sanitizeUser } from '../utils/sanitize.js';
 import { broadcastUserUpdated, relayProfileUpdate } from '../utils/profilePublish.js';
 import { resolveWornTag } from '../utils/spaceTags.js';
 import { applyChosenStatus } from '../ws/presence.js';
+import { autoCollectPlayingGames } from '../ws/autoCollectGames.js';
 import { presenceUpdateFor } from '../ws/presenceEvent.js';
 import { deleteUploadFile, deleteAttachmentByFilename } from '../utils/fileCleanup.js';
 import { tombstoneUser, collectDeletionBroadcastTargets, collectProfileBroadcastTargetIds } from '../utils/userDeletion.js';
@@ -221,8 +222,14 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.patch<{ Body: UpdateUserRequest }>('/api/users/@me', { preHandler: authenticate }, async (request, reply) => {
-    const { displayName, avatar, banner, accentColor, avatarColor, bio, customStatus, status, replicatedInstances, homeUserId, profileUpdatedAt, discoverable, showActivity, profileStyle, cosmetics } = request.body;
+    const { displayName, avatar, banner, accentColor, avatarColor, bio, customStatus, status, replicatedInstances, homeUserId, profileUpdatedAt, discoverable, showActivity, autoCollectGames, profileStyle, cosmetics, expectedGames } = request.body;
     // Validate before resizing uploads, writing rows or queuing any federation effects.
+    if (expectedGames !== undefined && (!expectedGames || !isGameCollection(expectedGames.games) || !isGameApps(expectedGames.gameApps))) {
+      return sendError(reply, 400, 'validation_failed', { field: 'expectedGames', reason: 'invalid collection basis' });
+    }
+    if (autoCollectGames !== undefined && typeof autoCollectGames !== 'boolean') {
+      return sendError(reply, 400, 'validation_failed', { field: 'autoCollectGames', reason: 'must be a boolean' });
+    }
     if (cosmetics !== undefined && cosmetics !== null && !isCosmetics(cosmetics)) {
       return sendError(reply, 400, 'cosmetics_invalid');
     }
@@ -240,6 +247,13 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
     const preUpdateUser = db.select().from(schema.users).where(eq(schema.users.id, request.userId)).get();
     if (!preUpdateUser) {
       return sendError(reply, 404, 'user_not_found');
+    }
+
+    if (autoCollectGames !== undefined && preUpdateUser.homeInstance) return sendError(reply, 403, 'profile_managed_by_home');
+    // No awaits between this read/basis check and the write below. The sync
+    // SQLite connection serializes this with WS auto-collection.
+    if (expectedGames !== undefined && (!sameGameCollection(expectedGames.games, readGameCollection(preUpdateUser.cosmetics)) || !sameGameApps(expectedGames.gameApps, readGameApps(preUpdateUser.cosmetics)))) {
+      return sendError(reply, 409, 'game_collection_conflict');
     }
 
     // Write-protection: replicated users cannot update durable profile fields —
@@ -485,6 +499,10 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       (updateData as Record<string, unknown>).showActivity = showActivity ? 1 : 0;
     }
 
+    if (autoCollectGames !== undefined) {
+      (updateData as Record<string, unknown>).autoCollectGames = autoCollectGames ? 1 : 0;
+    }
+
     if (Object.keys(updateData).length === 0 && chosenStatus === undefined) {
       return sendError(reply, 400, 'no_fields_to_update');
     }
@@ -526,6 +544,11 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       }
     }
 
+    if (autoCollectGames === true && preUpdateUser.autoCollectGames !== 1 && preUpdateUser.showActivity === 1 && showActivity !== false && connectionManager.isUserOnline(request.userId)) {
+      try { autoCollectPlayingGames(request.userId, connectionManager.getUserStatus(request.userId), connectionManager.getUserActivities(request.userId)); }
+      catch { console.warn('[users] auto collect games failed'); }
+    }
+
     // Clean up old avatar/banner files that were replaced
     if (avatar !== undefined && oldAvatar && oldAvatar !== (avatar || null) && !oldAvatar.startsWith('http')) {
       deleteUploadFile(oldAvatar);
@@ -563,6 +586,9 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
 
     // Broadcast user_updated for profile field changes
     if (hasProfileChange) broadcastUserUpdated(sanitized);
+    else if (updatedUser.autoCollectGames !== preUpdateUser.autoCollectGames) {
+      connectionManager.sendToUser(request.userId, { type: 'user_updated', user: sanitized });
+    }
 
     // S2S profile relay: queue profile_update to all peers when durable fields actually changed
     if (hasDurableChange && !preUpdateUser.homeInstance && isFederationRelayEnabled()) {

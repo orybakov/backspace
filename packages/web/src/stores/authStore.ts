@@ -2,8 +2,8 @@ import { useChannelPokeStore } from './channelPokeStore';
 import { useUnreadCountStore } from './unreadCountStore';
 import { useMemo } from 'react';
 import { create } from 'zustand';
-import { isChosenUserStatus, type ChosenUserStatus, type FederatedIdentity, type User, type CosmeticsUpdate, type ProfileStyle } from '@backspace/shared';
-import { api } from '../api/client';
+import { isChosenUserStatus, type ChosenUserStatus, type FederatedIdentity, type User, type UpdateUserRequest } from '@backspace/shared';
+import { api, HttpError } from '../api/client';
 import { useChatStore } from './chatStore';
 import { useSpaceStore } from './spaceStore';
 import { useSocialStore } from './socialStore';
@@ -45,7 +45,7 @@ interface AuthState {
   register: (username: string, password: string, displayName?: string, avatarColor?: string) => Promise<void>;
   logout: () => void;
   loadUser: () => Promise<void>;
-  updateProfile: (data: { displayName?: string; avatar?: string; banner?: string; accentColor?: string; avatarColor?: string; bio?: string; customStatus?: string; status?: ChosenUserStatus; cosmetics?: CosmeticsUpdate | null; profileStyle?: ProfileStyle | null }) => Promise<void>;
+  updateProfile: (data: UpdateUserRequest) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   deleteAccount: (password: string, username: string) => Promise<void>;
   setUser: (user: User) => void;
@@ -270,6 +270,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   updateProfile: async (data) => {
+    const account = get().user?.id;
+    const token = get().token;
+    const applyResponse = (user: User) => {
+      const current = get().user;
+      if (!current || current.id !== account || user.id !== account || get().token !== token) return;
+      if ((current.profileUpdatedAt ?? 0) > (user.profileUpdatedAt ?? 0)) return;
+      set({ user });
+    };
     try {
       // The status goes to the account that owns the choice: this session's
       // own instance, or the true home when this session is a replicated row
@@ -285,9 +293,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const pageUpdate = authority?.kind === 'trueHome' ? profile : data;
       if (Object.keys(pageUpdate).length > 0) {
         const user = await api.users.update(pageUpdate);
-        set({ user });
+        applyResponse(user);
       }
     } catch (err) {
+      if (err instanceof HttpError && err.code === 'game_collection_conflict') {
+        try { applyResponse(await api.users.me()); } catch { /* Keep the draft and original conflict error. */ }
+      }
       set({ error: err instanceof Error ? err.message : 'Update failed' });
       throw err;
     }

@@ -17,6 +17,7 @@ import { sanitizeUser } from '../utils/sanitize.js';
 import { collectProfileBroadcastTargetIds } from '../utils/userDeletion.js';
 import { applyChosenStatus } from './presence.js';
 import { presenceUpdateFor, validateActivities } from './presenceEvent.js';
+import { autoCollectPlayingGames } from './autoCollectGames.js';
 import { deleteAttachmentFiles } from '../utils/fileCleanup.js';
 import { resolveEmbeds, reResolveEmbeds, embedRowToEmbed } from '../utils/embedResolver.js';
 import { appendMutationLog, dmMessageFederationRef, dmMessageMutationTarget, queueOutboxEvent, queueDmRelay, queueDmMessageDeleteRelay, getGroupDmTargetOrigins, sendCallRelay, sendTypingRelay, queueReadStateRelay } from '../utils/federationOutbox.js';
@@ -491,13 +492,19 @@ function handleActivityUpdate(event: Record<string, unknown>, userId: string): v
     return;
   }
 
-  connectionManager.setUserActivities(userId, activities);
   const status = connectionManager.getUserStatus(userId);
+  if (!['online', 'idle', 'dnd'].includes(status)) return;
+  connectionManager.setUserActivities(userId, activities);
 
   const payload = presenceUpdateFor(userId, status, activities);
   const targets = collectProfileBroadcastTargetIds(userId);
   for (const uid of targets) connectionManager.sendToUser(uid, payload);
   connectionManager.sendToUser(userId, payload);
+
+  // Optional durable profile update, independent of normal presence delivery.
+  try { autoCollectPlayingGames(userId, status, activities); } catch {
+    console.warn('[ws] auto collect games failed');
+  }
 
   // S2S: broadcast to peers (activities + current status); see queueOutboxEvent.
   void import('../utils/federationPresence.js').then(({ queuePresenceRelay }) => {

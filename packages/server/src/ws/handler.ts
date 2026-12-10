@@ -1,3 +1,4 @@
+import { forgetCollectedGameSession } from './autoCollectGames.js';
 import { readSpaceTag } from '@backspace/shared';
 import { listSpaceStickers } from '../utils/stickerAssets.js';
 import { listSpaceEmojis } from '../utils/emojiAssets.js';
@@ -371,6 +372,7 @@ class ConnectionManager implements ReplicaSessionHost {
     this.userShowActivity.delete(userId);
     this.userStatuses.delete(userId);
     this.lastActivityUpdate.delete(userId);
+    forgetCollectedGameSession(userId);
     // userSpaces is re-populated on the next connect via setUserSpaces.
     this.userSpaces.delete(userId);
     this.userRateLimiters.delete(userId);
@@ -421,6 +423,7 @@ class ConnectionManager implements ReplicaSessionHost {
   }
 
   setUserStatus(userId: string, status: string): void {
+    if (!['online', 'idle', 'dnd'].includes(status)) this.clearUserActivities(userId);
     this.userStatuses.set(userId, status);
   }
 
@@ -1378,6 +1381,7 @@ class ConnectionManager implements ReplicaSessionHost {
     this.userShowActivity.delete(userId);
     this.userStatuses.delete(userId);
     this.lastActivityUpdate.delete(userId);
+    forgetCollectedGameSession(userId);
 
     // Close all WebSocket connections
     const connections = this.connections.get(userId);

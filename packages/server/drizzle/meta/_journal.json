@@ -260,6 +260,13 @@
       "when": 1796851756261,
       "tag": "0036_space_server_tag",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1796893472669,
+      "tag": "0037_auto_collect_games",
+      "breakpoints": true
     }
   ]
 }

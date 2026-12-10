@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PROFILE_STYLE, type User } from '@backspace/shared';
 import { AccountPanel } from './AccountPanel';
-import { api } from '../../../api/client';
+import { api, HttpError } from '../../../api/client';
 import { useAuthStore } from '../../../stores/authStore';
 vi.mock('../../../audio/AudioManager', () => ({
   AudioManager: { getInstance: vi.fn(() => ({ setOutputDevice: vi.fn(), setVolume: vi.fn() })) },
@@ -18,6 +18,76 @@ beforeEach(() => { vi.spyOn(api.games, 'search').mockResolvedValue({ games: [] }
 afterEach(() => { cleanup(); vi.restoreAllMocks(); useAuthStore.setState({ user: null }); });
 const aurora = () => within(screen.getByRole('group', { name: 'Background' })).getByRole('button', { name: 'Aurora' });
 describe('real AccountPanel Profile Studio integration', () => {
+  it('hides auto collection for a replica', () => {
+    useAuthStore.setState({ user: { ...user, homeInstance: 'remote.test' } });
+    render(<AccountPanel />);
+    expect(screen.queryByRole('checkbox', { name: 'Automatically collect played games' })).toBeNull();
+  });
+  it('refreshes a conflicting collection and preserves unsaved manual additions', async () => {
+    const latest = { ...user, profileUpdatedAt: 2, cosmetics: { games: ['Auto'] } };
+    vi.spyOn(api.users, 'me').mockResolvedValue(latest);
+    const update = vi.spyOn(api.users, 'update').mockRejectedValueOnce(new HttpError(409, 'Conflict', undefined, 'game_collection_conflict'));
+    render(<AccountPanel />);
+    fireEvent.change(screen.getByLabelText('Game collection'), { target: { value: 'Manual' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('button', { name: 'Remove: Auto' });
+    expect(screen.getByRole('button', { name: 'Remove: Manual' })).toBeInTheDocument();
+    update.mockResolvedValue({ ...latest, profileUpdatedAt: 3, cosmetics: { games: ['Auto', 'Manual'] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(update).toHaveBeenLastCalledWith({ expectedGames: { games: ['Auto'], gameApps: [] }, cosmetics: { games: ['Auto', 'Manual'] } }));
+  });
+  it('does not replace newer websocket games with an older PATCH response', async () => {
+    useAuthStore.setState({ user: { ...user, profileUpdatedAt: 1 } });
+    let finish!: (value: User) => void;
+    vi.spyOn(api.users, 'update').mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    const pending = useAuthStore.getState().updateProfile({ bio: 'Saved' });
+    useAuthStore.getState().setUser({ ...user, profileUpdatedAt: 3, cosmetics: { games: ['Auto'] } });
+    finish({ ...user, profileUpdatedAt: 2, bio: 'Saved' });
+    await pending;
+    expect(useAuthStore.getState().user?.cosmetics?.games).toEqual(['Auto']);
+  });
+  it('stages the default-off auto collection preference, resets, saves, and disables without wiping games', async () => {
+    const update = vi.spyOn(api.users, 'update').mockImplementation(async data => ({ ...useAuthStore.getState().user!, ...data }) as User);
+    render(<AccountPanel />);
+    const checkbox = screen.getByRole('checkbox', { name: 'Automatically collect played games' });
+    expect(checkbox).not.toBeChecked();
+    fireEvent.click(checkbox);
+    expect(update).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset', exact: true }));
+    expect(checkbox).not.toBeChecked();
+    fireEvent.click(checkbox);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ autoCollectGames: true }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
+    fireEvent.click(checkbox);
+    act(() => useAuthStore.getState().setUser({ ...user, autoCollectGames: true, cosmetics: { games: ['Remote Game'] } }));
+    expect(checkbox).not.toBeChecked();
+    expect(screen.getByText('Remote Game')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(update).toHaveBeenLastCalledWith({ autoCollectGames: false }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
+    expect(screen.getByText('Remote Game')).toBeInTheDocument();
+  });
+  it('rebases manual game changes over remote auto additions, preserving artwork and avoiding unrelated collection writes', async () => {
+    const update = vi.spyOn(api.users, 'update').mockImplementation(async data => ({ ...useAuthStore.getState().user!, ...data }) as User);
+    render(<AccountPanel />);
+    const remoteGame = { id: 123456, title: 'Remote Game' };
+    fireEvent.change(screen.getByLabelText('About Me'), { target: { value: 'New bio' } });
+    act(() => useAuthStore.getState().setUser({ ...user, autoCollectGames: true, cosmetics: { games: [remoteGame.title], gameApps: [remoteGame] } }));
+    expect(screen.getByRole('checkbox', { name: 'Automatically collect played games' })).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ bio: 'New bio' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
+    fireEvent.change(screen.getByLabelText('Game collection'), { target: { value: 'Portal 2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    const later = { id: 123457, title: 'Another Remote Game' };
+    act(() => useAuthStore.getState().setUser({ ...useAuthStore.getState().user!, cosmetics: { games: [remoteGame.title, later.title], gameApps: [remoteGame, later] } }));
+    expect(screen.getByRole('button', { name: 'Remove: Portal 2' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Remove: ${later.title}` })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(update).toHaveBeenLastCalledWith({ expectedGames: { games: [remoteGame.title, later.title], gameApps: [remoteGame, later] }, cosmetics: { games: [remoteGame.title, later.title, 'Portal 2'], gameApps: [remoteGame, later, { id: 620, title: 'Portal 2' }] } }));
+  });
   it('adds manual titles, rejects duplicates, and saves only the game list', async () => {
     const update = vi.spyOn(api.users, 'update').mockImplementation(async data => ({ ...user, ...data }) as User);
     render(<AccountPanel />);
@@ -27,11 +97,11 @@ describe('real AccountPanel Profile Studio integration', () => {
     fireEvent.change(input, { target: { value: 'portal 2' } });
     expect(screen.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(update).toHaveBeenCalledWith({ cosmetics: { games: ['Portal 2'], gameApps: [{ id: 620, title: 'Portal 2' }] } }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ expectedGames: { games: [], gameApps: [] }, cosmetics: { games: ['Portal 2'], gameApps: [{ id: 620, title: 'Portal 2' }] } }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Remove: Portal 2' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(update).toHaveBeenLastCalledWith({ cosmetics: { games: [], gameApps: [] } }));
+    await waitFor(() => expect(update).toHaveBeenLastCalledWith({ expectedGames: { games: ['Portal 2'], gameApps: [{ id: 620, title: 'Portal 2' }] }, cosmetics: { games: [], gameApps: [] } }));
   });
   it('selects and persists a debounced out-of-catalog result and discards stale requests on account switch', async () => {
     const game = { id: 1234567, title: 'Outside the catalog' };
@@ -46,7 +116,7 @@ describe('real AccountPanel Profile Studio integration', () => {
     expect(search).toHaveBeenCalledExactlyOnceWith('Outside');
     expect(document.querySelector(`img[src="/api/games/art/${game.id}"]`)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(update).toHaveBeenCalledWith({ cosmetics: { games: [game.title], gameApps: [game] } }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ expectedGames: { games: [], gameApps: [] }, cosmetics: { games: [game.title], gameApps: [game] } }));
     let release!: (value: { games: typeof game[] }) => void;
     search.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
     fireEvent.change(input, { target: { value: 'Other' } });

@@ -63,7 +63,10 @@
   "profile": {
     "games": {
       "title": "Spielesammlung",
-      "hint": "Suche nach einem Titel und wähle ein Spiel mit Bild oder füge einen eigenen Titel hinzu. Bis zu {{max}} Spiele im öffentlichen Profil."
+      "hint": "Suche nach einem Titel und wähle ein Spiel mit Bild oder füge einen eigenen Titel hinzu. Bis zu {{max}} Spiele im öffentlichen Profil.",
+      "autoCollect": "Gespielte Spiele automatisch sammeln",
+      "autoCollectHint": "Nur Spiele, die in deiner Aktivität als „Spielt“ angezeigt werden, werden nach dem Beenden deiner öffentlichen Sammlung hinzugefügt. Maximal {{max}} Spiele; bestehende Spiele werden nicht verdrängt. Wenn du dies deaktivierst, werden keine weiteren Spiele hinzugefügt, gespeicherte Spiele bleiben erhalten.",
+      "concurrentLimit": "Die Sammlung wurde während der Bearbeitung geändert. Entferne Spiele, bis höchstens {{max}} übrig sind."
     },
     "tabs": {
       "about": "Info",

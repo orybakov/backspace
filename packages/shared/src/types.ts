@@ -4,7 +4,7 @@ export * from './spaceTag.js';
 import type { SpaceTag } from './spaceTag.js';
 import type { SpaceSticker } from './stickers.js';
 import type { SpaceEmoji } from './emojis.js';
-import type { Cosmetics, CosmeticsUpdate } from './cosmetics.js';
+import type { Cosmetics, CosmeticsUpdate, GameApp } from './cosmetics.js';
 import type { ProfileStyle } from './profileStyle.js';
 import type { ErrorCode, ErrorDetails } from './errors.js';
 
@@ -40,6 +40,8 @@ export interface User {
   homeUserId: string | null;
   replicatedInstances: ReplicatedInstance[];
   showActivity?: boolean;
+  /** Private preference; returned only to the user themself. */
+  autoCollectGames?: boolean;
   /** Self-view only: this federated account's home instance was reset/lost — it now operates as a sovereign local account (detach spec). */
   federationHomeOrphaned?: boolean;
   /**
@@ -925,6 +927,8 @@ export interface UpdateUserRequest {
   bio?: string;
   profileStyle?: ProfileStyle | null;
   cosmetics?: CosmeticsUpdate | null;
+  /** Optional compare-and-set basis for manual collection edits. */
+  expectedGames?: { games: string[]; gameApps: GameApp[] };
   customStatus?: string;
   status?: ChosenUserStatus;
   replicatedInstances?: ReplicatedInstance[];
@@ -932,6 +936,8 @@ export interface UpdateUserRequest {
   profileUpdatedAt?: number;
   discoverable?: boolean;
   showActivity?: boolean;
+  /** Private preference; returned only to the user themself. */
+  autoCollectGames?: boolean;
 }
 
 export interface UpdateMemberRequest {

@@ -37,6 +37,8 @@ vi.mock('../ws/handler.js', () => ({
     sendToDmMembers: vi.fn(),
     setUserShowActivity: vi.fn(),
     clearUserActivities: vi.fn(),
+    isUserOnline: vi.fn(() => false),
+    getUserActivities: vi.fn(() => []),
     getUserStatus: vi.fn(() => 'online'),
     forceDisconnectUser: vi.fn(),
   },
@@ -338,5 +340,73 @@ describe('sanitizeUser — federationHomeOrphaned is self-view only', () => {
     const deletedRow = testDb.select().from(schema.users).where(eq(schema.users.id, DETACHED_ID)).get()!;
     const self = sanitizeUser(deletedRow, true);
     expect('federationHomeOrphaned' in self).toBe(false);
+  });
+});
+
+describe('autoCollectGames preference and collection', () => {
+  const row = () => testDb.select().from(schema.users).where(eq(schema.users.id, DETACHED_ID)).get()!;
+  const patch = (payload: object) => app.inject({ method: 'PATCH', url: '/api/users/@me', headers: { Authorization: `Bearer ${detachedToken()}` }, payload });
+  it('defaults off, validates, persists and only broadcasts to self', async () => {
+    expect(sanitizeUser(row(), true).autoCollectGames).toBe(false);
+    expect((await patch({ autoCollectGames: 'true' })).statusCode).toBe(400);
+    vi.mocked(connectionManager.sendToUser).mockClear();
+    expect((await patch({ autoCollectGames: true })).json().autoCollectGames).toBe(true);
+    expect(row().autoCollectGames).toBe(1);
+    expect(sanitizeUser(row())).not.toHaveProperty('autoCollectGames');
+    expect(vi.mocked(connectionManager.sendToUser).mock.calls).toEqual([[DETACHED_ID, expect.objectContaining({ type: 'user_updated', user: expect.objectContaining({ autoCollectGames: true }) })]]);
+    expect((await patch({ autoCollectGames: false })).json().autoCollectGames).toBe(false);
+  });
+
+  it('rejects replica toggle, rejects stale collection basis, collects cached visible game on enable', async () => {
+    const replica = await app.inject({ method: 'PATCH', url: '/api/users/@me', headers: { Authorization: `Bearer ${federatedToken()}` }, payload: { autoCollectGames: true } });
+    expect(replica.statusCode).toBe(403);
+    const { forgetCollectedGameSession } = await import('../ws/autoCollectGames.js');
+    forgetCollectedGameSession(DETACHED_ID);
+    testDb.update(schema.users).set({ status: 'online' }).where(eq(schema.users.id, DETACHED_ID)).run();
+    vi.mocked(connectionManager.isUserOnline).mockReturnValueOnce(true);
+    vi.mocked(connectionManager.getUserActivities).mockReturnValueOnce([{ type: 'playing', name: 'Cached' }]);
+    expect((await patch({ autoCollectGames: true })).json().cosmetics.games).toEqual(['Cached']);
+    const stale = await patch({ expectedGames: { games: [], gameApps: [] }, cosmetics: { games: ['Manual'] } });
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json().code).toBe('game_collection_conflict');
+    expect(JSON.parse(row().cosmetics!).games).toEqual(['Cached']);
+    expect((await patch({ expectedGames: { games: ['Cached'], gameApps: [] }, cosmetics: { games: ['Cached', 'Manual'] } })).statusCode).toBe(200);
+  });
+
+  it('collects only eligible new playing names, preserves cosmetics and manual deletion', async () => {
+    const { autoCollectPlayingGames, forgetCollectedGameSession } = await import('../ws/autoCollectGames.js');
+    forgetCollectedGameSession(DETACHED_ID);
+    const game = { type: 'playing' as const, name: 'New Game' };
+    const cosmetics = { sound: 'bell', games: ['Manual'], gameApps: [{ id: 1, title: 'Manual' }] };
+    testDb.update(schema.users).set({ status: 'online', cosmetics: JSON.stringify(cosmetics) }).where(eq(schema.users.id, DETACHED_ID)).run();
+    autoCollectPlayingGames(DETACHED_ID, 'online', [game]);
+    expect(JSON.parse(row().cosmetics!)).toEqual(cosmetics);
+    await patch({ autoCollectGames: true });
+    testDb.update(schema.users).set({ showActivity: 0 }).where(eq(schema.users.id, DETACHED_ID)).run();
+    autoCollectPlayingGames(DETACHED_ID, 'online', [game]);
+    testDb.update(schema.users).set({ showActivity: 1 }).where(eq(schema.users.id, DETACHED_ID)).run();
+    autoCollectPlayingGames(DETACHED_ID, 'offline', [game]);
+    expect(JSON.parse(row().cosmetics!)).toEqual(cosmetics);
+    autoCollectPlayingGames(DETACHED_ID, 'online', [game, { ...game, name: 'NEW GAME' }, { type: 'listening', name: 'Music' }, { ...game, name: 'x'.repeat(61) }]);
+    expect(JSON.parse(row().cosmetics!)).toEqual({ ...cosmetics, games: ['Manual', 'New Game'] });
+    const stamp = row().profileUpdatedAt;
+    autoCollectPlayingGames(DETACHED_ID, 'online', [game]);
+    expect(row().profileUpdatedAt).toBe(stamp);
+    await patch({ cosmetics: { games: ['Manual'] } });
+    autoCollectPlayingGames(DETACHED_ID, 'online', [game]);
+    expect(JSON.parse(row().cosmetics!)).toEqual(cosmetics);
+    autoCollectPlayingGames(DETACHED_ID, 'invisible', []);
+    autoCollectPlayingGames(DETACHED_ID, 'online', [game]);
+    expect(JSON.parse(row().cosmetics!)).toEqual(cosmetics);
+    autoCollectPlayingGames(DETACHED_ID, 'online', []);
+    autoCollectPlayingGames(DETACHED_ID, 'online', [game]);
+    expect(JSON.parse(row().cosmetics!).games).toEqual(['Manual', 'New Game']);
+    testDb.update(schema.users).set({ status: 'online', autoCollectGames: 1 }).where(eq(schema.users.id, FEDERATED_ID)).run();
+    autoCollectPlayingGames(FEDERATED_ID, 'online', [game]);
+    expect(testDb.select().from(schema.users).where(eq(schema.users.id, FEDERATED_ID)).get()!.cosmetics).toBeNull();
+    await patch({ cosmetics: { games: Array.from({ length: 10 }, (_, i) => `Game ${i}`) } });
+    const full = row().cosmetics;
+    autoCollectPlayingGames(DETACHED_ID, 'online', [{ ...game, name: 'Overflow' }]);
+    expect(row().cosmetics).toBe(full);
   });
 });

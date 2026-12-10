@@ -12,6 +12,7 @@ export function broadcastUserUpdated(sanitized: User): void {
   const event = { type: 'user_updated' as const, user: sanitized };
   const publicUser = { ...sanitized };
   delete publicUser.showActivity;
+  delete publicUser.autoCollectGames;
   delete publicUser.federationHomeOrphaned;
   delete publicUser.detachedHomeInstance;
   const publicEvent = { ...event, user: publicUser };

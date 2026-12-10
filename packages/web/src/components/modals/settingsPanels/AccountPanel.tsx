@@ -25,6 +25,27 @@ import { NewBadge, useNewFeature } from '../../ui/NewBadge';
 
 const BIO_MAX_LENGTH = 190;
 
+type CollectionDraft = { owner: string | undefined; before: string[]; games: string[]; gameApps: GameApp[] };
+
+// Apply only explicit local additions/removals to the current canonical list.
+// A remote auto-add must not be lost when the editor is open, even if it has
+// a pending manual edit. An overfull merged list requires an explicit choice.
+function collectionFor(user: User | null, draft: CollectionDraft | null) {
+  const games = readGameCollection(user?.cosmetics);
+  const gameApps = readGameApps(user?.cosmetics);
+  if (!draft || draft.owner !== user?.id) return { games, gameApps };
+  const kept = games.filter(title => !draft.before.includes(title) || draft.games.includes(title));
+  const apps = gameApps.filter(app => kept.includes(app.title));
+  for (const title of draft.games) {
+    if (draft.before.includes(title)) continue;
+    const app = draft.gameApps.find(game => game.title === title);
+    if (kept.some(game => game.toLowerCase() === title.toLowerCase()) || (app && apps.some(game => game.id === app.id))) continue;
+    kept.push(title);
+    if (app) apps.push(app);
+  }
+  return { games: kept, gameApps: apps };
+}
+
 export function AccountPanel() {
   const { t } = useTranslation(['settings', 'common', 'social']);
   const user = useAuthStore((s) => s.user);
@@ -42,9 +63,11 @@ export function AccountPanel() {
   const [customHex, setCustomHex] = useState(user?.accentColor ?? '');
   const [profileStyle, setProfileStyle] = useState<ProfileStyle | null>(user?.profileStyle ?? null);
   const [card, setCard] = useState<CardStyle>(() => readCardStyle(user?.cosmetics));
-  const [games, setGames] = useState(() => readGameCollection(user?.cosmetics));
+  const [autoCollectGames, setAutoCollectGames] = useState(user?.autoCollectGames ?? false);
+  const [collectionDraft, setCollectionDraft] = useState<CollectionDraft | null>(null);
+  const { games, gameApps } = collectionFor(user, collectionDraft);
+  const editCollection = (games: string[], gameApps: GameApp[]) => setCollectionDraft({ owner: user?.id, before: readGameCollection(user?.cosmetics), games, gameApps });
   const [gameTitle, setGameTitle] = useState('');
-  const [gameApps, setGameApps] = useState(() => readGameApps(user?.cosmetics));
   const [remoteGames, setRemoteGames] = useState<{ query: string; owner: string; games: GameApp[] } | null>(null);
   const query = gameTitle.trim();
   const owner = user?.id;
@@ -107,8 +130,8 @@ export function AccountPanel() {
     setAvatarColorState(draft => changedAccount || draft === (previous?.avatarColor ?? null) ? user.avatarColor ?? null : draft);
     setCustomHex(draft => changedAccount || draft === (previous?.accentColor ?? '') ? user.accentColor ?? '' : draft);
     setProfileStyle(draft => changedAccount || sameProfileStyle(draft, previous?.profileStyle) ? user.profileStyle ?? null : draft);
-    setGames(draft => changedAccount || sameGameCollection(draft, readGameCollection(previous?.cosmetics)) ? readGameCollection(user.cosmetics) : draft);
-    setGameApps(draft => changedAccount || sameGameApps(draft, readGameApps(previous?.cosmetics)) ? readGameApps(user.cosmetics) : draft);
+    setAutoCollectGames(draft => changedAccount || draft === (previous?.autoCollectGames ?? false) ? user.autoCollectGames ?? false : draft);
+    if (changedAccount) setCollectionDraft(null);
     if (changedAccount) { setGameTitle(''); setRemoteGames(null); }
     // Per field: a colour changed in another tab is adopted while a font edit here survives.
     setCard(draft => {
@@ -214,6 +237,7 @@ export function AccountPanel() {
     customStatus !== (user.customStatus ?? '') ||
     status !== savedStatus ||
     bio !== (user.bio ?? '') ||
+    (!user.homeInstance && autoCollectGames !== (user.autoCollectGames ?? false)) ||
     accentColor !== (user.accentColor ?? null) ||
     avatarColorState !== (user.avatarColor ?? null) ||
     avatarFilename !== null ||
@@ -359,6 +383,7 @@ export function AccountPanel() {
       if (customStatus !== (user.customStatus ?? '')) updates.customStatus = customStatus.trim();
       if (status !== savedStatus) updates.status = status;
       if (bio !== (user.bio ?? '')) updates.bio = bio.trim();
+      if (!user.homeInstance && autoCollectGames !== (user.autoCollectGames ?? false)) updates.autoCollectGames = autoCollectGames;
       if (accentColor !== (user.accentColor ?? null)) updates.accentColor = accentColor ?? '';
       if (avatarColorState !== (user.avatarColor ?? null)) updates.avatarColor = avatarColorState ?? '';
       if (avatarFilename !== null) updates.avatar = avatarFilename;
@@ -374,8 +399,13 @@ export function AccountPanel() {
         for (const key of CARD_STYLE_KEYS) if (card[key] !== savedCard[key]) update[key] = card[key] ?? null;
         updates.cosmetics = update as CosmeticsUpdate;
       }
-      if (!sameGameCollection(games, readGameCollection(user.cosmetics)) || !sameGameApps(gameApps, readGameApps(user.cosmetics))) {
-        updates.cosmetics = { ...updates.cosmetics, games, ...(gameApps.length || readGameApps(user.cosmetics).length ? { gameApps } : {}) };
+      const latest = useAuthStore.getState().user;
+      if (latest?.id !== user.id) return;
+      const collection = collectionFor(latest, collectionDraft);
+      if (!isGameCollection(collection.games)) { setError(t('social:profile.games.concurrentLimit', { max: GAME_COLLECTION_MAX })); return; }
+      if (!sameGameCollection(collection.games, readGameCollection(latest.cosmetics)) || !sameGameApps(collection.gameApps, readGameApps(latest.cosmetics))) {
+        updates.expectedGames = { games: readGameCollection(latest.cosmetics), gameApps: readGameApps(latest.cosmetics) };
+        updates.cosmetics = { ...updates.cosmetics, games: collection.games, ...(collection.gameApps.length || readGameApps(latest.cosmetics).length ? { gameApps: collection.gameApps } : {}) };
       }
       await updateProfile(updates);
       const saved = useAuthStore.getState().user;
@@ -385,6 +415,8 @@ export function AccountPanel() {
         setDisplayName(draft => draft === displayName ? saved.displayName ?? '' : draft);
         setCustomStatus(draft => draft === customStatus ? saved.customStatus ?? '' : draft);
         setBio(draft => draft === bio ? saved.bio ?? '' : draft);
+        setAutoCollectGames(draft => draft === autoCollectGames ? saved.autoCollectGames ?? false : draft);
+        setCollectionDraft(draft => draft === collectionDraft ? null : draft);
       }
       addToast(t('settings:account.save.updated'), 'success', 2000);
     } catch (err) {
@@ -423,8 +455,8 @@ export function AccountPanel() {
   const handleReset = () => {
     setProfileStyle(user.profileStyle ?? null);
     setCard(readCardStyle(user.cosmetics));
-    setGames(readGameCollection(user.cosmetics));
-    setGameApps(readGameApps(user.cosmetics));
+    setCollectionDraft(null);
+    setAutoCollectGames(user.autoCollectGames ?? false);
     setGameTitle('');
     setDisplayName(user.displayName ?? '');
     setCustomStatus(user.customStatus ?? '');
@@ -799,23 +831,30 @@ export function AccountPanel() {
       <section className="rounded-lg bg-white/[0.03] border border-white/[0.04] p-3.5 space-y-2">
         <label htmlFor="account-game-title" className="block text-sm font-semibold">{t('social:profile.games.title')}</label>
         <p className="text-xs text-txt-secondary">{t('social:profile.games.hint', { max: GAME_COLLECTION_MAX, length: GAME_TITLE_MAX })}</p>
+        {!user.homeInstance && <>
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input type="checkbox" className="accent-accent-primary" checked={autoCollectGames} aria-describedby="account-auto-games-hint" onChange={event => setAutoCollectGames(event.target.checked)} />
+          {t('social:profile.games.autoCollect')}
+        </label>
+        <p id="account-auto-games-hint" className="text-xs text-txt-secondary">{t('social:profile.games.autoCollectHint', { max: GAME_COLLECTION_MAX })}</p>
+        </>}
+        {games.length > GAME_COLLECTION_MAX && <p role="alert" className="text-xs text-txt-danger">{t('social:profile.games.concurrentLimit', { max: GAME_COLLECTION_MAX })}</p>}
         <ul className="space-y-1">
           {games.map(title => <li key={title} className="flex items-center gap-2">
             <GameArt title={title} id={gameApps.find(game => game.title === title)?.id} /><span className="flex-1 break-all text-sm">{title}</span>
-            <button type="button" className="text-xs text-txt-secondary hover:text-txt-primary" aria-label={`${t('common:actions.remove')}: ${title}`} onClick={() => { setGames(current => current.filter(game => game !== title)); setGameApps(current => current.filter(game => game.title !== title)); }}>{t('common:actions.remove')}</button>
+            <button type="button" className="text-xs text-txt-secondary hover:text-txt-primary" aria-label={`${t('common:actions.remove')}: ${title}`} onClick={() => { editCollection(games.filter(game => game !== title), gameApps.filter(game => game.title !== title)); }}>{t('common:actions.remove')}</button>
           </li>)}
         </ul>
         <form className="flex gap-2" onSubmit={event => {
           event.preventDefault();
-          if (canAddGame) { setGames(nextGames); if (match) setGameApps(current => [...current, { id: match.id, title: match.title }]); setGameTitle(''); }
+          if (canAddGame) { editCollection(nextGames, match ? [...gameApps, { id: match.id, title: match.title }] : gameApps); setGameTitle(''); }
         }}>
           <input id="account-game-title" className="input-standard flex-1 min-w-0" value={gameTitle} maxLength={GAME_TITLE_MAX} disabled={games.length >= GAME_COLLECTION_MAX} onChange={event => setGameTitle(event.target.value)} />
           <button type="submit" className="px-3 rounded bg-accent-primary text-white disabled:opacity-40" disabled={!canAddGame}>{t('common:actions.add')}</button>
         </form>
         {games.length < GAME_COLLECTION_MAX && options.map(game => (
           <button key={game.id} type="button" className="flex items-center gap-2 w-full text-left rounded px-2 py-1 hover:bg-white/10 focus-visible:outline" onClick={() => {
-            setGames(current => [...current, game.title]);
-            setGameApps(current => [...current, { id: game.id, title: game.title }]);
+            editCollection([...games, game.title], [...gameApps, { id: game.id, title: game.title }]);
             setGameTitle('');
           }}><GameArt title={game.title} id={game.id} /><span>{game.title}</span></button>
         ))}
@@ -943,7 +982,7 @@ export function AccountPanel() {
               </button>
               <button
                 onClick={handleSave}
-                disabled={isLoading || uploadingAvatar || uploadingBanner}
+                disabled={isLoading || uploadingAvatar || uploadingBanner || games.length > GAME_COLLECTION_MAX}
                 className="px-3 py-1.5 bg-accent-primary hover:bg-accent-primary/80 text-white text-sm font-medium rounded-full transition-colors disabled:opacity-50"
               >
                 {isLoading ? t('common:states.saving') : t('common:actions.save')}

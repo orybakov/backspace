@@ -237,5 +237,6 @@
   "emoji_limit_reached": "Dieser Space hat das Limit von {{max}} Emojis erreicht.",
   "emoji_not_found": "Dieses Emoji gibt es nicht mehr.",
   "tag_invalid": "Du kannst nur das Tag eines Space tragen, in dem du Mitglied bist, und dieser Space muss ein Tag haben.",
-  "space_tag_invalid": "Ein Space-Tag besteht aus 2 bis 4 Buchstaben oder Ziffern mit Symbol und Farbe aus der Liste."
+  "space_tag_invalid": "Ein Space-Tag besteht aus 2 bis 4 Buchstaben oder Ziffern mit Symbol und Farbe aus der Liste.",
+  "game_collection_conflict": "Die Spielesammlung wurde geändert. Prüfe die aktualisierte Liste und speichere erneut."
 }
