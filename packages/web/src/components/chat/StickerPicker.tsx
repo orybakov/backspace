@@ -144,7 +144,7 @@ export function StickerPicker({ onSelect, mobile = false }: { onSelect: (token: 
             </button>
           </div>
         </div>
-        <p className="px-4 pb-3 text-xs text-txt-tertiary">{t(managing ? 'stickers.manageHint' : full ? 'stickers.full' : 'stickers.collectionHint')}</p>
+        {(!mobile || managing || full) && <p className="px-4 pb-3 text-xs text-txt-tertiary">{t(managing ? 'stickers.manageHint' : full ? 'stickers.full' : 'stickers.collectionHint')}</p>}
         {(items.length > 0 || sections.length > 0) && <div className="relative mx-4 mb-3 flex shrink-0 items-center">
           <svg className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-txt-tertiary" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <circle cx="11" cy="11" r="8" /><path d="m21 21-4.35-4.35" />
@@ -191,7 +191,7 @@ export function StickerPicker({ onSelect, mobile = false }: { onSelect: (token: 
           </section>)}
           {!loading && visible.length === 0 && (managing || !sections.some(section => section.items.length)) && <StickerGrid items={[]} noMatches managing={false} removing={null} onSelect={onSelect} onRename={() => {}} onRemove={() => {}} />}
         </div>}
-        <div className="shrink-0 border-t border-border-soft px-4 py-2.5 text-[11px] text-txt-tertiary">{t('stickers.limits')}</div>
+        {!mobile && <div className="shrink-0 border-t border-border-soft px-4 py-2.5 text-[11px] text-txt-tertiary">{t('stickers.limits')}</div>}
       </>}
     </div>
   );

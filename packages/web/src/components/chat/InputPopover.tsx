@@ -28,7 +28,7 @@ interface SharedTabProps {
   onTabChange: (tab: InputPopoverTab) => void;
 }
 
-function TabBar({ activeTab, availableTabs, onTabChange }: SharedTabProps) {
+function TabBar({ activeTab, availableTabs, onTabChange, mobile = false }: SharedTabProps & { mobile?: boolean }) {
   if (availableTabs.length <= 1) return null;
   return (
     <div className="flex items-center gap-0.5 px-2 pt-2 pb-1">
@@ -41,7 +41,7 @@ function TabBar({ activeTab, availableTabs, onTabChange }: SharedTabProps) {
             title={t.label}
             aria-label={t.label}
             aria-pressed={activeTab === t.key}
-            className={`flex items-center justify-center rounded-md font-medium transition-colors px-3 py-1 text-[13px] ${
+            className={`${mobile ? 'min-h-11 flex-1' : ''} flex items-center justify-center rounded-md font-medium transition-colors px-3 py-1 text-[13px] ${
               activeTab === t.key
                 ? 'bg-interactive-selected text-txt-primary'
                 : 'text-txt-secondary hover:text-txt-primary hover:bg-interactive-hover'
@@ -167,7 +167,7 @@ function MobileSheet({
   return (
     <MobilePickerSheet
       onClose={onClose}
-      header={<TabBar activeTab={activeTab} availableTabs={availableTabs} onTabChange={onTabChange} />}
+      header={<TabBar mobile activeTab={activeTab} availableTabs={availableTabs} onTabChange={onTabChange} />}
     >
       {activeTab === 'emoji' && <EmojiPicker stickers={false} onEmojiSelect={onEmojiSelect} onClose={onClose} mobile />}
       {activeTab === 'sticker' && <StickerPicker onSelect={onGifSelect} mobile />}

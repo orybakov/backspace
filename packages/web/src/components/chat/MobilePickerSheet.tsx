@@ -15,7 +15,7 @@ interface MobilePickerSheetProps {
 
 /**
  * A picker on a phone: a bottom sheet over a dimmed backdrop. It spans the
- * viewport's width and at most 60% of its height, sits above the soft
+ * viewport's width and a bounded portion of its height, sits above the soft
  * keyboard and the home indicator, and closes on a tap on the backdrop, on
  * Escape (after any form open inside the picker, see `pickerEscape.tsx`), or
  * on a drag down from its handle. Used by the composer's emoji and GIF picker
@@ -55,7 +55,8 @@ export function MobilePickerSheet({ onClose, header, label, children }: MobilePi
           // just above the keyboard naturally.
           bottom: 'var(--keyboard-inset)',
           paddingBottom: 'var(--safe-bottom)',
-          maxHeight: 'min(calc(60*var(--app-dvh)), calc(60*var(--app-vh)))',
+          height: 'min(640px, calc(80 * var(--app-dvh)))',
+          maxHeight: 'calc(100 * var(--app-dvh) - var(--keyboard-inset) - var(--safe-top) - 8px)',
           ...sheetStyle,
         }}
         onMouseDown={(e) => e.stopPropagation()}
