@@ -140,6 +140,15 @@ describe('OverviewPanel ownership transfer candidates', () => {
   });
 });
 
+it('keeps an edited tag when a refreshed space has the same saved tag', () => {
+  const serverTag = { text: 'OLD', badge: 'star', color: 'slate' } as const;
+  useSpaceStore.setState({ spaces: [{ ...space, serverTag }] });
+  renderPanel();
+  fireEvent.change(screen.getByLabelText('Tag text'), { target: { value: 'NEW' } });
+  act(() => useSpaceStore.setState({ spaces: [{ ...space, serverTag: { ...serverTag } }] }));
+  expect(screen.getByLabelText('Tag text')).toHaveValue('NEW');
+});
+
 it('allows the owner to save a normalized tag and clear it', async () => {
   const original = useSpaceStore.getState().updateSpace;
   const update = vi.fn().mockResolvedValue(undefined);

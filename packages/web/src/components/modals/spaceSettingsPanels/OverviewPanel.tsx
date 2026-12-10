@@ -59,7 +59,13 @@ export function OverviewPanel({ spaceId }: OverviewPanelProps) {
   const [avatarColorState, setAvatarColorState] = useState<AvatarColor | null>(space?.avatarColor ?? null);
 
   const [tag, setTag] = useState<SpaceTag | null>(space?.serverTag ?? null);
-  useEffect(() => setTag(space?.serverTag ?? null), [spaceId, space?.serverTag]);
+  const savedTagText = space?.serverTag?.text;
+  const savedTagBadge = space?.serverTag?.badge;
+  const savedTagColor = space?.serverTag?.color;
+  useEffect(() => {
+    setTag(savedTagText && savedTagBadge && savedTagColor
+      ? { text: savedTagText, badge: savedTagBadge, color: savedTagColor } : null);
+  }, [spaceId, savedTagText, savedTagBadge, savedTagColor]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);

@@ -81,6 +81,18 @@ afterEach(() => {
 });
 
 describe('a member who receives roles without bits', () => {
+  it('keeps the configured tag on join and reconnect, and honors an explicit clear', () => {
+    const serverTag = { text: 'DEV', badge: 'crown', color: 'lime' } as const;
+    const joined = space([EVERYONE], { serverTag });
+    const store = useSpaceStore.getState();
+    const currentTag = () => useSpaceStore.getState().spaces.find(s => s.id === SPACE_ID)?.serverTag;
+    store.addSpaceFromReady('', joined);
+    expect(currentTag()).toEqual(serverTag);
+    store.populateFromReady('', [joined]);
+    expect(currentTag()).toEqual(serverTag);
+    store.populateFromReady('', [{ ...joined, serverTag: null }]);
+    expect(currentTag()).toBeNull();
+  });
   it('reads the space and channel permissions from a ready payload without role bits', () => {
     useSpaceStore.getState().populateFromReady('', [space([EVERYONE, VIP, MODS])]);
     const state = useSpaceStore.getState();
