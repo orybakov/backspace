@@ -2,6 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { activeHomeNavItem } from './homeNav';
 
 describe('activeHomeNavItem', () => {
+  it('selects Shop even with a lingering channel', () => {
+    expect(activeHomeNavItem('/shop', null)).toBe('shop');
+    expect(activeHomeNavItem('/shop', 'channel-1')).toBe('shop');
+  });
+
   it('selects Explore on /explore', () => {
     expect(activeHomeNavItem('/explore', null)).toBe('explore');
   });

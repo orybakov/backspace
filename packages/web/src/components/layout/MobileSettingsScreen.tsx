@@ -2,7 +2,6 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUIStore } from '../../stores/uiStore';
 import { useAuthStore } from '../../stores/authStore';
-import { CollectiblesPanel } from '../modals/settingsPanels/CollectiblesPanel';
 import {
   AccountPanel,
   AppearancePanel,
@@ -25,7 +24,6 @@ interface MobileSettingsScreenProps {
 }
 
 type PanelTitleKey =
-  | 'settings:collectibles.title'
   | 'settings:nav.tabs.account'
   | 'settings:nav.tabs.appearance'
   | 'settings:nav.tabs.voice'
@@ -46,7 +44,6 @@ const panelConfig: Record<
   { titleKey: PanelTitleKey; body: (user: ReturnType<typeof useAuthStore.getState>['user']) => React.ReactNode }
 > = {
   account: { titleKey: 'settings:nav.tabs.account', body: () => <AccountPanel /> },
-  collectibles: { titleKey: 'settings:collectibles.title', body: (user) => user && <CollectiblesPanel key={user.id} user={user} /> },
   appearance: { titleKey: 'settings:nav.tabs.appearance', body: () => <AppearancePanel /> },
   voice: { titleKey: 'settings:nav.tabs.voice', body: () => <VoicePanel /> },
   privacy: { titleKey: 'settings:nav.tabs.privacy', body: () => <PrivacyPanel /> },
@@ -135,7 +132,6 @@ export function MobileSettingsScreen({ initialPanel }: MobileSettingsScreenProps
   // binding that can never fire.
   const sections = [
     { id: 'account', label: t('settings:nav.tabs.account') },
-    { id: 'collectibles', label: t('settings:collectibles.title') },
     { id: 'appearance', label: t('settings:nav.tabs.appearance') },
     { id: 'voice', label: t('settings:nav.tabs.voice') },
     { id: 'privacy', label: t('settings:nav.tabs.privacy') },

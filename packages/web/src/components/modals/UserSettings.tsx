@@ -7,7 +7,6 @@ import { api } from '../../api/client';
 import type { InstanceInfoResponse } from '@backspace/shared';
 import { useUIStore } from '../../stores/uiStore';
 import { useAuthStore } from '../../stores/authStore';
-import { CollectiblesPanel } from './settingsPanels/CollectiblesPanel';
 import {
   AccountPanel,
   AppearancePanel,
@@ -33,7 +32,6 @@ import { HiButton } from '../telemetry/answers/HiButton';
  * missing from another. `admin` tabs are shown and reachable only for admins.
  */
 const USER_SETTINGS_TABS = [
-  { id: 'collectibles', group: 'user', label: 'settings:collectibles.title' },
   { id: 'account', group: 'user', label: 'settings:nav.tabs.account' },
   { id: 'appearance', group: 'user', label: 'settings:nav.tabs.appearance' },
   { id: 'voice', group: 'user', label: 'settings:nav.tabs.voice' },
@@ -145,7 +143,7 @@ export function UserSettingsModal() {
   // opens straight on its content.
   useEffect(() => {
     if (isOpen) {
-      const requested = modalData.tab;
+      const requested = modalData.tab === 'collectibles' ? 'account' : modalData.tab;
       const deepLinked = isUserSettingsTab(requested) && tabVisible(requested, isAdmin === true);
       setTab(deepLinked ? requested : 'account');
       setMobileView(deepLinked ? 'content' : 'tabs');
@@ -204,7 +202,6 @@ export function UserSettingsModal() {
 
   const panels: Record<UserSettingsTab, () => ReactNode> = {
     account: () => <AccountPanel />,
-    collectibles: () => user && <CollectiblesPanel key={user.id} user={user} />,
     appearance: () => <AppearancePanel />,
     voice: () => <VoicePanel />,
     privacy: () => <PrivacyPanel />,

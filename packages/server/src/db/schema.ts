@@ -77,6 +77,23 @@ export const contactAliases = sqliteTable('contact_aliases', {
   targetIdx: index('idx_contact_aliases_target_id').on(table.targetId),
 }));
 
+// Ownership is separate from equipped cosmetics on users. Revoked grants remain
+// in history, and only one active entitlement may exist per subject and item.
+export const cosmeticEntitlements = sqliteTable('cosmetic_entitlements', {
+  id: text('id').primaryKey().notNull(),
+  subjectType: text('subject_type', { enum: ['user', 'space'] }).notNull().default('user'),
+  subjectId: text('subject_id').notNull(),
+  itemKey: text('item_key').notNull(),
+  source: text('source', { enum: ['free_claim', 'legacy_equipped', 'grant'] }).notNull(),
+  grantedAt: integer('granted_at').notNull(),
+  revokedAt: integer('revoked_at'),
+}, (table) => ({
+  activeIdx: uniqueIndex('cosmetic_entitlements_active_idx')
+    .on(table.subjectType, table.subjectId, table.itemKey)
+    .where(sql`revoked_at IS NULL`),
+  subjectIdx: index('cosmetic_entitlements_subject_idx').on(table.subjectType, table.subjectId),
+}));
+
 export const spaces = sqliteTable('spaces', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),

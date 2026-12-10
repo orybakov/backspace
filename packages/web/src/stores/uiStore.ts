@@ -102,7 +102,7 @@ interface UIState {
   mobileScreen: 'spaces' | 'dms' | 'you';
   mobileStack: MobileStackEntry[];
   setMobileTab: (tab: 'spaces' | 'dms' | 'you') => void;
-  pushMobileScreen: (screen: string, params?: Record<string, string>) => void;
+  pushMobileScreen: (screen: string, params?: Record<string, string>, options?: { skipHistory?: boolean }) => void;
   popMobileScreen: () => void;
 
   // Federation approval-count badge (surfaced by MobileInstancePanel; kept fresh
@@ -209,12 +209,12 @@ export const useUIStore = create<UIState>()(
 
       setMobileTab: (tab) => set({ mobileScreen: tab, mobileStack: [] }),
 
-      pushMobileScreen: (screen, params) => {
+      pushMobileScreen: (screen, params, options) => {
         set((state) => ({
           mobileStack: [...state.mobileStack, { screen, params }],
         }));
-        // Sync with browser history so hardware back button works
-        history.pushState({ mobileScreen: screen }, '');
+        // Sync with browser history unless the route navigation already pushed an entry.
+        if (!options?.skipHistory) history.pushState({ mobileScreen: screen }, '');
       },
 
       popMobileScreen: () => {

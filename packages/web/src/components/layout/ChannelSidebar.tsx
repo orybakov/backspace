@@ -33,7 +33,7 @@ import { BrandMark } from '../brand/BrandMark';
 import { HubUpdateDot } from '../projectHub/HubUpdateDot';
 import { DropdownItem } from '../modals/settingsPanels/_shared/SettingsPickerPrimitives';
 import type { UserSettingsTab } from '../modals/UserSettings';
-import { NewDot, SETTINGS_FEATURES, useAnyNewFeature } from '../ui/NewBadge';
+import { NewBadge, useNewFeature, NewDot, SETTINGS_FEATURES, useAnyNewFeature } from '../ui/NewBadge';
 import { ChannelMutedIndicator } from '../notifications/ChannelMutedIndicator';
 
 export function ChannelSidebar() {
@@ -66,6 +66,7 @@ export function ChannelSidebar() {
   const isPermissionMuted = !!(myOriginId && spaceId && permissionMutedUserIds.has(`${spaceId}:${myOriginId}`));
   const navigate = useNavigate();
   const location = useLocation();
+  const [shopIsNew, markShopSeen] = useNewFeature('shop-nav');
   const activeHomeItem = activeHomeNavItem(location.pathname, currentChannelId);
   const hubUpdate = useHubUpdateState();
 
@@ -496,6 +497,13 @@ export function ChannelSidebar() {
             </svg>
             <span className="font-medium text-[16px]">{t('spaces:sidebar.dmList.explore')}</span>
           </div>
+
+          <button type="button" onClick={() => { markShopSeen(); navigate('/shop'); }}
+            className={`w-full flex items-center gap-3 px-2 h-[42px] rounded-[6px] mb-[2px] transition-colors group ${activeHomeItem === 'shop' ? 'bg-interactive-selected text-white' : 'text-txt-tertiary hover:bg-interactive-hover hover:text-txt-secondary'}`}>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} className="flex-shrink-0" aria-hidden="true"><path d="M5 8h14l1 13H4L5 8Zm4 1V6a3 3 0 0 1 6 0v3" strokeLinejoin="round" /></svg>
+            <span className="font-medium text-[16px] truncate min-w-0 text-left">{t('spaces:sidebar.dmList.shop')}</span>
+            {shopIsNew && <NewBadge inline className="ml-auto shrink-0" />}
+          </button>
 
           <div
             onClick={() => navigate('/backspace')}

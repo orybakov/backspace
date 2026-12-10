@@ -12,6 +12,7 @@ import { isCosmetics, encodeCosmetics, mergeCosmetics, isProfileStyle, encodePro
 import { sanitizeUser } from '../utils/sanitize.js';
 import { broadcastUserUpdated, relayProfileUpdate } from '../utils/profilePublish.js';
 import { resolveWornTag } from '../utils/spaceTags.js';
+import { validateCosmeticsUpdate, recordEquippedFreeEntitlements } from '../utils/shopEntitlements.js';
 import { applyChosenStatus } from '../ws/presence.js';
 import { autoCollectPlayingGames } from '../ws/autoCollectGames.js';
 import { presenceUpdateFor } from '../ws/presenceEvent.js';
@@ -310,7 +311,9 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         if (!tag) return sendError(reply, 400, 'tag_invalid');
         update = { ...cosmetics, tag };
       }
-      updateData.cosmetics = encodeCosmetics(mergeCosmetics(preUpdateUser.cosmetics, update));
+      const merged = mergeCosmetics(preUpdateUser.cosmetics, update);
+      if (validateCosmeticsUpdate(request.userId, merged, undefined, db).length) return sendError(reply, 403, 'cosmetic_not_owned');
+      updateData.cosmetics = encodeCosmetics(merged);
     }
     if (profileStyle !== undefined) updateData.profileStyle = encodeProfileStyle(profileStyle);
 
@@ -550,7 +553,14 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
     }
 
     if (Object.keys(updateData).length > 0) {
-      db.update(schema.users).set(updateData).where(eq(schema.users.id, request.userId)).run();
+      if (cosmetics !== undefined) {
+        db.transaction(tx => {
+          tx.update(schema.users).set(updateData).where(eq(schema.users.id, request.userId)).run();
+          recordEquippedFreeEntitlements(request.userId, updateData.cosmetics, tx);
+        });
+      } else {
+        db.update(schema.users).set(updateData).where(eq(schema.users.id, request.userId)).run();
+      }
     }
     // Writes chosen_status (and the live status while connected), then tells
     // local observers and peers.

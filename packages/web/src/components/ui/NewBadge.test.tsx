@@ -24,14 +24,14 @@ describe('useNewFeature', () => {
 
   it('the settings dot clears once every settings tab is opened, live', () => {
     const { result } = renderHook(() => useAnyNewFeature(SETTINGS_FEATURES));
-    act(() => { markFeatureSeen('settings-collectibles'); markFeatureSeen('settings-account'); });
+    act(() => { markFeatureSeen('settings-account'); });
     expect(result.current).toBe(true);
     act(() => markFeatureSeen('settings-appearance'));
     expect(result.current).toBe(false);
   });
 
   it('tab pill shows only on tabs with new features', () => {
-    render(<><TabNewBadge tab="collectibles" /><TabNewBadge tab="voice" /></>);
+    render(<><TabNewBadge tab="account" /><TabNewBadge tab="voice" /></>);
     expect(screen.getAllByText('New')).toHaveLength(1);
   });
 });

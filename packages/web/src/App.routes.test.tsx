@@ -29,8 +29,8 @@ vi.mock('./components/ui/SwUpdatePrompt', () => ({ SwAutoUpdate: () => null }));
 vi.mock('./components/telemetry/TelemetryAsk', () => ({ TelemetryAsk: () => null }));
 vi.mock('./components/voice/ScreenShareSetup', () => ({ ScreenShareSetup: () => null }));
 
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { useAuthStore } from './stores/authStore';
 import { App } from './App';
 
@@ -51,6 +51,29 @@ afterEach(() => {
 });
 
 describe('App routes', () => {
+  it('serves /shop inside the app layout', () => {
+    renderAt('/shop');
+    expect(screen.getByTestId('layout')).toHaveTextContent(/^\/shop$/);
+  });
+
+  it('keeps the layout mounted when navigating from a channel to the shop', () => {
+    function Go() {
+      const navigate = useNavigate();
+      return <button onClick={() => navigate('/shop')}>Go</button>;
+    }
+    render(<MemoryRouter initialEntries={['/channels/space/channel']}><Go /><App /></MemoryRouter>);
+    const layout = screen.getByTestId('layout');
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    expect(screen.getByTestId('layout')).toBe(layout);
+    expect(layout).toHaveTextContent(/^\/shop$/);
+  });
+
+  it('sends a signed-out visitor of /shop to login', () => {
+    useAuthStore.setState({ token: null });
+    renderAt('/shop');
+    expect(screen.getByTestId('login')).toBeInTheDocument();
+  });
+
   it('serves /backspace inside the app layout', () => {
     renderAt('/backspace');
     expect(screen.getByTestId('layout')).toHaveTextContent(/^\/backspace$/);

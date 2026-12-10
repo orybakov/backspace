@@ -19,6 +19,7 @@ import { getAvatarGradient, adjustColor, mutedGradient, AVATAR_GRADIENT_MAP, BAN
 import { AVATAR_COLORS, CARD_STYLE_KEYS, GAME_COLLECTION_MAX, GAME_TITLE_MAX, isGameCollection, isGameApp, readGameCollection, sameGameCollection, readGameApps, sameGameApps, type GameApp, detachedHomeOf, readCardStyle, readCosmetics, sameCardStyle, sameProfileStyle, type CardStyle, type CosmeticsUpdate, type ProfileStyle, type UpdateUserRequest } from '@backspace/shared';
 import { PASSWORD_MIN_LENGTH } from '@backspace/shared/src/constants';
 import type { User, ChosenUserStatus, AvatarColor } from '@backspace/shared';
+import { ProfileInventorySection } from './ProfileInventorySection';
 import { ProfileStudio } from './ProfileStudio';
 import { describeError } from '../../../i18n/errors';
 import { NewBadge, useNewFeature } from '../../ui/NewBadge';
@@ -827,6 +828,8 @@ export function AccountPanel() {
 
         </ProfileStudio>
       </div>
+
+      <ProfileInventorySection key={user.id} user={user} />
 
       <section className="rounded-lg bg-white/[0.03] border border-white/[0.04] p-3.5 space-y-2">
         <label htmlFor="account-game-title" className="block text-sm font-semibold">{t('social:profile.games.title')}</label>

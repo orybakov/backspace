@@ -17,6 +17,7 @@ vi.mock('../hooks/useWebSocket', () => ({
 import { useAuthStore } from './authStore';
 import { useExploreStore } from './exploreStore';
 import { useDirectoryStore } from './directoryStore';
+import { useShopStore } from './shopStore';
 
 const user: User = {
   id: 'u1',
@@ -76,6 +77,24 @@ function populate(): void {
   });
 }
 
+function populateShop(): void {
+  useShopStore.setState({
+    claimedKeys: ['sound:chime'],
+    grants: [{ itemKey: 'sound:chime', source: 'free_claim', grantedAt: 1 }],
+    loading: true,
+    claimingKey: 'sound:bell',
+    loadedForUserId: 'u1',
+    error: 'old error',
+  });
+}
+
+function expectShopEmpty(): void {
+  expect(useShopStore.getState()).toMatchObject({
+    claimedKeys: [], grants: [], loading: false, claimingKey: null,
+    loadedForUserId: null, error: null,
+  });
+}
+
 function isEmpty(): boolean {
   const explore = useExploreStore.getState();
   const directory = useDirectoryStore.getState();
@@ -99,6 +118,7 @@ beforeEach(() => {
 describe('the session reset fan-out', () => {
   it('clears the Explore stores on sign-out', () => {
     populate();
+    populateShop();
     expect(isEmpty()).toBe(false);
 
     useAuthStore.getState().logout();
@@ -109,19 +129,23 @@ describe('the session reset fan-out', () => {
     // account's session until a fan-out replaces them.
     expect(useExploreStore.getState().myRequests).toEqual([]);
     expect(isEmpty()).toBe(true);
+    expectShopEmpty();
   });
 
   it('clears them when another account signs in without a reload', () => {
     populate();
+    populateShop();
 
     useAuthStore.getState().initSession('other-token', { ...user, id: 'u2', username: 'someone-else' });
 
     expect(isEmpty()).toBe(true);
+    expectShopEmpty();
     expect(useAuthStore.getState().user?.id).toBe('u2');
   });
 
   it('clears them when the account is deleted', async () => {
     populate();
+    populateShop();
 
     // The delete path ends the session the same way; only the two calls that
     // reach the network are stood in for.
@@ -131,5 +155,6 @@ describe('the session reset fan-out', () => {
     await useAuthStore.getState().deleteAccount('hunter2', 'jannis');
 
     expect(isEmpty()).toBe(true);
+    expectShopEmpty();
   });
 });

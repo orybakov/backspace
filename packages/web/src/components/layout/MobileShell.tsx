@@ -1,9 +1,9 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
 import { useUIStore } from '../../stores/uiStore';
 import { useVoiceStore } from '../../stores/voiceStore';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useMobileRouteSync } from '../../hooks/useMobileRouteSync';
 import { MobileScreenStack } from './MobileScreenStack';
 import { MobileBottomNav } from './MobileBottomNav';
@@ -25,6 +25,7 @@ import { MobileGroupDmInfo } from './MobileGroupDmInfo';
 import { FriendsPage } from '../chat/FriendsPage';
 import { ProjectHubPage } from '../projectHub/ProjectHubPage';
 import type { ProjectLinks } from '../../utils/projectLinks';
+import { ShopPage } from '../shop/ShopPage';
 import { ExplorePage } from '../chat/ExplorePage';
 import { UserProfileModal } from '../modals/UserProfileModal';
 import {
@@ -74,6 +75,14 @@ export function MobileBackspaceScreen({ links }: { links?: ProjectLinks }) {
       <div className="flex-1 min-h-0 flex flex-col"><ProjectHubPage links={links} showTopBar={false} /></div>
     </div>
   );
+}
+
+export function MobileShopScreen() {
+  const { t } = useTranslation('settings');
+  return <div className="flex flex-col h-full bg-surface-base">
+    <MobileScreenHeader title={t('shop.title')} />
+    <div className="flex-1 min-h-0 overflow-y-auto"><ShopPage mobile /></div>
+  </div>;
 }
 
 export const mobileScreenMap: Readonly<Record<string, (params?: Record<string, string>) => React.ReactNode>> = {
@@ -135,6 +144,7 @@ export const mobileScreenMap: Readonly<Record<string, (params?: Record<string, s
   'group-dm-info': (params) => <MobileGroupDmInfo params={params} />,
   'voice-full': () => <MobileVoiceFullScreen />,
   'explore': () => <ExplorePage />,
+  'shop': () => <MobileShopScreen />,
   'backspace': () => <MobileBackspaceScreen />,
   'user-profile': (params) => {
     // Open the user profile modal with the userId from params
@@ -159,6 +169,8 @@ export function MobileShell() {
   const currentVoiceChannelId = useVoiceStore((s) => s.currentVoiceChannelId);
   const activeDmCall = useVoiceStore((s) => s.activeDmCall);
   const location = useLocation();
+  const navigate = useNavigate();
+  const wasOnMobileShop = useRef(false);
 
   // Edge swipe back gesture
   useSwipeGesture({
@@ -171,6 +183,18 @@ export function MobileShell() {
   });
 
   useMobileRouteSync(location.pathname);
+
+  useEffect(() => {
+    const hasShopOnStack = mobileStack.some((entry) => entry.screen === 'shop');
+    if (hasShopOnStack) {
+      wasOnMobileShop.current = true;
+      return;
+    }
+    if (wasOnMobileShop.current && location.pathname === '/shop') {
+      wasOnMobileShop.current = false;
+      navigate('/channels/@me', { replace: true });
+    }
+  }, [mobileStack, location.pathname, navigate]);
 
   // Sync browser back button with mobile stack
   useEffect(() => {

@@ -11,6 +11,7 @@ import { VoiceGrid } from '../voice/VoiceGrid';
 import { VoiceControlBar } from '../voice/VoiceControlBar';
 import { VoiceChatPanel } from '../voice/VoiceChatPanel';
 import { FriendsPage } from '../chat/FriendsPage';
+import { ShopPage } from '../shop/ShopPage';
 import { ExplorePage } from '../chat/ExplorePage';
 import { ProjectHubPage } from '../projectHub/ProjectHubPage';
 import { Avatar } from '../ui/Avatar';
@@ -74,6 +75,7 @@ export function MainContent() {
   const connectionError = useVoiceStore((s) => s.connectionError);
   const showDms = useUIStore((s) => s.showDms);
   const location = useLocation();
+  const isShopPage = location.pathname === '/shop';
   const isExplorePage = location.pathname === '/explore';
   const isProjectHubPage = location.pathname === '/backspace';
   // The DM call's conversation as this client opens it (never the call's key).
@@ -194,7 +196,8 @@ export function MainContent() {
   const channel = channels.find(c => c.id === currentChannelId);
   const isVoiceChannel = channel?.type === 'voice';
 
-  if (showDms || isExplorePage || isProjectHubPage || !currentSpaceId) {
+  if (showDms || isExplorePage || isShopPage || isProjectHubPage || !currentSpaceId) {
+    if (isShopPage) return <ShopPage />;
     if (!currentChannelId) {
       return isExplorePage ? (
         <ExplorePage />

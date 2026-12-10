@@ -288,6 +288,11 @@ export const ERROR_CODES = [
   'emoji_name_taken',
   'emoji_limit_reached',
   'emoji_not_found',
+
+  // Cosmetic shop
+  'cosmetic_not_owned',
+  'cosmetic_claim_not_free',
+
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

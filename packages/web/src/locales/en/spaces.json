@@ -541,6 +541,7 @@
       "unreadMessagesOver99": "More than 99 unread messages"
     },
     "dmList": {
+      "shop": "Cosmetics Shop",
       "explore": "Explore",
       "newDm": "New Direct Message",
       "empty": "No conversations yet.",

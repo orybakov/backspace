@@ -1097,7 +1097,7 @@ export function SpaceSidebar() {
         name={t('spaces:sidebar.directMessages')}
         // The Backspace page is reached from the DM sidebar, so `@me` stays
         // lit there; `showDms` alone is only set on the `@me` route.
-        active={showDms || activeHomeNavItem(location.pathname, currentChannelId) === 'backspace'}
+        active={showDms || ['backspace', 'shop', 'explore'].includes(activeHomeNavItem(location.pathname, currentChannelId) ?? '')}
         onClick={handleDmClick}
         type="dm"
         hasUnread={hasDmUnread}

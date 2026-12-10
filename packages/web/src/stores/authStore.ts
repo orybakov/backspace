@@ -14,6 +14,7 @@ import { useActivityStore } from './activityStore';
 import { useSettingsStore } from './settingsStore';
 import { useExploreStore } from './exploreStore';
 import { useDirectoryStore } from './directoryStore';
+import { useShopStore } from './shopStore';
 import { useNotificationSettingsStore } from './notificationSettingsStore';
 import { deleteAccountOnRemotes } from '../utils/federationOps';
 import { homeHostOf, homeIdentityOf, isMine, ownRowAt, selfIdentityOf, type IdentityFields, type SelfIdentity } from '../utils/identity';
@@ -88,6 +89,7 @@ function resetUserStores() {
   useActivityStore.getState().reset();
   useExploreStore.getState().reset();
   useDirectoryStore.getState().reset();
+  useShopStore.getState().reset();
   useNotificationSettingsStore.getState().reset();
   useSettingsStore.getState().resetUpdateState();
 }
@@ -301,6 +303,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (Object.keys(pageUpdate).length > 0) {
         const user = await api.users.update(pageUpdate);
         applyResponse(user);
+        if (pageUpdate.cosmetics !== undefined) useShopStore.getState().invalidate();
       }
     } catch (err) {
       if (err instanceof HttpError && err.code === 'game_collection_conflict') {

@@ -85,6 +85,7 @@ export function App() {
               </ProtectedRoute>
             }
           />
+          <Route path="/shop" element={<ProtectedRoute><AppLayout /></ProtectedRoute>} />
           <Route path="/download" element={<DownloadPage />} />
           <Route
             path="/join/:inviteCode"

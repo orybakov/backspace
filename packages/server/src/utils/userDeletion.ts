@@ -158,6 +158,12 @@ export function tombstoneUser(uid: string, options?: TombstoneOptions): string[]
       .where(eq(schema.userFederationCredentials.userId, uid))
       .run();
 
+    // Entitlements use a polymorphic subject, and a tombstone keeps the user row.
+    tx.delete(schema.cosmeticEntitlements).where(and(
+      eq(schema.cosmeticEntitlements.subjectType, 'user'),
+      eq(schema.cosmeticEntitlements.subjectId, uid),
+    )).run();
+
     // Conditional deletes for tables that may reference userId
     try { tx.delete(schema.bans).where(eq(schema.bans.userId, uid)).run(); } catch { /* table may not exist */ }
     try { tx.delete(schema.joinRequests).where(eq(schema.joinRequests.userId, uid)).run(); } catch { /* table may not exist */ }

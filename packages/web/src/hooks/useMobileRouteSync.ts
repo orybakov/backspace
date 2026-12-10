@@ -4,6 +4,11 @@ import { useUIStore } from '../stores/uiStore';
 /** Restore the route below settings when scaling mounts the mobile shell. */
 export function useMobileRouteSync(pathname: string): void {
   useEffect(() => {
+    if (pathname === '/shop') {
+      const { mobileStack, pushMobileScreen } = useUIStore.getState();
+      if (mobileStack.at(-1)?.screen !== 'shop') pushMobileScreen('shop', undefined, { skipHistory: true });
+      return;
+    }
     const match = pathname.match(/^\/channels\/([^/]+)\/([^/]+)$/);
     if (!match) return;
     const params = { spaceId: match[1]!, channelId: match[2]! };

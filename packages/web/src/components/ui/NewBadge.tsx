@@ -7,13 +7,13 @@ const STORAGE_KEY = 'backspace.seenFeatures';
 export type NewFeature =
   | 'desktop-download'
   | 'soundboard'
-  | 'settings-collectibles'
+  | 'shop-nav'
   | 'settings-account'
   | 'settings-appearance'
   | 'avatar-presets';
 
 /** Settings tabs that hold new features; the settings gear shows a dot while any is unseen. */
-export const SETTINGS_FEATURES: readonly NewFeature[] = ['settings-collectibles', 'settings-account', 'settings-appearance'];
+export const SETTINGS_FEATURES: readonly NewFeature[] = ['settings-account', 'settings-appearance'];
 
 const listeners = new Set<() => void>();
 let cache: readonly string[] | null = null;
@@ -87,7 +87,6 @@ export function NewDot({ className = '' }: { className?: string }) {
 
 /** Settings tabs that hold this fork's new features; opening the tab clears its pill. */
 export const TAB_FEATURES: Partial<Record<string, NewFeature>> = {
-  collectibles: 'settings-collectibles',
   account: 'settings-account',
   appearance: 'settings-appearance',
 };

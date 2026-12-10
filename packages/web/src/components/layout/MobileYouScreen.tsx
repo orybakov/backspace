@@ -78,6 +78,11 @@ export function MobileYouScreen() {
       action: () => pushMobileScreen('settings-voice'),
     },
     {
+      label: t('settings:shop.title'),
+      icon: <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true"><path d="M5 8h14l1 13H4L5 8Zm4 1V6a3 3 0 0 1 6 0v3" strokeLinejoin="round" /></svg>,
+      action: () => pushMobileScreen('shop'),
+    },
+    {
       label: t('project:nav.label'),
       icon: <BrandMark size={20} className="w-5 h-5" />,
       action: () => pushMobileScreen('backspace'),

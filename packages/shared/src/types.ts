@@ -4,9 +4,33 @@ export * from './spaceTag.js';
 import type { SpaceTag } from './spaceTag.js';
 import type { SpaceSticker } from './stickers.js';
 import type { SpaceEmoji } from './emojis.js';
-import type { Cosmetics, CosmeticsUpdate, GameApp } from './cosmetics.js';
+import type { CosmeticItemKey, Cosmetics, CosmeticsUpdate, GameApp } from './cosmetics.js';
 import type { ProfileStyle } from './profileStyle.js';
 import type { ErrorCode, ErrorDetails } from './errors.js';
+
+// ─── Cosmetic shop ──────────────────────────────────────────────────────────
+
+export type ShopEntitlementSource = 'free_claim' | 'legacy_equipped' | 'grant';
+
+export interface ShopInventoryGrant {
+  itemKey: CosmeticItemKey;
+  source: ShopEntitlementSource;
+  grantedAt: number;
+}
+
+export interface ShopInventoryResponse {
+  claimedItemKeys: CosmeticItemKey[];
+  grants: ShopInventoryGrant[];
+}
+
+export interface ShopClaimRequest {
+  itemKey?: string;
+  collectionTheme?: string;
+}
+
+export interface ShopClaimResponse extends ShopInventoryResponse {
+  newlyClaimed: CosmeticItemKey[];
+}
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 

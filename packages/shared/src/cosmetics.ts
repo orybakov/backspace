@@ -140,6 +140,106 @@ export type Cosmetics = { [K in CosmeticSlot]?: Collection['items'][K] } & { sou
 export type CosmeticsUpdate = Omit<Cosmetics, keyof CardStyle | 'tag'> & { [K in keyof CardStyle]?: CardStyle[K] | null } & { tag?: { spaceId: string } | WornSpaceTag | null };
 export const COSMETIC_SLOTS = Object.keys(NEON_REVENANT) as CosmeticSlot[];
 
+export type CatalogSlot = CosmeticSlot | 'sound';
+export type CosmeticItemKey = `${CatalogSlot}:${string}`;
+export type CatalogAvailability = 'free' | 'entitlement_only';
+export type CatalogTier = 'collector' | 'standard';
+export type CatalogCollectionTheme = Collection['theme'];
+export interface CatalogItemEntry {
+  key: CosmeticItemKey;
+  slot: CatalogSlot;
+  id: string;
+  collectionTheme: string | null;
+  collectionTitle: string | null;
+  tier: CatalogTier;
+  availability: CatalogAvailability;
+}
+export interface CatalogCollectionEntry {
+  theme: string;
+  title: string;
+  tier: CatalogTier;
+  availability: CatalogAvailability;
+  bundleItemKeys: readonly CosmeticItemKey[];
+  items: Record<CosmeticSlot, string>;
+}
+export type CatalogItem = CatalogItemEntry;
+export interface CatalogCollection extends CatalogCollectionEntry {
+  readonly itemKeys: readonly CosmeticItemKey[];
+}
+
+export function toCosmeticItemKey(slot: CatalogSlot, id: string): CosmeticItemKey {
+  return `${slot}:${id}`;
+}
+
+export function getCatalogItem(key: string): CatalogItemEntry | undefined {
+  return COSMETIC_CATALOG_BY_KEY.get(key as CosmeticItemKey);
+}
+
+export function parseCosmeticItemKey(key: string): { slot: CatalogSlot; id: string } | null {
+  const item = getCatalogItem(key);
+  return item ? { slot: item.slot, id: item.id } : null;
+}
+
+/** Collector is a presentation tier, not an ownership restriction. */
+function collectionTier(collection: Collection): CatalogTier {
+  return 'premium' in collection && collection.premium ? 'collector' : 'standard';
+}
+const visualCatalogItems = COSMETIC_COLLECTIONS.flatMap(collection => COSMETIC_SLOTS.map((slot): CatalogItem => ({
+  key: toCosmeticItemKey(slot, collection.items[slot]),
+  slot,
+  id: collection.items[slot],
+  collectionTheme: collection.theme,
+  collectionTitle: collection.title,
+  tier: collectionTier(collection),
+  availability: 'free',
+})));
+export const COSMETIC_CATALOG_ITEMS: readonly CatalogItem[] = [
+  ...visualCatalogItems,
+  ...JOIN_SOUNDS.map((id): CatalogItem => ({
+    key: toCosmeticItemKey('sound', id), slot: 'sound', id, collectionTheme: null, collectionTitle: null, tier: 'standard', availability: 'free',
+  })),
+];
+export const COSMETIC_CATALOG_BY_KEY: ReadonlyMap<CosmeticItemKey, CatalogItem> = new Map(
+  COSMETIC_CATALOG_ITEMS.map(item => [item.key, item]),
+);
+export const COSMETIC_CATALOG_COLLECTIONS: readonly CatalogCollection[] = COSMETIC_COLLECTIONS.map(collection => ({
+  theme: collection.theme,
+  title: collection.title,
+  tier: collectionTier(collection),
+  availability: 'free',
+  items: { ...collection.items },
+  bundleItemKeys: COSMETIC_SLOTS.map(slot => toCosmeticItemKey(slot, collection.items[slot])),
+  itemKeys: COSMETIC_SLOTS.map(slot => toCosmeticItemKey(slot, collection.items[slot])),
+}));
+
+export type { ShopInventoryResponse, ShopClaimRequest, ShopEntitlementSource as CosmeticEntitlementSource, ShopInventoryGrant as CosmeticGrant } from './types.js';
+
+/** Only catalog equipment counts; card styling, tags and games are not owned items. */
+export function equippedItemKeys(cosmetics: unknown): CosmeticItemKey[] {
+  const equipment = readCosmetics(cosmetics);
+  if (!equipment) return [];
+  const slots: readonly CatalogSlot[] = [...COSMETIC_SLOTS, 'sound'];
+  return slots.flatMap(slot => {
+    const id = equipment[slot];
+    return id ? [toCosmeticItemKey(slot, id)] : [];
+  });
+}
+export const equippedCosmeticItemKeys = equippedItemKeys;
+
+/** Ownership checks apply to local writes, never to reading federated equipment. */
+export function unownedRestrictedItems(
+  cosmetics: unknown,
+  ownedKeys: ReadonlySet<string>,
+  availabilityOverride?: ((key: CosmeticItemKey) => CatalogAvailability | undefined) | ReadonlyMap<CosmeticItemKey, CatalogAvailability>,
+): CosmeticItemKey[] {
+  return equippedItemKeys(cosmetics).filter(key => {
+    const item = getCatalogItem(key);
+    if (!item) return false;
+    const availability = (typeof availabilityOverride === 'function' ? availabilityOverride(key) : availabilityOverride?.get(key)) ?? item.availability;
+    return availability === 'entitlement_only' && !ownedKeys.has(key);
+  });
+}
+
 export function cosmeticTheme(slot: CosmeticSlot, id: unknown) {
   return COSMETIC_COLLECTIONS.find(collection => collection.items[slot] === id)?.theme;
 }

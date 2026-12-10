@@ -11,9 +11,10 @@
  * channel is open, and with a channel open none of the three is selected.
  */
 
-export type HomeNavItem = 'friends' | 'explore' | 'backspace';
+export type HomeNavItem = 'friends' | 'explore' | 'backspace' | 'shop';
 
 export function activeHomeNavItem(pathname: string, currentChannelId: string | null): HomeNavItem | null {
+  if (pathname === '/shop') return 'shop';
   if (pathname === '/explore') return 'explore';
   if (pathname === '/backspace') return 'backspace';
   if (currentChannelId === null) return 'friends';

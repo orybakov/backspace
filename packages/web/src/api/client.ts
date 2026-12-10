@@ -3,6 +3,9 @@ import type { SpaceEmoji } from '@backspace/shared/src/emojis';
 import type { PersonalSticker } from '@backspace/shared/src/stickers';
 import { isErrorCode, type ErrorCode, type ErrorDetails } from '@backspace/shared/src/errors';
 import type {
+  ShopInventoryResponse,
+  ShopClaimRequest,
+  ShopClaimResponse,
   NotificationSetting,
   NotificationSettingsResponse,
   UpdateNotificationSettingRequest,
@@ -223,6 +226,11 @@ export class BackspaceApiClient {
     checkUsername: (username: string) => Promise<CheckUsernameResponse>;
     checkInvite: (token: string) => Promise<CheckInviteResponse>;
     attachProof: (targetDomain: string) => Promise<AttachProofResponse>;
+  };
+
+  readonly shop: {
+    inventory: () => Promise<ShopInventoryResponse>;
+    claim: (data: ShopClaimRequest) => Promise<ShopClaimResponse>;
   };
 
   readonly games: { search: (query: string) => Promise<{ games: { id: number; title: string }[] }> };
@@ -583,6 +591,11 @@ export class BackspaceApiClient {
         request<CheckInviteResponse>('GET', `/auth/check-invite?token=${encodeURIComponent(token)}`, undefined, false),
       attachProof: (targetDomain: string) =>
         request<AttachProofResponse>('POST', '/auth/attach-proof', { targetDomain }),
+    };
+
+    this.shop = {
+      inventory: () => request<ShopInventoryResponse>('GET', '/shop/inventory'),
+      claim: (data) => request<ShopClaimResponse>('POST', '/shop/claim', data),
     };
 
     this.games = { search: query => request('GET', `/games/search?${new URLSearchParams({ q: query })}`) };
