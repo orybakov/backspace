@@ -59,3 +59,8 @@ html:not([data-animations=off]) .profile-fx-neon .profile-name, html:not([data-a
 .avatar-status-dot[data-status-shape][data-status=offline] { -webkit-mask-image: radial-gradient(circle closest-side, transparent 0 46%, #000 50%); mask-image: radial-gradient(circle closest-side, transparent 0 46%, #000 50%); }
 /* Forced colours would flatten the dot into the background and lose the shape. */
 @media (forced-colors: active) { .avatar-status-dot[data-status-shape] { forced-color-adjust: none; } }
+
+/* Compact profile labels must remain readable over a member’s chosen gradient.
+   Custom stops are darkened for white text by profilePresentation. */
+[data-user-profile-popout] { --text-tertiary: var(--text-secondary); }
+[data-user-profile-popout].profile-card-themed { --text-tertiary: 255 255 255; --text-secondary: 255 255 255; }

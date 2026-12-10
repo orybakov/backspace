@@ -351,7 +351,7 @@ export function UserProfilePopout({ user: propUser, origin, onClose, anchor, pla
                 return (
                 <span key={title} title={title} className="relative overflow-hidden flex h-6 w-6 shrink-0 items-center justify-center rounded bg-white/[0.10] text-[10px] font-semibold text-txt-primary">
                   {title.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase()}
-                  {id && iconIds.includes(id) && <img src={`/game-icons/${id}.webp`} alt="" width={24} height={24} className="absolute inset-0" onError={e => { e.currentTarget.hidden = true; }} />}
+                  {id && iconIds.includes(id) && <img src={`/game-icons/${id}.webp?v=1`} alt="" width={24} height={24} className="absolute inset-0" onError={e => { e.currentTarget.hidden = true; }} />}
                 </span>
                 );
               })}
