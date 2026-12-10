@@ -135,6 +135,9 @@
     "closeSettings": "关闭设置"
   },
   "sourceCode": {
+    "version": "Shwift · 版本 {{version}}",
+    "about": "关于应用",
+    "aboutWithSource": "关于应用与源代码",
     "label": "源代码 (AGPL)",
     "labelWithBuild": "源代码 (AGPL) · {{build}}",
     "title": "查看此实例运行版本的源代码 (AGPL-3.0)"

@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUIStore } from '../../stores/uiStore';
 import { useAuthStore } from '../../stores/authStore';
+import { AboutPanel } from '../modals/settingsPanels/AboutPanel';
 import {
   AccountPanel,
   AppearancePanel,
@@ -30,7 +31,8 @@ type PanelTitleKey =
   | 'settings:nav.tabs.privacy'
   | 'settings:nav.tabs.connections'
   | 'settings:nav.tabs.keybinds'
-  | 'settings:nav.tabs.desktop';
+  | 'settings:nav.tabs.desktop'
+  | 'common:sourceCode.about';
 
 /**
  * Every panel this screen can open directly: its header title and its body. The
@@ -49,6 +51,7 @@ const panelConfig: Record<
   privacy: { titleKey: 'settings:nav.tabs.privacy', body: () => <PrivacyPanel /> },
   connections: { titleKey: 'settings:nav.tabs.connections', body: () => <ConnectionsPanel /> },
   keybinds: { titleKey: 'settings:nav.tabs.keybinds', body: () => <KeybindsPanel /> },
+  about: { titleKey: 'common:sourceCode.about', body: () => <AboutPanel /> },
   desktop: {
     titleKey: 'settings:nav.tabs.desktop',
     body: () =>
@@ -90,6 +93,12 @@ const sectionIcons: Record<string, React.ReactNode> = {
   keybinds: (
     <svg className="w-5 h-5 text-txt-secondary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 7.125C2.25 6.504 2.754 6 3.375 6h6c.621 0 1.125.504 1.125 1.125v3.75c0 .621-.504 1.125-1.125 1.125h-6a1.125 1.125 0 01-1.125-1.125v-3.75zM14.25 8.625c0-.621.504-1.125 1.125-1.125h5.25c.621 0 1.125.504 1.125 1.125v8.25c0 .621-.504 1.125-1.125 1.125h-5.25a1.125 1.125 0 01-1.125-1.125v-8.25zM3.75 16.125c0-.621.504-1.125 1.125-1.125h5.25c.621 0 1.125.504 1.125 1.125v2.25c0 .621-.504 1.125-1.125 1.125h-5.25a1.125 1.125 0 01-1.125-1.125v-2.25z" />
+    </svg>
+  ),
+  about: (
+    <svg className="w-5 h-5 text-txt-secondary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+      <circle cx="12" cy="12" r="9" />
+      <path strokeLinecap="round" d="M12 11v5m0-8h.01" />
     </svg>
   ),
   desktop: (
@@ -138,6 +147,7 @@ export function MobileSettingsScreen({ initialPanel }: MobileSettingsScreenProps
     { id: 'connections', label: t('settings:nav.tabs.connections') },
     ...(isElectron() ? [{ id: 'keybinds', label: t('settings:nav.tabs.keybinds') }] : []),
     { id: 'desktop', label: t('settings:nav.tabs.desktop') },
+    { id: 'about', label: t('common:sourceCode.about') },
     ...(isAdmin ? [{ id: 'instance', label: t('settings:nav.tabs.instance'), dot: updateBadge }] : []),
   ];
 

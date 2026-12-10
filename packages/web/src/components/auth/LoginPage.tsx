@@ -163,8 +163,14 @@ export function LoginPage() {
         </form>
 
         {instanceInfo && (
-          <div className="mt-6 pt-4 border-t border-white/[0.04] flex justify-center">
-            <SourceCodeLink sourceCodeUrl={instanceInfo.sourceCodeUrl} version={instanceInfo.version} commit={instanceInfo.commit} />
+          <div className="mt-6 pt-4 border-t border-white/[0.04] text-center">
+            <details>
+              <summary className="cursor-pointer text-sm text-txt-secondary">{t('common:sourceCode.aboutWithSource')}</summary>
+              <div className="mt-2 space-y-2">
+                <p className="text-xs text-txt-secondary">{t('common:sourceCode.version', { version: instanceInfo.version })}</p>
+                <SourceCodeLink sourceCodeUrl={instanceInfo.sourceCodeUrl} />
+              </div>
+            </details>
           </div>
         )}
       </div>

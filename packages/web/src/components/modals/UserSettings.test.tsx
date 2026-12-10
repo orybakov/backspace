@@ -136,13 +136,13 @@ function inDocumentOrder(...nodes: HTMLElement[]): boolean {
 }
 
 /**
- * Renders the modal and waits for the instance info fetch to land. The panels
+ * Renders the modal and waits for navigation. The panels
  * are lazily loaded (`lazySettingsPanels`), so this does not mean the open
  * panel has mounted: a test that reads a panel waits for it with `findBy*`.
  */
 async function openSettings(): Promise<void> {
   render(<UserSettingsModal />);
-  await screen.findByRole('link', { name: /Source code/i });
+  await screen.findByRole('button', { name: 'About' });
 }
 
 beforeEach(() => {
@@ -157,6 +157,15 @@ afterEach(() => {
 });
 
 describe('UserSettingsModal Desktop tab', () => {
+  it('offers source in About instead of the settings sidebar', async () => {
+    await openSettings();
+    expect(screen.queryByRole('link', { name: /Source code/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'About' }));
+    const source = await screen.findByRole('link', { name: 'Source code (AGPL)' });
+    expect(source).toHaveAttribute('href', mocks.instanceInfo.sourceCodeUrl);
+    expect(source).not.toHaveTextContent(mocks.instanceInfo.commit!);
+  });
+
   it('shows the download offer in the browser', async () => {
     await openSettings();
 

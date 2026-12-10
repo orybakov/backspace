@@ -138,6 +138,9 @@
     "closeSettings": "Закрыть настройки"
   },
   "sourceCode": {
+    "version": "Shwift · Версия {{version}}",
+    "about": "О приложении",
+    "aboutWithSource": "О приложении и исходный код",
     "label": "Исходный код (AGPL)",
     "labelWithBuild": "Исходный код (AGPL) · {{build}}",
     "title": "Посмотреть исходный код версии, на которой работает этот сервер (AGPL-3.0)"

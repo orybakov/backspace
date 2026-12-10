@@ -136,6 +136,9 @@
     "closeSettings": "Close settings"
   },
   "sourceCode": {
+    "version": "Shwift · Version {{version}}",
+    "about": "About",
+    "aboutWithSource": "About & source code",
     "label": "Source code (AGPL)",
     "labelWithBuild": "Source code (AGPL) · {{build}}",
     "title": "View the source code of the version this instance is running (AGPL-3.0)"

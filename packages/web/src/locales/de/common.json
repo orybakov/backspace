@@ -136,6 +136,9 @@
     "closeSettings": "Einstellungen schließen"
   },
   "sourceCode": {
+    "version": "Shwift · Version: {{version}}",
+    "about": "Über die App",
+    "aboutWithSource": "Über die App und Quellcode",
     "label": "Quellcode (AGPL)",
     "labelWithBuild": "Quellcode (AGPL) · {{build}}",
     "title": "Den Quellcode der Version ansehen, die auf dieser Instanz läuft (AGPL-3.0)"

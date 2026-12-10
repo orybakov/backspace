@@ -2,9 +2,7 @@ import { Fragment, useState, useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '../ui/Modal';
 import { Avatar } from '../ui/Avatar';
-import { SourceCodeLink } from '../ui/SourceCodeLink';
-import { api } from '../../api/client';
-import type { InstanceInfoResponse } from '@backspace/shared';
+import { AboutPanel } from './settingsPanels/AboutPanel';
 import { useUIStore } from '../../stores/uiStore';
 import { useAuthStore } from '../../stores/authStore';
 import {
@@ -39,6 +37,7 @@ const USER_SETTINGS_TABS = [
   { id: 'connections', group: 'app', label: 'settings:nav.tabs.connections' },
   { id: 'keybinds', group: 'app', label: 'settings:nav.tabs.keybinds' },
   { id: 'desktop', group: 'app', label: 'settings:nav.tabs.desktop' },
+  { id: 'about', group: 'app', label: 'common:sourceCode.about' },
   { id: 'instance', group: 'admin', label: 'settings:nav.tabs.instance' },
 ] as const;
 
@@ -123,20 +122,7 @@ export function UserSettingsModal() {
 
   const [tab, setTab] = useState<UserSettingsTab>('account');
   const [mobileView, setMobileView] = useState<'tabs' | 'content'>('tabs');
-  // AGPL § 13: home-instance source offer. Fetched from the public info endpoint
-  // so the source link reflects the version this instance is actually running.
-  const [instanceInfo, setInstanceInfo] = useState<InstanceInfoResponse | null>(null);
-
   const isOpen = activeModal === 'userSettings';
-
-  useEffect(() => {
-    if (!isOpen) return;
-    let cancelled = false;
-    api.instance.info()
-      .then((info) => { if (!cancelled) setInstanceInfo(info); })
-      .catch(() => { /* Non-critical — link falls back to hidden if unreachable. */ });
-    return () => { cancelled = true; };
-  }, [isOpen]);
 
   // Deep-linking: a caller may name the tab to open on. A tab that does not
   // exist, or that this user cannot see, opens Account; on mobile a named tab
@@ -210,6 +196,7 @@ export function UserSettingsModal() {
     desktop: () => (isElectron()
       ? <DesktopPanel />
       : <DesktopDownloadPanel />),
+    about: () => <AboutPanel />,
     instance: () => (isAdmin ? <InstancePanel /> : null),
   };
 
@@ -248,11 +235,6 @@ export function UserSettingsModal() {
               {t('settings:nav.logOut')}
             </button>
 
-            {instanceInfo && (
-              <div className="px-3 pt-2">
-                <SourceCodeLink sourceCodeUrl={instanceInfo.sourceCodeUrl} version={instanceInfo.version} commit={instanceInfo.commit} />
-              </div>
-            )}
           </div>
         </div>
 
@@ -285,11 +267,6 @@ export function UserSettingsModal() {
                 {t('settings:nav.logOut')}
               </button>
 
-              {instanceInfo && (
-                <div className="px-3 pt-2">
-                  <SourceCodeLink sourceCodeUrl={instanceInfo.sourceCodeUrl} version={instanceInfo.version} commit={instanceInfo.commit} />
-                </div>
-              )}
             </div>
           </div>
         )}
