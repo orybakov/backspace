@@ -24,6 +24,11 @@
 .profile-font-display .profile-name, [data-name-font=display][data-name-font] { font-size-adjust: 0.48; }
 .profile-font-hand .profile-name, [data-name-font=hand][data-name-font] { font-size-adjust: 0.62; }
 .profile-font-script .profile-name, [data-name-font=script][data-name-font] { font-size-adjust: 0.5; font-weight: 400; }
+/* Row labels still ellipsize, but leave room for overhanging glyphs and glow. */
+.truncate:is([data-name-font], [data-name-fx], [data-cosmetic-name]) {
+  padding: .3em .4em;
+  margin: -.3em -.4em;
+}
 .profile-fx-gradient .profile-name, .profile-fx-shimmer .profile-name, [data-name-fx=gradient][data-name-fx], [data-name-fx=shimmer][data-name-fx] { color: var(--profile-accent); }
 .profile-fx-neon .profile-name, [data-name-fx=neon][data-name-fx] { color: #fff; text-shadow: 0 0 2px #fff, 0 0 8px var(--profile-accent), 0 0 18px var(--profile-accent); }
 .profile-fx-glow .profile-name, [data-name-fx=glow][data-name-fx] { color: var(--profile-accent); text-shadow: 0 0 10px color-mix(in srgb, var(--profile-accent) 70%, transparent); }
