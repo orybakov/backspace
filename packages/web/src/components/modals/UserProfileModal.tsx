@@ -1,3 +1,4 @@
+import { GameArt } from '../ui/GameArt';
 import { SpaceTagChip } from '../ui/SpaceTagChip';
 import { profilePresentation } from '../../utils/profilePresentation';
 import { useCanonicalUserView } from '../../utils/userViewLookup';
@@ -359,7 +360,7 @@ export function UserProfileModal() {
                 <div>
                   <span className="text-[11px] uppercase tracking-wide font-semibold text-txt-tertiary">{t('social:profile.games.title')}</span>
                   <ul className="flex flex-wrap gap-1.5 mt-1">
-                    {readGameCollection(user.cosmetics).map(title => <li key={title} className="rounded-md bg-white/[0.06] px-2 py-1 text-[13px] break-all max-w-full">{title}</li>)}
+                    {readGameCollection(user.cosmetics).map(title => <li key={title} className="inline-flex items-center gap-2 rounded-md bg-white/[0.06] px-2 py-1 text-[13px] break-all max-w-full"><GameArt title={title} />{title}</li>)}
                   </ul>
                 </div>
               )}

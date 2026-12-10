@@ -63,7 +63,7 @@
   "profile": {
     "games": {
       "title": "Game collection",
-      "hint": "Public list of your favorite games. Add titles manually (up to {{max}}, {{length}} characters each)."
+      "hint": "Search by title and choose a game with artwork, or add a custom title. Up to {{max}} games in your public profile."
     },
     "tabs": {
       "about": "About",

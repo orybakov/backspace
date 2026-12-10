@@ -65,7 +65,7 @@
   "profile": {
     "games": {
       "title": "Coleção de jogos",
-      "hint": "Lista pública dos seus jogos favoritos. Adicione títulos manualmente (até {{max}}, com {{length}} caracteres cada)."
+      "hint": "Busque pelo título e escolha um jogo com imagem ou adicione um título próprio. Até {{max}} jogos no perfil público."
     },
     "tabs": {
       "about": "Sobre",

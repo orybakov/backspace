@@ -63,7 +63,7 @@
   "profile": {
     "games": {
       "title": "Spielesammlung",
-      "hint": "Öffentliche Liste deiner Lieblingsspiele. Füge Titel manuell hinzu (bis zu {{max}}, je {{length}} Zeichen)."
+      "hint": "Suche nach einem Titel und wähle ein Spiel mit Bild oder füge einen eigenen Titel hinzu. Bis zu {{max}} Spiele im öffentlichen Profil."
     },
     "tabs": {
       "about": "Info",

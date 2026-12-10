@@ -1,3 +1,5 @@
+import { catalogGame, searchGames } from '../../../utils/gameCatalog';
+import { GameArt } from '../../ui/GameArt';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { selectMyChosenStatus, useAuthStore } from '../../../stores/authStore';
@@ -42,6 +44,9 @@ export function AccountPanel() {
   const [card, setCard] = useState<CardStyle>(() => readCardStyle(user?.cosmetics));
   const [games, setGames] = useState(() => readGameCollection(user?.cosmetics));
   const [gameTitle, setGameTitle] = useState('');
+  const match = catalogGame(gameTitle);
+  const nextGames = [...games, match?.title ?? gameTitle.trim()];
+  const canAddGame = isGameCollection(nextGames) && !(match && games.some(title => catalogGame(title)?.id === match.id));
   const savedUser = useRef(user);
   const previousSavedStatus = useRef(savedStatus);
 
@@ -774,18 +779,23 @@ export function AccountPanel() {
         <p className="text-xs text-txt-secondary">{t('social:profile.games.hint', { max: GAME_COLLECTION_MAX, length: GAME_TITLE_MAX })}</p>
         <ul className="space-y-1">
           {games.map(title => <li key={title} className="flex items-center gap-2">
-            <span className="flex-1 break-all text-sm">{title}</span>
+            <GameArt title={title} /><span className="flex-1 break-all text-sm">{title}</span>
             <button type="button" className="text-xs text-txt-secondary hover:text-txt-primary" aria-label={`${t('common:actions.remove')}: ${title}`} onClick={() => setGames(current => current.filter(game => game !== title))}>{t('common:actions.remove')}</button>
           </li>)}
         </ul>
         <form className="flex gap-2" onSubmit={event => {
           event.preventDefault();
-          const next = [...games, gameTitle.trim()];
-          if (isGameCollection(next)) { setGames(next); setGameTitle(''); }
+          if (canAddGame) { setGames(nextGames); setGameTitle(''); }
         }}>
           <input id="account-game-title" className="input-standard flex-1 min-w-0" value={gameTitle} maxLength={GAME_TITLE_MAX} disabled={games.length >= GAME_COLLECTION_MAX} onChange={event => setGameTitle(event.target.value)} />
-          <button type="submit" className="px-3 rounded bg-accent-primary text-white disabled:opacity-40" disabled={!isGameCollection([...games, gameTitle.trim()])}>{t('common:actions.add')}</button>
+          <button type="submit" className="px-3 rounded bg-accent-primary text-white disabled:opacity-40" disabled={!canAddGame}>{t('common:actions.add')}</button>
         </form>
+        {games.length < GAME_COLLECTION_MAX && searchGames(gameTitle, games).map(game => (
+          <button key={game.id} type="button" className="flex items-center gap-2 w-full text-left rounded px-2 py-1 hover:bg-white/10 focus-visible:outline" onClick={() => {
+            setGames(current => isGameCollection([...current, game.title]) ? [...current, game.title] : current);
+            setGameTitle('');
+          }}><GameArt title={game.title} /><span>{game.title}</span></button>
+        ))}
       </section>
 
       {/* ── Password ── */}
