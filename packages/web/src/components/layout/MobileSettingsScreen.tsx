@@ -1,8 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUIStore } from '../../stores/uiStore';
 import { useAuthStore } from '../../stores/authStore';
-import { api } from '../../api/client';
 import { CollectiblesPanel } from '../modals/settingsPanels/CollectiblesPanel';
 import {
   AccountPanel,
@@ -40,15 +39,14 @@ type PanelTitleKey =
  * body is a function so Desktop can decide at render time, the one entry that
  * depends on where the client runs. Inside the app it is the app's own
  * settings, in a browser it is the download offer, which is the same wiring the
- * settings modal uses. `instanceVersion` is null until the instance info
- * request lands, and stays null if it failed.
+ * settings modal uses.
  */
 const panelConfig: Record<
   string,
-  { titleKey: PanelTitleKey; body: (instanceVersion: string | null, user: ReturnType<typeof useAuthStore.getState>['user']) => React.ReactNode }
+  { titleKey: PanelTitleKey; body: (user: ReturnType<typeof useAuthStore.getState>['user']) => React.ReactNode }
 > = {
   account: { titleKey: 'settings:nav.tabs.account', body: () => <AccountPanel /> },
-  collectibles: { titleKey: 'settings:collectibles.title', body: (_, user) => user && <CollectiblesPanel key={user.id} user={user} /> },
+  collectibles: { titleKey: 'settings:collectibles.title', body: (user) => user && <CollectiblesPanel key={user.id} user={user} /> },
   appearance: { titleKey: 'settings:nav.tabs.appearance', body: () => <AppearancePanel /> },
   voice: { titleKey: 'settings:nav.tabs.voice', body: () => <VoicePanel /> },
   privacy: { titleKey: 'settings:nav.tabs.privacy', body: () => <PrivacyPanel /> },
@@ -56,8 +54,8 @@ const panelConfig: Record<
   keybinds: { titleKey: 'settings:nav.tabs.keybinds', body: () => <KeybindsPanel /> },
   desktop: {
     titleKey: 'settings:nav.tabs.desktop',
-    body: (instanceVersion) =>
-      isElectron() ? <DesktopPanel /> : <DesktopDownloadPanel version={instanceVersion} />,
+    body: () =>
+      isElectron() ? <DesktopPanel /> : <DesktopDownloadPanel />,
   },
 };
 
@@ -111,21 +109,6 @@ export function MobileSettingsScreen({ initialPanel }: MobileSettingsScreenProps
   const isAdmin = user?.isAdmin;
   const updateBadge = useInstanceUpdateBadge();
 
-  // The browser's Desktop panel builds its download links from the instance
-  // version, the same source the settings modal reads them from. Nothing else
-  // on this screen needs it, so no other panel starts the request.
-  const needsInstanceVersion = initialPanel === 'desktop' && !isElectron();
-  const [instanceVersion, setInstanceVersion] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!needsInstanceVersion) return;
-    let cancelled = false;
-    api.instance.info()
-      .then((info) => { if (!cancelled) setInstanceVersion(info.version); })
-      .catch(() => { /* Non-critical: without a version every link falls back to the releases listing. */ });
-    return () => { cancelled = true; };
-  }, [needsInstanceVersion]);
-
   // If initialPanel is set, render that panel directly
   if (initialPanel) {
     const panel = panelConfig[initialPanel];
@@ -136,7 +119,7 @@ export function MobileSettingsScreen({ initialPanel }: MobileSettingsScreenProps
       <div className="flex flex-col h-full bg-surface-base">
         <MobileScreenHeader title={t(panel.titleKey)} rightActions={<TransferIndicator />} />
         <div className="flex-1 overflow-y-auto p-4">
-          <SettingsPanelSuspense key={initialPanel}>{panel.body(instanceVersion, user)}</SettingsPanelSuspense>
+          <SettingsPanelSuspense key={initialPanel}>{panel.body(user)}</SettingsPanelSuspense>
         </div>
       </div>
     );

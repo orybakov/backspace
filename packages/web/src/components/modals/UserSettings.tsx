@@ -212,7 +212,7 @@ export function UserSettingsModal() {
     keybinds: () => <KeybindsPanel />,
     desktop: () => (isElectron()
       ? <DesktopPanel />
-      : <DesktopDownloadPanel version={instanceInfo?.version ?? null} />),
+      : <DesktopDownloadPanel />),
     instance: () => (isAdmin ? <InstancePanel /> : null),
   };
 

@@ -1,6 +1,6 @@
 vi.mock('../../stores/spaceStore', () => ({ useSpaceStore: (select: (state: { spaces: unknown[] }) => unknown) => select({ spaces: [] }) }));
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { InstanceInfoResponse, User } from '@backspace/shared';
 
 // The screen reads three stores through selectors, and the panel it opens reads
@@ -29,7 +29,7 @@ const mocks = vi.hoisted(() => {
 
   const instanceInfo: InstanceInfoResponse = {
     name: 'Test Instance',
-    version: '1.2.1',
+    version: '1.12.0',
     registrationOpen: true,
     federatedRegistrationOpen: true,
     instanceId: 'instance-1',
@@ -132,10 +132,12 @@ function openDesktopPanel(): void {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('version: 1.12.1\n')));
 });
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   Reflect.deleteProperty(window as unknown as Record<string, unknown>, 'backspace');
 });
 
@@ -147,16 +149,22 @@ describe('MobileSettingsScreen Desktop entry', () => {
     expect(screen.getByRole('button', { name: 'Desktop' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Keybinds' })).not.toBeInTheDocument();
 
+    expect(fetch).not.toHaveBeenCalled();
     openDesktopPanel();
 
     expect(await screen.findByRole('link', { name: 'Download page to share' })).toBeInTheDocument();
-    // The version reaches the panel, so the links name release assets.
-    expect(await screen.findByRole('link', { name: 'Download for Windows' })).toHaveAttribute(
-      'href',
-      '/desktop/Backspace-1.2.1-win-x64.exe',
-    );
+
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Download for Windows' })).toHaveAttribute('href', '/desktop/Backspace-1.12.1-win-x64.exe'));
+    expect(fetch).toHaveBeenCalledWith('/desktop/latest.yml', { cache: 'no-cache' });
     // The Electron-only panel stays out of the browser.
     expect(screen.queryByRole('button', { name: 'Change Instance' })).not.toBeInTheDocument();
+  });
+
+  it('falls back to the download page when no desktop release is published', async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 404 }));
+    render(<MobileSettingsScreen initialPanel="desktop" />);
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(await screen.findByRole('link', { name: 'Download for Windows' })).toHaveAttribute('href', '/download');
   });
 
   it('opens the desktop app settings inside Electron', async () => {
@@ -171,5 +179,6 @@ describe('MobileSettingsScreen Desktop entry', () => {
     // what tells them apart.
     expect(await screen.findByRole('button', { name: 'Change Instance' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Download page to share' })).not.toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
