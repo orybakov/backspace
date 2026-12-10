@@ -102,8 +102,8 @@
   },
   "instanceNotConnected": "Não conectado a {{host}}. Conecte-se novamente e tente de novo.",
   "contactAlias": {
-    "add": "Add private contact name",
-    "edit": "Edit private contact name",
-    "label": "Private contact name (only you can see it)"
+    "add": "Adicionar apelido privado",
+    "edit": "Editar apelido privado",
+    "label": "Apelido privado (só você pode ver)"
   }
 }

@@ -98,8 +98,8 @@
   },
   "instanceNotConnected": "未连接到 {{host}}。请重新连接后再试。",
   "contactAlias": {
-    "add": "Add private contact name",
-    "edit": "Edit private contact name",
-    "label": "Private contact name (only you can see it)"
+    "add": "添加联系人备注",
+    "edit": "修改联系人备注",
+    "label": "联系人备注（仅自己可见）"
   }
 }

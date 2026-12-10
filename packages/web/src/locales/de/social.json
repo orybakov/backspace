@@ -100,8 +100,8 @@
   },
   "instanceNotConnected": "Keine Verbindung zu {{host}}. Verbinde dich erneut und versuche es noch einmal.",
   "contactAlias": {
-    "add": "Add private contact name",
-    "edit": "Edit private contact name",
-    "label": "Private contact name (only you can see it)"
+    "add": "Privaten Spitznamen hinzufügen",
+    "edit": "Privaten Spitznamen ändern",
+    "label": "Privater Spitzname (nur für dich sichtbar)"
   }
 }
