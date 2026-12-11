@@ -181,7 +181,6 @@ export function UserProfileModal() {
   const contactName = useContactName(user, userOrigin);
   if (!isOpen || !user) return null;
 
-  const { baseName, domain } = parseFederatedUsername(user.username);
   const displayName = contactName;
   const presentation = profilePresentation(user);
 

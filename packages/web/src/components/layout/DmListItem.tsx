@@ -6,7 +6,7 @@ import type { DmChannel, User } from '@backspace/shared';
 import { Avatar } from '../ui/Avatar';
 import { AvatarStack } from '../ui/AvatarStack';
 import { Tooltip } from '../ui/Tooltip';
-import { isMine, isFederationGlobeApplicable, userDisplayName } from '../../utils/identity';
+import { isMine, isFederationGlobeApplicable } from '../../utils/identity';
 import { useDmViewer } from '../../hooks/useDmViewer';
 import { useCanonicalUserView } from '../../utils/userViewLookup';
 import { formatDmTimestamp, formatDmSidebarPreview, formatDmHeaderName } from '../../utils/dmFormatters';
@@ -40,13 +40,10 @@ export function DmListItem({ dm, isActive, isUnread, user, onSelect, onClose, on
   const viewer = useDmViewer(dm.id);
   const otherMembers = dm.members.filter(m => !isMine(m, viewer.origin, viewer.self));
   const isGroup = !!dm.ownerId;
-  if (otherMembers.length === 0 && !isGroup) return null;
 
   // Route the 1-on-1 partner through the canonical view cache. Group member
   // avatars are handled per-slot in DmGroupAvatarSlot (hook-in-loop safety).
-  // eslint-disable-next-line react-hooks/rules-of-hooks
   const rawFirstOther = isGroup ? null : (otherMembers[0] ?? null);
-  // eslint-disable-next-line react-hooks/rules-of-hooks
   const firstOtherCanonical = useCanonicalUserView(rawFirstOther ?? user, viewer.origin);
   const firstOther = rawFirstOther ? firstOtherCanonical : null;
 
@@ -54,6 +51,8 @@ export function DmListItem({ dm, isActive, isUnread, user, onSelect, onClose, on
   // names — same path used by the chat header, welcome hero, and mobile).
   // 1-on-1 keeps the canonical-view name so replicated aliases stay correct.
   const contactName = useContactName(firstOther, viewer.origin);
+  if (otherMembers.length === 0 && !isGroup) return null;
+
   const displayName = isGroup
     ? formatDmHeaderName(dm, viewer)
     : contactName;
