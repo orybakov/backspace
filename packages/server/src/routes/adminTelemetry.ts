@@ -6,7 +6,8 @@ import { config } from '../config.js';
 import { utcDay } from '../telemetry/day.js';
 import { readTelemetryState, setTelemetryEnabled } from '../telemetry/state.js';
 import { buildTelemetryPayload, payloadContextFromConfig } from '../telemetry/payload.js';
-import type { TelemetryStatus, TelemetryPayload } from '@backspace/shared';
+import type { FoundersBetaSummary, TelemetryStatus, TelemetryPayload } from '@backspace/shared';
+import { getFoundersBetaSummary } from '../utils/foundersAnalytics.js';
 
 /**
  * The opt-in usage report ("Say hi to Jannis"). Its own file so the id
@@ -16,6 +17,13 @@ import type { TelemetryStatus, TelemetryPayload } from '@backspace/shared';
  * See docs/systems/telemetry.md.
  */
 export async function adminTelemetryRoutes(app: FastifyInstance): Promise<void> {
+  // Local aggregates only, independent of the external telemetry opt-in.
+  app.get(
+    '/api/admin/analytics/founders',
+    { preHandler: [authenticate, requireAdmin] },
+    async (): Promise<FoundersBetaSummary> => getFoundersBetaSummary(getRawDb(), utcDay(new Date())),
+  );
+
   // GET /api/admin/telemetry: the current opt-in state, including the id so
   // the settings panel can show it masked and the admin can quote it if a ping
   // ever needs tracing.

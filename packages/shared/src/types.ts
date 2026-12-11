@@ -64,6 +64,8 @@ export interface User {
   /** Optional for legacy producers; omission preserves, null resets. */
   profileStyle?: ProfileStyle | null;
   cosmetics?: Cosmetics | null;
+  /** Instance-local Founders Beta badge number; absent on legacy producers. */
+  founderNumber?: number | null;
   status: UserStatus;
   customStatus: string | null;
   isAdmin: boolean;
@@ -87,6 +89,39 @@ export interface User {
    * Read it through {@link detachedHomeOf}.
    */
   detachedHomeInstance?: string | null;
+}
+
+/** Aggregate, instance-local Founders Beta analytics. Days are UTC. */
+export interface FoundersBetaSummary {
+  generatedAt: number;
+  today: string;
+  founders: {
+    limit: number;
+    claimed: number;
+    remaining: number;
+  };
+  funnel: {
+    signedUp: number;
+    inviteRedeemed: number;
+    joinedSpace: number;
+    sentMessage: number;
+    joinedVoice: number;
+    claimedCosmetic: number;
+    activated24h: number;
+  };
+  engagement: {
+    dauMeaningful: number;
+    wauMeaningful: number;
+    activeSpaces7d: number;
+  };
+  retention: {
+    d1Eligible: number;
+    d1Retained: number;
+    d1Rate: number | null;
+    d7Eligible: number;
+    d7Retained: number;
+    d7Rate: number | null;
+  };
 }
 
 export interface ReplicatedInstance {
@@ -1120,6 +1155,7 @@ export interface Friend {
   /** Optional for legacy producers; omission preserves, null resets. */
   profileStyle?: ProfileStyle | null;
   cosmetics?: Cosmetics | null;
+  founderNumber?: number | null;
   status: UserStatus;
   customStatus: string | null;
   createdAt: number;
@@ -1139,6 +1175,7 @@ export interface DiscoverUser {
   /** Optional for legacy producers; omission preserves, null resets. */
   profileStyle?: ProfileStyle | null;
   cosmetics?: Cosmetics | null;
+  founderNumber?: number | null;
   status: UserStatus;
   customStatus: string | null;
   createdAt: number;

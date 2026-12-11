@@ -1,7 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { eq, or, lt } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
-import { getDb, schema } from '../db/index.js';
+import { getDb, getRawDb, schema } from '../db/index.js';
+import { assignFounderNumber, recordUserSignup } from '../utils/foundersAnalytics.js';
 import { hashPassword, verifyPassword, signJwt, authenticate } from '../utils/auth.js';
 import { generateSnowflake } from '../utils/snowflake.js';
 import { config } from '../config.js';
@@ -224,6 +225,16 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     // local-open path never touch the invite_links table.
     const consumesInvite = !homeInstance && !registrationOpen && !!inviteToken;
 
+    const sqlite = getRawDb();
+    const insertUser = () => {
+      db.insert(schema.users).values(userRow).run();
+      if (!homeInstance) {
+        assignFounderNumber(sqlite, userId);
+        recordUserSignup(sqlite, userId, { createdAt: now, inviteRedeemed: consumesInvite });
+      }
+      return { id: userId, username: trimmedUsername };
+    };
+
     if (consumesInvite) {
       // Atomic redemption: the user INSERT, the usedCount bump, and the
       // invite_redemptions row all run inside one SQLite transaction. If any
@@ -231,10 +242,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       // bumping into the unique index, etc.) the entire transaction rolls back —
       // we never burn a redemption on a failed registration.
       try {
-        redeemInvite(inviteToken!, () => {
-          db.insert(schema.users).values(userRow).run();
-          return { id: userId, username: trimmedUsername };
-        });
+        redeemInvite(inviteToken!, insertUser);
       } catch (err) {
         if (err instanceof InviteUnavailableError) {
           // Concurrent revoke / last-slot race / expiry-while-typing all surface here.
@@ -243,8 +251,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         throw err;
       }
     } else {
-      // Standard local-open or federated-new-user path: plain user insert.
-      db.insert(schema.users).values(userRow).run();
+      // Registration and local onboarding metadata share one transaction.
+      sqlite.transaction(insertUser)();
     }
 
     const user = db.select().from(schema.users).where(eq(schema.users.id, userId)).get();

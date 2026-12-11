@@ -119,6 +119,15 @@ function isMember(spaceId: string, userId: string): boolean {
     .some(m => m.spaceId === spaceId && m.userId === userId);
 }
 
+it('records the creator membership as the first space join', async () => {
+  const res = await app.inject({ method: 'POST', url: '/api/spaces', payload: { name: 'New space' } });
+  expect(res.statusCode).toBe(201);
+  expect(testDb.select().from(schema.userActivationMilestones).all()).toEqual([
+    expect.objectContaining({ userId: 'joiner', firstSpaceJoinAt: expect.any(Number) }),
+  ]);
+  expect(testDb.select().from(schema.userDailyActivity).all()).toEqual([]);
+});
+
 describe('POST /api/spaces/:id/join — visibility guard', () => {
   it('answers join_request_required with the space id for a request space, and admits no one', async () => {
     makeSpace('s-req', 'request', 'code-req');
@@ -143,6 +152,10 @@ describe('POST /api/spaces/:id/join — visibility guard', () => {
     });
     expect(res.statusCode).toBe(200);
     expect(isMember('s-priv', 'joiner')).toBe(true);
+    expect(testDb.select().from(schema.userActivationMilestones).all()).toEqual([
+      expect.objectContaining({ userId: 'joiner', firstSpaceJoinAt: expect.any(Number) }),
+    ]);
+    expect(testDb.select().from(schema.userDailyActivity).all()).toEqual([]);
   });
 
   it('allows an invite-code join for a public space', async () => {
@@ -314,6 +327,7 @@ describe('an invite link to a request space', () => {
     const sent = await app.inject({ method: 'POST', url: `/api/spaces/${spaceId}/request-join`, payload: { message: 'hi' } });
     expect(sent.statusCode).toBe(201);
     expect(isMember('s-link', 'joiner')).toBe(false);
+    expect(testDb.select().from(schema.userActivationMilestones).all()).toEqual([]);
 
     const again = await app.inject({ method: 'POST', url: '/api/spaces/join', payload: { inviteCode: 'code-link' } });
     expect(again.statusCode).toBe(409);
@@ -331,6 +345,9 @@ describe('an invite link to a request space', () => {
     });
     expect(accepted.statusCode).toBe(200);
     expect(isMember('s-link', 'joiner')).toBe(true);
+    expect(testDb.select().from(schema.userActivationMilestones).all()).toEqual([
+      expect.objectContaining({ userId: 'joiner', firstSpaceJoinAt: expect.any(Number) }),
+    ]);
 
     currentUserId = 'joiner';
     const afterAccept = await app.inject({ method: 'POST', url: '/api/spaces/join', payload: { inviteCode: 'code-link' } });

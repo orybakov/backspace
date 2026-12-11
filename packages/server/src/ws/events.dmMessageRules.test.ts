@@ -335,6 +335,12 @@ describe('WS DM message writes where the rule does not apply', () => {
 
     const [created] = messagesIn(LIVE);
     expect(created?.content).toBe('look');
+    expect(testDb.select().from(schema.userActivationMilestones).all()).toEqual([
+      expect.objectContaining({ userId: 'alice', firstMessageAt: created?.createdAt }),
+    ]);
+    expect(testDb.select().from(schema.userDailyActivity).all()).toEqual([
+      expect.objectContaining({ userId: 'alice', sentMessage: 1, joinedVoice: 0, shopAction: 0 }),
+    ]);
     const att = testDb.select().from(schema.attachments).where(eq(schema.attachments.id, 'att-own')).get();
     expect(att?.dmMessageId).toBe(created!.id);
 
@@ -654,5 +660,8 @@ describe('the REST routes answer from the same checks', () => {
     const res = await app.inject({ method: 'POST', url: `/api/dm/${LIVE}/messages`, payload: { content: ' hi ' } });
     expect(res.statusCode).toBe(201);
     expect(messagesIn(LIVE).map((m) => m.content)).toEqual(['hi']);
+    expect(testDb.select().from(schema.userDailyActivity).all()).toEqual([
+      expect.objectContaining({ userId: 'alice', sentMessage: 1 }),
+    ]);
   });
 });

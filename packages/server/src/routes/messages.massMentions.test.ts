@@ -167,6 +167,12 @@ describe('mass mention authorization across transports and edits', () => {
     expect(testDb.select().from(schema.messages).where(eq(schema.messages.id, id)).get()?.content).toBe('<@&role>');
     await ws({ type: 'message_create', channelId: CHANNEL, content: '@everyone' });
     expect(testDb.select().from(schema.messages).all()).toHaveLength(2);
+    expect(testDb.select().from(schema.userActivationMilestones).all()).toEqual([
+      expect.objectContaining({ userId: 'member', firstMessageAt: created.json().createdAt }),
+    ]);
+    expect(testDb.select().from(schema.userDailyActivity).all()).toEqual([
+      expect.objectContaining({ userId: 'member', sentMessage: 1 }),
+    ]);
   });
   it('respects channel-level denial even if the space grants the bit', async () => {
     grantMassMentions();

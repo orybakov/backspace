@@ -2,6 +2,7 @@ import { readSpaceTag } from '@backspace/shared';
 import type { FastifyInstance } from 'fastify';
 import { eq, and, sql, inArray } from 'drizzle-orm';
 import { getDb, getRawDb, schema } from '../db/index.js';
+import { recordMeaningfulActivity } from '../utils/foundersAnalytics.js';
 import { authenticate } from '../utils/auth.js';
 import { generateSnowflake } from '../utils/snowflake.js';
 import { isMember, isBanned, isSpaceOwner, hasPermission, computePermissions, PermissionBits, permissionsToString } from '../utils/permissions.js';
@@ -282,6 +283,7 @@ export async function exploreRoutes(app: FastifyInstance): Promise<void> {
       userId: request.userId,
       joinedAt: now,
     }).run();
+    recordMeaningfulActivity(getRawDb(), request.userId, 'space_join', now);
 
     // Register in connectionManager for WS broadcasts
     connectionManager.addUserSpace(request.userId, id);
@@ -473,6 +475,7 @@ export async function exploreRoutes(app: FastifyInstance): Promise<void> {
           decidedAt: now,
         }).where(eq(schema.joinRequests.id, requestId)).run();
       });
+      recordMeaningfulActivity(getRawDb(), joinReq.userId, 'space_join', now);
 
       // Register in connectionManager
       connectionManager.addUserSpace(joinReq.userId, id);

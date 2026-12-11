@@ -158,6 +158,11 @@ export function tombstoneUser(uid: string, options?: TombstoneOptions): string[]
       .where(eq(schema.userFederationCredentials.userId, uid))
       .run();
 
+    // Remove person-level analytics on deletion. The founder number stays on
+    // the tombstone so it cannot be issued again.
+    tx.delete(schema.userDailyActivity).where(eq(schema.userDailyActivity.userId, uid)).run();
+    tx.delete(schema.userActivationMilestones).where(eq(schema.userActivationMilestones.userId, uid)).run();
+
     // Entitlements use a polymorphic subject, and a tombstone keeps the user row.
     tx.delete(schema.cosmeticEntitlements).where(and(
       eq(schema.cosmeticEntitlements.subjectType, 'user'),

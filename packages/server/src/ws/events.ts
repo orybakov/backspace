@@ -2,7 +2,8 @@ import { handleChannelPoke } from './channelPoke.js';
 import type { WebSocket } from 'ws';
 import { addsMassMention, hasMassMention } from '@backspace/shared/src/mentions.js';
 import { eq, inArray, and } from 'drizzle-orm';
-import { getDb, schema } from '../db/index.js';
+import { getDb, getRawDb, schema } from '../db/index.js';
+import { recordMeaningfulActivity } from '../utils/foundersAnalytics.js';
 import { generateSnowflake } from '../utils/snowflake.js';
 import { connectionManager, getVoiceRoomElapsedSeconds } from './handler.js';
 import type { VoiceRoom, DmRoomMeta, SpaceRoomMeta, FederatedCallEntry } from './handler.js';
@@ -302,6 +303,7 @@ function handleMessageCreate(event: Record<string, unknown>, userId: string): vo
     content: content.trim(),
     createdAt: now,
   }).run();
+  recordMeaningfulActivity(getRawDb(), userId, 'message', now);
 
   const messageWithUser = getMessageWithUser(messageId);
   if (messageWithUser) {
@@ -892,6 +894,7 @@ function handleDmMessageCreate(event: Record<string, unknown>, userId: string, w
     refuseDmMessage(ws, 'message_create_failed');
     return;
   }
+  recordMeaningfulActivity(getRawDb(), userId, 'message', now);
 
   // Broadcast to all DM members (including those who closed the channel)
   broadcastDmMessage(dmChannelId, dmMessage);
@@ -1683,6 +1686,18 @@ async function handleDmCallAccept(event: Record<string, unknown>, userId: string
         phase: 'accept',
         failures: [failure],
       });
+      return;
+    }
+
+    const rejectedIds = result.rejected ?? [];
+    const eventRejected = result.messageId
+      ? rejectedIds.includes(result.messageId)
+      : rejectedIds.length > 0;
+    const eventUndeliverable = result.messageId
+      ? result.undeliverable.includes(result.messageId)
+      : result.undeliverable.length > 0;
+    if (!eventRejected && !eventUndeliverable) {
+      recordMeaningfulActivity(getRawDb(), userId, 'voice');
     }
     return;
   }

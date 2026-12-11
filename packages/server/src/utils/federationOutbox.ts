@@ -658,8 +658,28 @@ export type CallRelayResult =
        * peers that don't set `undeliverable` on FederationRelayResponse.
        */
       undeliverable: string[];
+      /** messageIds the remote explicitly listed in `rejected`. */
+      rejected?: string[];
+      /** Outbound messageId when relaying a single call event via `relayCallEvent`. */
+      messageId?: string;
     }
   | { ok: false; reason: CallRelayFailureReason; error: string };
+
+function extractRelayMessageIds(bucket: unknown, field: string, targetPeerOrigin: string): string[] {
+  if (Array.isArray(bucket)) {
+    return bucket.flatMap((entry) => {
+      if (typeof entry === 'string') return [entry];
+      if (typeof entry === 'object' && entry !== null && typeof (entry as { messageId?: unknown }).messageId === 'string') {
+        return [(entry as { messageId: string }).messageId];
+      }
+      return [];
+    });
+  }
+  if (bucket !== undefined) {
+    console.warn(`[federation] sendCallRelay: peer returned non-array ${field}, ignoring:`, targetPeerOrigin);
+  }
+  return [];
+}
 
 /** Per-peer failure record returned by Path-1 call fan-out helpers. */
 export interface CallFanoutFailure {
@@ -770,24 +790,18 @@ export async function sendCallRelay(
     }, 'approved');
 
     if (res.ok) {
-      // Parse response body to surface the undeliverable bucket. Old peers
-      // omit the field; treat as empty. Body shape: FederationRelayResponse.
+      // Parse response body to surface undeliverable and rejected buckets. Old
+      // peers omit these fields; treat as empty. Body shape: FederationRelayResponse.
       let undeliverable: string[] = [];
+      let rejected: string[] = [];
       try {
-        const responseBody = (await res.json()) as { undeliverable?: unknown };
-        if (Array.isArray(responseBody.undeliverable)) {
-          undeliverable = responseBody.undeliverable
-            .filter((u): u is { messageId: string } =>
-              typeof u === 'object' && u !== null && typeof (u as { messageId?: unknown }).messageId === 'string',
-            )
-            .map(u => u.messageId);
-        } else if (responseBody.undeliverable !== undefined) {
-          console.warn('[federation] sendCallRelay: peer returned non-array undeliverable, ignoring:', targetPeerOrigin);
-        }
+        const responseBody = (await res.json()) as { undeliverable?: unknown; rejected?: unknown };
+        undeliverable = extractRelayMessageIds(responseBody.undeliverable, 'undeliverable', targetPeerOrigin);
+        rejected = extractRelayMessageIds(responseBody.rejected, 'rejected', targetPeerOrigin);
       } catch (err) {
         console.debug('[federation] sendCallRelay: response body unparseable, treating as old-format:', targetPeerOrigin, err);
       }
-      return { ok: true, undeliverable };
+      return { ok: true, undeliverable, rejected };
     }
 
     const text = await res.text().catch(() => '');

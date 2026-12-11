@@ -116,7 +116,7 @@ export function buildCallRelayEvent(
  * of `actorUserIds` the target accepts (`callRelayActor`). When it accepts
  * none, nothing is sent and the result says so (`identity_not_accepted`).
  */
-export function relayCallEvent(
+export async function relayCallEvent(
   target: string,
   eventType: CallRelayEventType,
   federatedId: string,
@@ -126,13 +126,15 @@ export function relayCallEvent(
 ): Promise<CallRelayResult> {
   const actor = callRelayActor(target, actorUserIds, db);
   if (!actor) {
-    return Promise.resolve({
+    return {
       ok: false,
       reason: 'identity_not_accepted',
       error: 'the peer accepts none of the users this relay could name',
-    });
+    };
   }
-  return sendCallRelay(target, [buildCallRelayEvent(eventType, federatedId, actor, extras)]);
+  const event = buildCallRelayEvent(eventType, federatedId, actor, extras);
+  const result = await sendCallRelay(target, [event]);
+  return result.ok ? { ...result, messageId: event.messageId } : result;
 }
 
 /**

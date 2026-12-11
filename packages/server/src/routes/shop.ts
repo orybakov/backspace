@@ -1,7 +1,8 @@
 import type { ShopClaimRequest } from '@backspace/shared';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
-import { getDb, schema } from '../db/index.js';
+import { getDb, getRawDb, schema } from '../db/index.js';
+import { recordMeaningfulActivity } from '../utils/foundersAnalytics.js';
 import { authenticate, requireAdmin } from '../utils/auth.js';
 import { sendError } from '../utils/httpErrors.js';
 import { listUserInventory, claimFreeCosmetics } from '../utils/shopEntitlements.js';
@@ -160,6 +161,9 @@ export async function shopRoutes(app: FastifyInstance): Promise<void> {
     const result = claimFreeCosmetics(user.id, request.body as ShopClaimRequest, db);
     if (result === 'validation_failed') return sendError(reply, 400, result);
     if (result === 'cosmetic_claim_not_free') return sendError(reply, 403, result);
+    if (result.newlyClaimed.length > 0) {
+      recordMeaningfulActivity(getRawDb(), user.id, 'shop_claim');
+    }
     return reply.code(200).send(result);
   });
 }

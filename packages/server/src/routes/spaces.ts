@@ -7,6 +7,7 @@ import path from 'path';
 import type { FastifyInstance } from 'fastify';
 import { eq, and, inArray } from 'drizzle-orm';
 import { getDb, getRawDb, schema } from '../db/index.js';
+import { recordMeaningfulActivity } from '../utils/foundersAnalytics.js';
 import { authenticate } from '../utils/auth.js';
 import { markDirectoryDirty } from '../directory/state.js';
 import { generateSnowflake } from '../utils/snowflake.js';
@@ -205,6 +206,7 @@ function admitByInvite(spaceId: string, userId: string): void {
     userId,
     joinedAt: now,
   }).run();
+  recordMeaningfulActivity(getRawDb(), userId, 'space_join', now);
 
   // Register the user in connectionManager so they receive WS broadcasts for this space
   connectionManager.addUserSpace(userId, spaceId);
@@ -341,6 +343,8 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
     if (!server) {
       return sendError(reply, 500, 'space_create_failed');
     }
+
+    recordMeaningfulActivity(getRawDb(), request.userId, 'space_join', now);
 
     // Register the creator in connectionManager so they receive WS broadcasts for this space
     connectionManager.addUserSpace(request.userId, spaceId);

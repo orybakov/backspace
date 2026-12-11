@@ -55,8 +55,20 @@ describe('tombstoneUser — DM membership partition', () => {
     seedUser('victim'); seedUser('survivor'); seedUser('groupmate');
     seedDm('dm_1on1', null);   seedMember('dm_1on1', 'victim'); seedMember('dm_1on1', 'survivor');
     seedDm('dm_group', 'survivor'); seedMember('dm_group', 'victim'); seedMember('dm_group', 'survivor'); seedMember('dm_group', 'groupmate');
+    testDb.update(schema.users).set({ founderNumber: 42 }).where(eq(schema.users.id, 'victim')).run();
+    for (const userId of ['victim', 'survivor']) {
+      testDb.insert(schema.userActivationMilestones).values({ userId, signedUpAt: 1 }).run();
+      testDb.insert(schema.userDailyActivity).values({ userId, day: '2026-12-11', sentMessage: 1 }).run();
+    }
 
     tombstoneUser('victim', { purgeContent: false });
+
+    const deleted = testDb.select().from(schema.users).where(eq(schema.users.id, 'victim')).get()!;
+    expect(deleted.founderNumber).toBe(42);
+    const { sanitizeUser } = await import('./sanitize.js');
+    expect(sanitizeUser(deleted).founderNumber).toBeNull();
+    expect(testDb.select().from(schema.userActivationMilestones).all().map(row => row.userId)).toEqual(['survivor']);
+    expect(testDb.select().from(schema.userDailyActivity).all().map(row => row.userId)).toEqual(['survivor']);
 
     const memberships = testDb.select().from(schema.dmMembers).where(eq(schema.dmMembers.userId, 'victim')).all();
     expect(memberships.map(m => m.dmChannelId)).toEqual(['dm_1on1']); // 1-on-1 kept, group removed

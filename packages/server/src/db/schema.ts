@@ -53,6 +53,8 @@ export const users = sqliteTable('users', {
   lastActiveDay: text('last_active_day'),
   /** 'web' | 'desktop' | 'mobile', from the client's auth message. */
   lastClient: text('last_client'),
+  /** Instance-local badge; retained on tombstones so numbers are never recycled. */
+  founderNumber: integer('founder_number'),
   createdAt: integer('created_at').notNull(),
 }, (table) => ({
   /**
@@ -65,7 +67,32 @@ export const users = sqliteTable('users', {
   homeUserIdx: index('idx_users_home_user_id').on(table.homeUserId),
   /** `resolveRelayActor` matches a former (detached) identity in the same query as `home_user_id`. */
   detachedHomeUserIdx: index('idx_users_detached_home_user_id').on(table.detachedHomeUserId),
+  founderNumberIdx: uniqueIndex('idx_users_founder_number').on(table.founderNumber)
+    .where(sql`founder_number IS NOT NULL`),
 }));
+
+// Meaningful activity flags per UTC day, without retaining event content.
+export const userDailyActivity = sqliteTable('user_daily_activity', {
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  day: text('day').notNull(),
+  sentMessage: integer('sent_message').notNull().default(0),
+  joinedVoice: integer('joined_voice').notNull().default(0),
+  shopAction: integer('shop_action').notNull().default(0),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.userId, table.day] }),
+  dayIdx: index('idx_user_daily_activity_day').on(table.day),
+}));
+
+// Earliest known timestamps for onboarding milestones.
+export const userActivationMilestones = sqliteTable('user_activation_milestones', {
+  userId: text('user_id').primaryKey().notNull().references(() => users.id, { onDelete: 'cascade' }),
+  signedUpAt: integer('signed_up_at').notNull(),
+  inviteRedeemedAt: integer('invite_redeemed_at'),
+  firstSpaceJoinAt: integer('first_space_join_at'),
+  firstMessageAt: integer('first_message_at'),
+  firstVoiceAt: integer('first_voice_at'),
+  firstShopClaimAt: integer('first_shop_claim_at'),
+});
 
 // Private names keyed by the owner's and contact's instance-local user IDs.
 export const contactAliases = sqliteTable('contact_aliases', {

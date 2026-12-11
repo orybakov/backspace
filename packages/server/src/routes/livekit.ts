@@ -5,7 +5,8 @@ import { sendError } from '../utils/httpErrors.js';
 import { config } from '../config.js';
 import { getChannelSpaceId, hasPermission, computePermissions, isDmMember, PermissionBits } from '../utils/permissions.js';
 import type { LiveKitTokenRequest, LiveKitTokenResponse } from '@backspace/shared';
-import { getDb, schema } from '../db/index.js';
+import { getDb, getRawDb, schema } from '../db/index.js';
+import { recordMeaningfulActivity } from '../utils/foundersAnalytics.js';
 import { eq } from 'drizzle-orm';
 
 export function livekitRoomName(roomName: string): string {
@@ -121,6 +122,7 @@ export async function livekitRoutes(app: FastifyInstance): Promise<void> {
     });
 
     const jwt = await token.toJwt();
+    recordMeaningfulActivity(getRawDb(), request.userId, 'voice');
 
     const livekitUrl = config.livekit.url ?? '';
 

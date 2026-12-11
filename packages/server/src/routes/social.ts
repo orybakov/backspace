@@ -1064,6 +1064,7 @@ export async function socialRoutes(app: FastifyInstance): Promise<void> {
         bio: u.bio,
         profileStyle: u.profileStyle,
         cosmetics: u.cosmetics,
+        founderNumber: u.founderNumber,
         accentColor: u.accentColor,
         status: u.status,
         customStatus: u.customStatus,

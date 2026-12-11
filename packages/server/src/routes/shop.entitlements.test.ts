@@ -114,7 +114,18 @@ describe('shop entitlements', () => {
     expect((await claim({ itemKey: FRAME })).statusCode).toBe(200);
     const first = rows();
     expect(first).toEqual([expect.objectContaining({ subjectType: 'user', subjectId: LOCAL, itemKey: FRAME, source: 'free_claim', revokedAt: null })]);
+    expect(testDb.select().from(schema.userActivationMilestones).all()).toEqual([
+      expect.objectContaining({ userId: LOCAL, firstShopClaimAt: expect.any(Number) }),
+    ]);
+    expect(testDb.select().from(schema.userDailyActivity).all()).toEqual([
+      expect.objectContaining({ userId: LOCAL, shopAction: 1, sentMessage: 0, joinedVoice: 0 }),
+    ]);
+    // Simulate a later UTC day: a no-op repeat must not generate a new flag.
+    testDb.update(schema.userDailyActivity).set({ day: '2000-01-01' }).run();
     expect((await claim({ itemKey: FRAME })).statusCode).toBe(200);
+    expect(testDb.select().from(schema.userDailyActivity).all()).toEqual([
+      expect.objectContaining({ day: '2000-01-01', shopAction: 1 }),
+    ]);
     expect(rows()).toEqual(first);
     expect((await inventory()).json().claimedItemKeys).toEqual([FRAME]);
     expect((await inventory(OTHER)).json()).toEqual({ claimedItemKeys: [], grants: [] });

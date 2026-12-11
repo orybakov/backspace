@@ -235,6 +235,11 @@ describe('POST /api/auth/register — federation gate split', () => {
       payload: { username: 'bob', password: 'password123', inviteToken: 'fakefakefakefakefakeXX' },
     });
     expect(res2.statusCode).toBe(201);
+    expect(res.json().user.founderNumber).toBe(1);
+    expect(res2.json().user.founderNumber).toBe(2);
+    const milestones = testDb.select().from(schema.userActivationMilestones).all();
+    expect(milestones).toHaveLength(2);
+    expect(milestones.every(row => row.inviteRedeemedAt === null)).toBe(true);
   });
 
   it('closed registration without token: 403 "An invite is required"', async () => {
@@ -284,6 +289,29 @@ describe('POST /api/auth/register — federation gate split', () => {
       .where(eq(schema.inviteRedemptions.inviteId, 'inv-redeem-1')).all();
     expect(redemptions).toHaveLength(1);
     expect(redemptions[0]?.registrantUsername).toBe('newalice');
+    expect(res.json().user.founderNumber).toBe(1);
+    expect(testDb.select().from(schema.userActivationMilestones).all()).toEqual([
+      expect.objectContaining({ userId: res.json().user.id, signedUpAt: res.json().user.createdAt, inviteRedeemedAt: res.json().user.createdAt }),
+    ]);
+  });
+
+  it('rolls back account creation and invite consumption if signup metadata cannot be stored', async () => {
+    testDb.update(schema.instanceSettings).set({ registrationOpen: 0 }).where(eq(schema.instanceSettings.id, 1)).run();
+    const token = 'abcdefghijklmnopqrstuv';
+    testDb.insert(schema.inviteLinks).values({
+      id: 'inv-rollback', token, name: 'F', createdBy: ADMIN_ID, createdAt: Date.now(), maxUses: 1,
+    }).run();
+    sqlite.exec(`CREATE TRIGGER reject_signup BEFORE INSERT ON user_activation_milestones
+      BEGIN SELECT RAISE(ABORT, 'metadata write failed'); END;`);
+
+    const res = await app.inject({ method: 'POST', url: '/api/auth/register', payload: {
+      username: 'newalice', password: 'password123', inviteToken: token,
+    } });
+    expect(res.statusCode).toBe(500);
+    expect(testDb.select().from(schema.users).where(eq(schema.users.username, 'newalice')).get()).toBeUndefined();
+    expect(testDb.select().from(schema.inviteLinks).where(eq(schema.inviteLinks.id, 'inv-rollback')).get()?.usedCount).toBe(0);
+    expect(testDb.select().from(schema.inviteRedemptions).all()).toEqual([]);
+    expect(testDb.select().from(schema.userActivationMilestones).all()).toEqual([]);
   });
 
   it('closed registration with invalid token: 403 "Invalid or expired invite"', async () => {
@@ -427,6 +455,8 @@ describe('POST /api/auth/register — federation gate split', () => {
     const redemptions = testDb.select().from(schema.inviteRedemptions)
       .where(eq(schema.inviteRedemptions.inviteId, 'inv-fed-ignore')).all();
     expect(redemptions).toHaveLength(0);
+    expect(res.json().user.founderNumber).toBeNull();
+    expect(testDb.select().from(schema.userActivationMilestones).all()).toEqual([]);
   });
 
   it('closed registration: token last-slot race → 403 (in-txn re-derive)', async () => {

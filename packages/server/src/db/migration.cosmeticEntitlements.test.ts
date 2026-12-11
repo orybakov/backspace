@@ -35,7 +35,7 @@ describe('cosmetic entitlements migration', () => {
       db.prepare('INSERT INTO users (id, username, password_hash, created_at, cosmetics, avatar, banner, auto_collect_games) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
         .run('u1', 'alice', 'x', 1, cosmetics, 'avatar.png', 'banner.png', 1);
       db.prepare('INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)').run('u2', 'bob', 'x', 2);
-      const before = db.prepare('SELECT * FROM users ORDER BY id').all();
+      const before = db.prepare('SELECT *, NULL AS founder_number FROM users ORDER BY id').all();
 
       migrate(drizzle(db), { migrationsFolder });
       expect(db.prepare('SELECT * FROM users ORDER BY id').all()).toEqual(before);

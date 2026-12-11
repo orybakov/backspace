@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { eq, and, inArray } from 'drizzle-orm';
-import { getDb, schema } from '../db/index.js';
+import { getDb, getRawDb, schema } from '../db/index.js';
+import { recordMeaningfulActivity } from '../utils/foundersAnalytics.js';
 import { authenticate } from '../utils/auth.js';
 import { generateSnowflake } from '../utils/snowflake.js';
 import { hasPermission, getChannelSpaceId, PermissionBits } from '../utils/permissions.js';
@@ -408,6 +409,8 @@ export async function messageRoutes(app: FastifyInstance): Promise<void> {
     if (!user) {
       return sendError(reply, 500, 'internal_error');
     }
+
+    recordMeaningfulActivity(getRawDb(), request.userId, 'message', now);
 
     const attachmentRows = db.select()
       .from(schema.attachments)

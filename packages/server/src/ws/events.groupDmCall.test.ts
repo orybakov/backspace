@@ -18,6 +18,7 @@ let sqlite: Database.Database;
 
 vi.mock('../db/index.js', () => ({
   getDb: () => testDb,
+  getRawDb: () => sqlite,
   schema,
 }));
 
@@ -1082,5 +1083,53 @@ describe('a refused dm_call_accept', () => {
     expect(received('carol', 'error')).toEqual([
       expect.objectContaining({ code: 'not_dm_member', dmChannelId: ONE_ON_ONE }),
     ]);
+  });
+});
+
+describe('federated DM call accept voice analytics', () => {
+  it('records voice milestone and daily activity after host relay succeeds', async () => {
+    connectionManager.createFederatedCall(peerCall());
+
+    await accept({ federatedCallId: REMOTE_FID }, 'bob', ws('bob'));
+
+    expect(sqlite.prepare('SELECT first_voice_at FROM user_activation_milestones WHERE user_id = ?').get('bob')).toEqual({
+      first_voice_at: expect.any(Number),
+    });
+    expect(sqlite.prepare('SELECT joined_voice FROM user_daily_activity WHERE user_id = ?').get('bob')).toEqual({
+      joined_voice: 1,
+    });
+  });
+
+  it('does not record voice activity when host relay fails', async () => {
+    connectionManager.createFederatedCall(peerCall());
+    fetchMock.mockResolvedValueOnce(new Response('Host unavailable', { status: 500 }));
+
+    await accept({ federatedCallId: REMOTE_FID }, 'bob', ws('bob'));
+
+    expect(sqlite.prepare('SELECT * FROM user_activation_milestones WHERE user_id = ?').get('bob')).toBeUndefined();
+    expect(sqlite.prepare('SELECT * FROM user_daily_activity WHERE user_id = ?').get('bob')).toBeUndefined();
+  });
+
+  it('does not record voice activity when host returns HTTP 200 with the event messageId in rejected', async () => {
+    connectionManager.createFederatedCall(peerCall());
+    let sentId: string | undefined;
+    fetchMock.mockImplementationOnce(async (_origin: unknown, _path: unknown, init: { body: string }) => {
+      const body = JSON.parse(init.body) as { events: Array<{ messageId: string }> };
+      sentId = body.events[0]!.messageId;
+      return new Response(
+        JSON.stringify({ accepted: [], rejected: [{ messageId: sentId, reason: 'call_ended' }] }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    await accept({ federatedCallId: REMOTE_FID }, 'bob', ws('bob'));
+
+    expect(sentId).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const returned = await fetchMock.mock.results[0]!.value;
+    expect(returned.status).toBe(200);
+    expect(received('bob', 'dm_call_undeliverable')).toEqual([]);
+    expect(sqlite.prepare('SELECT * FROM user_activation_milestones WHERE user_id = ?').get('bob')).toBeUndefined();
+    expect(sqlite.prepare('SELECT * FROM user_daily_activity WHERE user_id = ?').get('bob')).toBeUndefined();
   });
 });

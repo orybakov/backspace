@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { eq, and, or, inArray, isNull } from 'drizzle-orm';
-import { getDb, schema } from '../db/index.js';
+import { getDb, getRawDb, schema } from '../db/index.js';
+import { recordMeaningfulActivity } from '../utils/foundersAnalytics.js';
 import { insertDmMember, reopenClosedDmMembers, setDmMemberClosed } from '../utils/dmMemberClosed.js';
 import { authenticate } from '../utils/auth.js';
 import { generateSnowflake } from '../utils/snowflake.js';
@@ -2118,6 +2119,8 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
     if (!message) {
       return sendError(reply, 500, 'message_create_failed');
     }
+
+    recordMeaningfulActivity(getRawDb(), request.userId, 'message', now);
 
     // Broadcast to all DM members (including those who closed the channel)
     broadcastDmMessage(id, message);
