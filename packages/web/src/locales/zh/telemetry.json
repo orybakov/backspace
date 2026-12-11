@@ -42,5 +42,30 @@
     "previewTitle": "今天将要发送的内容",
     "learnMore": "发送了什么以及为什么发送",
     "refreshPreview": "刷新"
+  },
+  "founders": {
+    "title": "创始成员测试版",
+    "subtitle": "本地测试版概览",
+    "localOnly": "这些指标仅存储在当前实例的数据库中，绝不会发送到实例之外。",
+    "refresh": "刷新统计",
+    "error": "无法加载创始成员测试版统计，请重试。",
+    "loading": "正在加载创始成员测试版统计…",
+    "slotsTitle": "创始成员名额 (100)",
+    "slotsProgress": "{{claimed}} / {{limit}}",
+    "slotsRemaining": "剩余 {{remaining}} 个名额",
+    "engagementTitle": "活跃度",
+    "dau": "日有效活跃用户 (DAU)",
+    "wau": "周有效活跃用户 (WAU)",
+    "activeSpaces": "活跃空间（7 天）",
+    "d1": "次日留存率 (D1)",
+    "d7": "第 7 日留存率 (D7)",
+    "funnelTitle": "激活漏斗",
+    "signedUp": "已注册",
+    "inviteRedeemed": "已使用邀请",
+    "joinedSpace": "已加入空间",
+    "sentMessage": "已发送消息",
+    "joinedVoice": "已加入语音频道",
+    "claimedCosmetic": "已领取装饰",
+    "activated24h": "24 小时内已激活"
   }
 }

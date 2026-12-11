@@ -91,6 +91,7 @@ import type {
   ReattachResponse,
   TelemetryPayload,
   TelemetryStatus,
+  FoundersBetaSummary,
 } from '@backspace/shared';
 import { MESSAGE_PAGING_AFTER, MESSAGE_PAGING_HEADER } from '@backspace/shared';
 
@@ -450,6 +451,7 @@ export class BackspaceApiClient {
     resetUserPassword: (userId: string) => Promise<AdminResetPasswordResponse>;
     deleteUser: (userId: string) => Promise<{ success: boolean }>;
     updateStatus: (refresh?: boolean) => Promise<InstanceUpdateStatus>;
+    foundersAnalytics: () => Promise<FoundersBetaSummary>;
     telemetry: {
       get: () => Promise<TelemetryStatus>;
       set: (enabled: boolean) => Promise<TelemetryStatus>;
@@ -1051,6 +1053,7 @@ export class BackspaceApiClient {
           'GET',
           `/admin/instance/update-status${refresh ? '?refresh=true' : ''}`,
         ),
+      foundersAnalytics: () => request<FoundersBetaSummary>('GET', '/admin/analytics/founders'),
       telemetry: {
         get: () => request<TelemetryStatus>('GET', '/admin/telemetry'),
         set: (enabled) => request<TelemetryStatus>('PUT', '/admin/telemetry', { enabled }),

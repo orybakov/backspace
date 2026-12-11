@@ -84,6 +84,7 @@
       "label": "Badges",
       "admin": "Administrator",
       "founder": "Founder",
+      "founderNumber": "Founder #{{number}}",
       "since": "With us since {{year}}",
       "frost": "Midnight Frost 2026",
       "collector": "Collector",

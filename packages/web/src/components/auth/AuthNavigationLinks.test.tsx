@@ -3,6 +3,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { setLanguage } from '../../i18n';
+import { api } from '../../api/client';
+import type { User } from '@backspace/shared';
 import { LoginPage } from './LoginPage';
 import { RegisterPage } from './RegisterPage';
 
@@ -34,7 +36,7 @@ vi.mock('../../api/client', async (importOriginal) => {
       },
       auth: {
         checkInvite: vi.fn(),
-        checkUsername: vi.fn(),
+        checkUsername: vi.fn(async () => ({ available: true })),
         register: vi.fn(),
       },
       users: {
@@ -95,5 +97,73 @@ describe('authentication navigation prompts', () => {
 
     await user.click(link);
     expect(screen.getByText('Login destination')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['/join/testcode', 'Join destination', '/login?redirect=%2Fjoin%2Ftestcode'],
+    ['/join/https%3A%2F%2Forbit.example%2Fjoin%2Fabc', 'Encoded join destination', '/login?redirect=%2Fjoin%2Fhttps%253A%252F%252Forbit.example%252Fjoin%252Fabc'],
+    ['//evil.test', 'Channels destination', '/login'],
+    ['/\\evil.test', 'Channels destination', '/login'],
+    ['https://evil.test/join/abc', 'Channels destination', '/login'],
+  ])('R2-01: registers with redirect %s and reaches %s', async (redirect, destination, expectedLoginHref) => {
+    await setLanguage('en');
+    const user = userEvent.setup();
+    const registeredUser: User = {
+      id: 'registered', username: 'alice', displayName: null, avatar: null, banner: null,
+      accentColor: null, avatarColor: null, bio: null, status: 'online', customStatus: null,
+      isAdmin: false, createdAt: Date.now(), homeInstance: null, homeUserId: null, replicatedInstances: [],
+    };
+    vi.mocked(api.auth.register).mockResolvedValue({ token: 'registration-token', user: registeredUser });
+    const { container } = render(
+      <MemoryRouter initialEntries={[`/register?redirect=${encodeURIComponent(redirect)}`]}>
+        <Routes>
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/join/testcode" element={<div>Join destination</div>} />
+          <Route path="/join/:inviteCode" element={<div>Encoded join destination</div>} />
+          <Route path="/channels/@me" element={<div>Channels destination</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('link', { name: 'Log In' })).toHaveAttribute('href', expectedLoginHref);
+    const username = container.querySelector<HTMLInputElement>('input[autocomplete="username"]');
+    const passwords = container.querySelectorAll<HTMLInputElement>('input[autocomplete="new-password"]');
+    if (!username || passwords.length !== 2) throw new Error('Missing registration credentials');
+    await user.type(username, 'alice');
+    await user.type(passwords[0], 'password123');
+    await user.type(passwords[1], 'password123');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(await screen.findByRole('button', { name: 'Skip for now' }));
+    expect(await screen.findByText(destination)).toBeInTheDocument();
+    expect(api.auth.register).toHaveBeenCalledWith({ username: 'alice', password: 'password123', displayName: undefined, avatarColor: undefined });
+    expect(authState.initSession).toHaveBeenCalledWith('registration-token', registeredUser);
+    localStorage.removeItem('backspace_token');
+  });
+
+  it.each([
+    ['/join/https%3A%2F%2Forbit.example%2Fjoin%2Fabc', 'Encoded join destination'],
+    ['/\\evil.test', 'Channels destination'],
+  ])('R2-01: logs in with redirect %s and reaches %s', async (redirect, destination) => {
+    await setLanguage('en');
+    const user = userEvent.setup();
+    authState.login.mockResolvedValueOnce(undefined);
+    const { container } = render(
+      <MemoryRouter initialEntries={[`/login?redirect=${encodeURIComponent(redirect)}`]}>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/join/:inviteCode" element={<div>Encoded join destination</div>} />
+          <Route path="/channels/@me" element={<div>Channels destination</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const username = container.querySelector<HTMLInputElement>('input[autocomplete="username"]');
+    const password = container.querySelector<HTMLInputElement>('input[autocomplete="current-password"]');
+    if (!username || !password) throw new Error('Missing login credentials');
+    await user.type(username, 'alice');
+    await user.type(password, 'password123');
+    await user.click(screen.getByRole('button', { name: 'Log In' }));
+
+    expect(await screen.findByText(destination)).toBeInTheDocument();
   });
 });

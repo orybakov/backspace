@@ -42,5 +42,30 @@
     "previewTitle": "Was heute gesendet würde",
     "learnMore": "Was gesendet wird und warum",
     "refreshPreview": "Aktualisieren"
+  },
+  "founders": {
+    "title": "Gründer-Beta",
+    "subtitle": "Lokale Beta-Übersicht",
+    "localOnly": "Diese Kennzahlen werden nur in der Datenbank dieser Instanz gespeichert und niemals nach außen gesendet.",
+    "refresh": "Statistik aktualisieren",
+    "error": "Gründer-Beta-Statistik konnte nicht geladen werden. Bitte erneut versuchen.",
+    "loading": "Gründer-Beta-Statistik wird geladen…",
+    "slotsTitle": "Gründerplätze (100)",
+    "slotsProgress": "{{claimed}} / {{limit}}",
+    "slotsRemaining": "Noch {{remaining}} frei",
+    "engagementTitle": "Aktivität",
+    "dau": "Täglich aktiv (DAU)",
+    "wau": "Wöchentlich aktiv (WAU)",
+    "activeSpaces": "Aktive Spaces (7 Tage)",
+    "d1": "D1-Bindung",
+    "d7": "D7-Bindung",
+    "funnelTitle": "Aktivierungstrichter",
+    "signedUp": "Registriert",
+    "inviteRedeemed": "Einladung eingelöst",
+    "joinedSpace": "Space beigetreten",
+    "sentMessage": "Nachricht gesendet",
+    "joinedVoice": "Sprachkanal beigetreten",
+    "claimedCosmetic": "Kosmetik erhalten",
+    "activated24h": "Innerhalb von 24 Std. aktiviert"
   }
 }

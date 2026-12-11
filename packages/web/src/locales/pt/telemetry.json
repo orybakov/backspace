@@ -42,5 +42,30 @@
     "previewTitle": "O que seria enviado hoje",
     "learnMore": "O que é enviado e por quê",
     "refreshPreview": "Atualizar"
+  },
+  "founders": {
+    "title": "Beta dos Fundadores",
+    "subtitle": "Resumo local da versão beta",
+    "localOnly": "Estas métricas são guardadas apenas na base de dados desta instância e nunca são enviadas para fora dela.",
+    "refresh": "Atualizar estatísticas",
+    "error": "Não foi possível carregar as estatísticas do beta de fundadores. Tente novamente.",
+    "loading": "A carregar estatísticas do beta de fundadores…",
+    "slotsTitle": "Vagas de Fundadores (100)",
+    "slotsProgress": "{{claimed}} / {{limit}}",
+    "slotsRemaining": "Restam {{remaining}}",
+    "engagementTitle": "Atividade",
+    "dau": "Utilizadores ativos diários (DAU)",
+    "wau": "Utilizadores ativos semanais (WAU)",
+    "activeSpaces": "Espaços ativos (7 dias)",
+    "d1": "Retenção D1",
+    "d7": "Retenção D7",
+    "funnelTitle": "Funil de ativação",
+    "signedUp": "Registaram-se",
+    "inviteRedeemed": "Usaram convite",
+    "joinedSpace": "Entraram num espaço",
+    "sentMessage": "Enviaram mensagem",
+    "joinedVoice": "Entraram num canal de voz",
+    "claimedCosmetic": "Resgataram cosmético",
+    "activated24h": "Ativaram em 24 h"
   }
 }

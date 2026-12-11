@@ -12,6 +12,7 @@ import { useAuthStore } from './stores/authStore';
 import { isElectron } from './platform/platform';
 import { useShopStore } from './stores/shopStore';
 import { DynamicCosmeticStyles } from './components/shop/DynamicCosmeticStyles';
+import { safeRedirectPath } from './utils/safeRedirect';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = useAuthStore((s) => s.token);
@@ -25,10 +26,7 @@ function AuthRedirect({ children }: { children: React.ReactNode }) {
   const [searchParams] = useSearchParams();
   const redirect = searchParams.get('redirect');
   if (token) {
-    if (redirect && redirect.startsWith('/') && !redirect.startsWith('//')) {
-      return <Navigate to={redirect} replace />;
-    }
-    return <Navigate to="/channels/@me" replace />;
+    return <Navigate to={safeRedirectPath(redirect)} replace />;
   }
   return <>{children}</>;
 }

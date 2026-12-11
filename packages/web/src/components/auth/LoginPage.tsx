@@ -10,6 +10,7 @@ import { SourceCodeLink } from '../ui/SourceCodeLink';
 import { describeError } from '../../i18n/errors';
 import { isElectron } from '../../platform/platform';
 import { hasDesktopBuild } from '../../platform/desktopDownload';
+import { safeRedirectPath } from '../../utils/safeRedirect';
 
 export function LoginPage() {
   const { t } = useTranslation(['auth', 'common']);
@@ -63,11 +64,7 @@ export function LoginPage() {
 
     try {
       await login(username.trim(), password);
-      if (redirect && redirect.startsWith('/') && !redirect.startsWith('//')) {
-        navigate(redirect);
-      } else {
-        navigate('/channels/@me');
-      }
+      navigate(safeRedirectPath(redirect));
     } catch (err) {
       if (err instanceof RateLimitError) {
         setRetryAfter(err.retryAfter);
@@ -151,7 +148,7 @@ export function LoginPage() {
               t={t}
               i18nKey="auth:login.registerPrompt"
               components={{
-                actionLink: <Link to={`/register${redirect ? `?redirect=${encodeURIComponent(redirect)}` : ''}`} className="text-accent-primary hover:underline" />,
+                actionLink: <Link to={`/register${safeRedirectPath(redirect, '') ? `?redirect=${encodeURIComponent(safeRedirectPath(redirect, ''))}` : ''}`} className="text-accent-primary hover:underline" />,
               }}
             />
           </p>

@@ -7,14 +7,22 @@ type BadgeId = 'admin' | 'founder' | 'since' | 'frost' | 'collector';
 
 /** Midnight Frost 2026 runs until 20 January 2027; accounts made before it ends took part. */
 const FROST_2026_END = Date.UTC(2027, 0, 21);
-/** Everyone who joined this server in its first year (2026). Never granted again. */
+/** Legacy founder cutoff for profiles without an assigned founder number. */
 const FOUNDERS_END = Date.UTC(2027, 0, 1);
 
-/** Badges are derived from the profile itself: nothing is earned, stored or bought. */
-export function profileBadges(user: Pick<User, 'isAdmin' | 'createdAt' | 'homeInstance'> & { cosmetics?: User['cosmetics'] }): { id: BadgeId; year?: number }[] {
-  const badges: { id: BadgeId; year?: number }[] = [];
+/** Badges are derived from the profile itself. */
+export function profileBadges(user: Pick<User, 'isAdmin' | 'createdAt' | 'homeInstance'> & { cosmetics?: User['cosmetics']; founderNumber?: User['founderNumber'] }): { id: BadgeId; year?: number; number?: number }[] {
+  const badges: { id: BadgeId; year?: number; number?: number }[] = [];
   if (user.isAdmin && !user.homeInstance) badges.push({ id: 'admin' });
-  if (!user.homeInstance && user.createdAt > 0 && user.createdAt < FOUNDERS_END) badges.push({ id: 'founder' });
+  if (!user.homeInstance) {
+    if (typeof user.founderNumber === 'number') {
+      if (Number.isInteger(user.founderNumber) && user.founderNumber >= 1 && user.founderNumber <= 100) {
+        badges.push({ id: 'founder', number: user.founderNumber });
+      }
+    } else if (user.founderNumber === undefined && user.createdAt > 0 && user.createdAt < FOUNDERS_END) {
+      badges.push({ id: 'founder' });
+    }
+  }
   if (user.createdAt > 0) badges.push({ id: 'since', year: new Date(user.createdAt).getUTCFullYear() });
   if (user.createdAt > 0 && user.createdAt < FROST_2026_END) badges.push({ id: 'frost' });
   const cosmetics = user.cosmetics as Record<string, unknown> | null | undefined;
@@ -38,7 +46,9 @@ export function ProfileBadges({ user, className = '', compact = false }: { user:
   useShopStore(s => s.items); // A refreshed catalog can change the collector badge.
   const badges = profileBadges(user);
   if (badges.length === 0) return null;
-  const label = (badge: typeof badges[number]) => t(`profile.badges.${badge.id}`, { year: badge.year });
+  const label = (badge: typeof badges[number]) => badge.id === 'founder' && badge.number !== undefined
+    ? t('profile.badges.founderNumber', { number: badge.number })
+    : t(`profile.badges.${badge.id}`, { year: badge.year });
   const icon = (id: BadgeId, size: string) => (
     <svg aria-hidden="true" viewBox="0 0 24 24" className={size} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
       <path d={ICONS[id]} />

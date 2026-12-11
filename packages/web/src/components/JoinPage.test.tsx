@@ -231,8 +231,29 @@ describe('JoinPage for a space joined by request', () => {
 
     expect(await screen.findByRole('link', { name: 'Log in to ask to join' })).toHaveAttribute(
       'href',
-      '/login?redirect=/join/abc123',
+      '/login?redirect=%2Fjoin%2Fabc123',
     );
+    expect(screen.getByRole('link', { name: 'Create an account' })).toHaveAttribute(
+      'href',
+      '/register?redirect=%2Fjoin%2Fabc123',
+    );
+  });
+
+  it.each([
+    ['abc123%40orbit.example', '/join/abc123%40orbit.example'],
+    ['https%3A%2F%2Forbit.example%2Fjoin%2Fabc123', '/join/https%3A%2F%2Forbit.example%2Fjoin%2Fabc123'],
+  ])('preserves segment encoding in auth redirects for %s', async (routeCode, expectedRedirect) => {
+    useAuthStore.setState({ token: null, user: null });
+    mockRemotePreview.mockResolvedValue(preview({ visibility: 'open' }));
+    renderAt(routeCode);
+
+    const loginLink = await screen.findByRole('link', { name: 'Log in to join' });
+    const registerLink = screen.getByRole('link', { name: 'Create an account' });
+    const encodedQuery = encodeURIComponent(expectedRedirect);
+
+    expect(loginLink).toHaveAttribute('href', `/login?redirect=${encodedQuery}`);
+    expect(registerLink).toHaveAttribute('href', `/register?redirect=${encodedQuery}`);
+    expect(new URLSearchParams(loginLink.getAttribute('href')!.split('?')[1]).get('redirect')).toBe(expectedRedirect);
   });
 });
 

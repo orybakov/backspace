@@ -86,6 +86,7 @@
       "label": "Insígnias",
       "admin": "Administrador",
       "founder": "Fundador",
+      "founderNumber": "Fundador #{{number}}",
       "since": "Com a gente desde {{year}}",
       "frost": "Midnight Frost 2026",
       "collector": "Colecionador",

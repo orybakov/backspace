@@ -42,5 +42,30 @@
     "previewTitle": "What would be sent today",
     "learnMore": "What is sent and why",
     "refreshPreview": "Refresh"
+  },
+  "founders": {
+    "title": "Founders Beta",
+    "subtitle": "Local beta overview",
+    "localOnly": "These metrics are stored only in this instance's database and are never sent outside the instance.",
+    "refresh": "Refresh stats",
+    "error": "Could not load Founders Beta stats. Please try again.",
+    "loading": "Loading Founders Beta stats…",
+    "slotsTitle": "Founders 100",
+    "slotsProgress": "{{claimed}} / {{limit}}",
+    "slotsRemaining": "{{remaining}} remaining",
+    "engagementTitle": "Engagement",
+    "dau": "Meaningful DAU",
+    "wau": "Meaningful WAU",
+    "activeSpaces": "Active spaces (7 days)",
+    "d1": "D1 retention",
+    "d7": "D7 retention",
+    "funnelTitle": "Activation funnel",
+    "signedUp": "Signed up",
+    "inviteRedeemed": "Redeemed invite",
+    "joinedSpace": "Joined space",
+    "sentMessage": "Sent message",
+    "joinedVoice": "Joined voice",
+    "claimedCosmetic": "Claimed cosmetic",
+    "activated24h": "Activated within 24h"
   }
 }

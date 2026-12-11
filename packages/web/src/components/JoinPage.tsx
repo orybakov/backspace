@@ -258,7 +258,8 @@ export function JoinPage() {
     if (parsed?.origin) hostDisplay = new URL(parsed.origin).host;
   } catch { /* ignore */ }
 
-  const redirectParam = rawInviteCode ? `?redirect=/join/${encodeURIComponent(rawInviteCode)}` : '';
+  const redirectTarget = rawInviteCode ? `/join/${encodeURIComponent(rawInviteCode)}` : '';
+  const redirectParam = redirectTarget ? `?redirect=${encodeURIComponent(redirectTarget)}` : '';
 
   // Loading state
   if (isLoadingPreview) {

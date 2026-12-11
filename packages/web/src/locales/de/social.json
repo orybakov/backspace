@@ -84,6 +84,7 @@
       "label": "Abzeichen",
       "admin": "Administrator",
       "founder": "Gründer",
+      "founderNumber": "Gründer #{{number}}",
       "since": "Dabei seit {{year}}",
       "frost": "Midnight Frost 2026",
       "collector": "Sammler",

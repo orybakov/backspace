@@ -15,6 +15,7 @@ import { waitForTransferAttachment } from '../../utils/waitForTransfer';
 import { SourceCodeLink } from '../ui/SourceCodeLink';
 import { BrandLockup } from '../brand/BrandLockup';
 import { describeError } from '../../i18n/errors';
+import { safeRedirectPath } from '../../utils/safeRedirect';
 
 // Single-source regex for extracting a bare invite token from a pasted full URL.
 // Token format: 22 chars base64url ([A-Za-z0-9_-]).
@@ -382,11 +383,7 @@ export function RegisterPage() {
       // Step 3: Activate session — sets Zustand token, triggers AuthRedirect
       initSession(response.token, finalUser);
 
-      if (redirect && redirect.startsWith('/') && !redirect.startsWith('//')) {
-        navigate(redirect);
-      } else {
-        navigate('/channels/@me');
-      }
+      navigate(safeRedirectPath(redirect));
     } catch (err) {
       if (err instanceof RateLimitError) {
         setRetryAfter(err.retryAfter);
@@ -608,7 +605,7 @@ export function RegisterPage() {
                   t={t}
                   i18nKey="auth:register.loginPrompt"
                   components={{
-                    actionLink: <Link to={`/login${redirect ? `?redirect=${encodeURIComponent(redirect)}` : ''}`} className="text-accent-primary hover:underline" />,
+                    actionLink: <Link to={`/login${safeRedirectPath(redirect, '') ? `?redirect=${encodeURIComponent(safeRedirectPath(redirect, ''))}` : ''}`} className="text-accent-primary hover:underline" />,
                   }}
                 />
               </p>

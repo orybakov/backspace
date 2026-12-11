@@ -8,6 +8,7 @@ import { Toggle } from '../../ui/Toggle';
 import { PayloadPreview } from '../../telemetry/PayloadPreview';
 import { HiButton } from '../../telemetry/answers/HiButton';
 import { HelloScene, type SceneMood } from '../../telemetry/scene/HelloScene';
+import { FoundersBetaSection } from './FoundersBetaSection';
 
 /** What the ping contains and why, in the repository the instance runs. */
 const DOC_URL = 'https://github.com/TheZwiss/backspace/blob/main/docs/systems/telemetry.md';
@@ -243,6 +244,8 @@ export function TelemetryPanel() {
       >
         {t('telemetry:panel.learnMore')}
       </a>
+
+      <FoundersBetaSection />
     </div>
   );
 }
