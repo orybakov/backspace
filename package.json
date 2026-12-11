@@ -28,7 +28,9 @@
     "build:desktop": "pnpm --filter @backspace/desktop build",
     "gen-icons": "node scripts/gen-icons.mjs",
     "gen-social-preview": "node scripts/gen-social-preview.mjs",
-    "bump": "node scripts/bump-version.mjs"
+    "bump": "node scripts/bump-version.mjs",
+    "bump:shwift": "node scripts/bump-shwift-version.mjs",
+    "release:announce": "node scripts/announce-shwift-release.mjs"
   },
   "devDependencies": {
     "eslint": "^10.15.0",

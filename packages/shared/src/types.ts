@@ -1302,6 +1302,8 @@ export interface InstanceStreamingLimits {
 export interface InstanceInfoResponse {
   name: string;
   version: string;
+  /** Shwift's own SemVer, separate from the core version above. */
+  shwiftVersion?: string | null;
   registrationOpen: boolean;
   federatedRegistrationOpen: boolean;
   // Persistent per-instance epoch (incarnation UUID). Minted by ensureDefaults on

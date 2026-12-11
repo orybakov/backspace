@@ -129,6 +129,7 @@
   },
   "sourceCode": {
     "version": "Shwift · Versão {{version}}",
+    "versionWithCore": "Shwift {{shwiftVersion}} (núcleo {{version}})",
     "about": "Sobre o aplicativo",
     "aboutWithSource": "Sobre o aplicativo e código-fonte",
     "label": "Código-fonte (AGPL)",

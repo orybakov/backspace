@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useHomeInstanceInfo } from '../../../hooks/useHomeInstanceInfo';
+import { InstanceVersionText } from '../../ui/InstanceVersionText';
 import { SourceCodeLink } from '../../ui/SourceCodeLink';
 
 export function AboutPanel() {
@@ -10,7 +11,7 @@ export function AboutPanel() {
       <h2 className="text-xl font-semibold text-txt-primary">{t('sourceCode.about')}</h2>
       {info && (
         <>
-          <p className="text-sm text-txt-secondary">{t('sourceCode.version', { version: info.version })}</p>
+          <InstanceVersionText version={info.version} shwiftVersion={info.shwiftVersion} className="text-sm text-txt-secondary" />
           <SourceCodeLink sourceCodeUrl={info.sourceCodeUrl} />
         </>
       )}

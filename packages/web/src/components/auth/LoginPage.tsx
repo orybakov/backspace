@@ -6,6 +6,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { api, RateLimitError } from '../../api/client';
 import type { InstanceInfoResponse } from '@backspace/shared';
 import { BrandLockup } from '../brand/BrandLockup';
+import { InstanceVersionText } from '../ui/InstanceVersionText';
 import { SourceCodeLink } from '../ui/SourceCodeLink';
 import { describeError } from '../../i18n/errors';
 import { isElectron } from '../../platform/platform';
@@ -164,7 +165,7 @@ export function LoginPage() {
             <details>
               <summary className="cursor-pointer text-sm text-txt-secondary">{t('common:sourceCode.aboutWithSource')}</summary>
               <div className="mt-2 space-y-2">
-                <p className="text-xs text-txt-secondary">{t('common:sourceCode.version', { version: instanceInfo.version })}</p>
+                <InstanceVersionText version={instanceInfo.version} shwiftVersion={instanceInfo.shwiftVersion} className="text-xs text-txt-secondary" />
                 <SourceCodeLink sourceCodeUrl={instanceInfo.sourceCodeUrl} />
               </div>
             </details>

@@ -156,6 +156,34 @@ function readPackageVersion(): string {
 
 const version = readPackageVersion();
 
+function readShwiftVersion(): string {
+  const semVerPattern =
+    /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
+  const override = envOptional('SHWIFT_VERSION');
+  if (override !== undefined) {
+    if (!semVerPattern.test(override)) {
+      throw new Error('SHWIFT_VERSION must be a SemVer string (for example, 0.2.0).');
+    }
+    return override;
+  }
+
+  const manifestPath = resolve(__dirname, '../../shared/shwift-version.json');
+  let manifest: unknown;
+  try {
+    manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  } catch (cause) {
+    throw new Error(`Could not read the Shwift version manifest at ${manifestPath}.`, { cause });
+  }
+
+  const version = manifest && typeof manifest === 'object' && 'version' in manifest
+    ? manifest.version
+    : undefined;
+  if (typeof version !== 'string' || !semVerPattern.test(version)) {
+    throw new Error(`${manifestPath} must contain a SemVer string in the "version" field.`);
+  }
+  return version;
+}
+
 /**
  * bcrypt cost for new password hashes. 12 in every deployment. Under the test
  * suite (NODE_ENV=test, set by vitest's setup file and by the two-instance
@@ -185,6 +213,7 @@ export const config = {
   domain: envOptional('DOMAIN'),
   publicOrigin,
   version,
+  shwiftVersion: readShwiftVersion(),
   sourceCodeUrl,
   commit,
 
