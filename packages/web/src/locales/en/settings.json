@@ -48,7 +48,21 @@
     "frame": "Card border",
     "plate": "Profile background",
     "name": "Colour theme",
-    "previewBio": "This is how other members will see your card."
+    "previewBio": "This is how other members will see your card.",
+    "collectionsTab": "Collections",
+    "allItemsTab": "All Items",
+    "wardrobeTab": "Wardrobe ({{count}})",
+    "collectedSets": "Collected Sets",
+    "activeSlots": "Active Equipment Slots",
+    "livePreview": "Live Preview",
+    "wardrobeChatSample": "Ready for ranked?",
+    "browseMore": "Browse more in Shop →",
+    "standard": "Standard",
+    "miniPreviews": "Mini Previews",
+    "inChat": "In chat",
+    "inVoice": "In voice channel",
+    "draftCount": "{{changed}} changed",
+    "equipCollected": "Equip collected items"
   },
   "collectibles": {
     "title": "Cosmetics shop",

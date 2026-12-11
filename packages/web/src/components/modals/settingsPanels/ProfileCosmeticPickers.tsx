@@ -17,11 +17,13 @@ export function JoinSoundPicker({ user, busy, setBusy }: { user: User; busy: boo
   const catalogItems = useShopStore(s => s.items);
   const archivedItems = useShopStore(s => s.archivedItems);
   const claimedKeys = useShopStore(s => s.claimedKeys);
+  const loadedForUserId = useShopStore(s => s.loadedForUserId);
+  const ownedKeys = loadedForUserId === user.id ? claimedKeys : [];
   const [error, setError] = useState('');
   const [plain, setPlain] = useState(plainJoinSounds);
   const current = readCosmetics(user.cosmetics)?.sound ?? null;
   const sounds = [...catalogItems, ...archivedItems].filter(item => item.scope !== 'space' && item.slot === 'sound' &&
-    (item.id === current || item.availability === 'free' || claimedKeys.includes(item.key)));
+    (item.id === current || item.availability === 'free' || ownedKeys.includes(item.key)));
   const choices = [{ id: null, title: t('collectibles.joinSound.default') }, ...sounds.map(item => ({ id: item.id, title: formatCatalogItemDisplayTitle(item, t, i18n.language) }))];
   const preview = (sound: string | null) => {
     // Loaded on demand: the voice stack is heavy and needs AudioWorklet support.
@@ -34,12 +36,13 @@ export function JoinSoundPicker({ user, busy, setBusy }: { user: User; busy: boo
     }).catch(() => { /* preview is optional; saving still works without audio */ });
   };
   async function pick(sound: string | null) {
+    const auth = useAuthStore.getState();
+    if (auth.user?.id !== user.id) return;
     preview(sound);
     if (sound === current) return;
     setBusy(true); setError('');
     // Merge with the latest saved outfit, not the props snapshot.
-    const latestCosmetics = useAuthStore.getState().user?.cosmetics ?? user.cosmetics;
-    try { await save({ cosmetics: buildCosmeticEquipmentPatch(latestCosmetics, { sound }) }); }
+    try { await save({ cosmetics: buildCosmeticEquipmentPatch(auth.user.cosmetics, { sound }) }); }
     catch (err) { setError(describeError(err)); }
     finally { setBusy(false); }
   }
@@ -72,8 +75,10 @@ export function SpaceTagPicker({ user, busy, setBusy }: { user: User; busy: bool
   if (!isIssuedByHome(user, '')) return null;
   const eligible = spaces.filter(space => !space._instanceOrigin && space.serverTag);
   async function pick(spaceId: string | null) {
+    const auth = useAuthStore.getState();
+    if (auth.user?.id !== user.id) return;
     setBusy(true); setError('');
-    const rest = { ...readCosmetics(useAuthStore.getState().user?.cosmetics ?? user.cosmetics) };
+    const rest = { ...readCosmetics(auth.user.cosmetics) };
     delete rest.games;
     try { await save({ cosmetics: { ...rest, tag: spaceId ? { spaceId } : null } }); }
     catch (err) { setError(describeError(err)); }

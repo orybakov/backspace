@@ -48,7 +48,21 @@
     "frame": "Borda do cartão",
     "plate": "Fundo do perfil",
     "name": "Tema de cores",
-    "previewBio": "É assim que outros membros verão seu cartão."
+    "previewBio": "É assim que outros membros verão seu cartão.",
+    "collectionsTab": "Coleções",
+    "allItemsTab": "Todos os itens",
+    "wardrobeTab": "Guarda-roupa ({{count}})",
+    "collectedSets": "Conjuntos colecionados",
+    "activeSlots": "Espaços de equipamento ativos",
+    "livePreview": "Prévia ao vivo",
+    "wardrobeChatSample": "Pronto para a ranqueada?",
+    "browseMore": "Ver mais na loja →",
+    "standard": "Padrão",
+    "miniPreviews": "Miniaturas",
+    "inChat": "No chat",
+    "inVoice": "No canal de voz",
+    "draftCount": "{{changed}} alterados",
+    "equipCollected": "Equipar itens colecionados"
   },
   "interfaceScale": {
     "label": "Escala da interface",

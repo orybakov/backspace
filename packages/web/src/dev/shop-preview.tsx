@@ -2,7 +2,7 @@
 // Opened via /dev-shop.html?view=desktop|phone|account for Visual QA.
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
-import { NEON_REVENANT, type ShopInventoryResponse, type User } from '@backspace/shared';
+import { COSMETIC_CATALOG_COLLECTIONS, COSMETIC_CATALOG_ITEMS, NEON_REVENANT, type ShopInventoryResponse, type User } from '@backspace/shared';
 import { ChannelSidebar } from '../components/layout/ChannelSidebar';
 import { ShopPage } from '../components/shop/ShopPage';
 import { MobileShopScreen } from '../components/layout/MobileShell';
@@ -13,8 +13,11 @@ import { useUIStore } from '../stores/uiStore';
 import i18n, { initI18n } from '../i18n';
 import { initializeInterfaceScale } from '../platform/interfaceScale';
 import '../styles/globals.css';
+import '../styles/appearance.css';
+import '../styles/profileStudio.css';
+import '../styles/profileCard.css';
 
-type ViewMode = 'desktop' | 'phone' | 'account';
+type ViewMode = 'desktop' | 'phone' | 'account' | 'wardrobe';
 
 const VIEW_USER: User = {
   id: 'workbench-user',
@@ -68,6 +71,9 @@ function installMockFetch(): void {
   window.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
     const path = new URL(url, window.location.origin).pathname;
+    if (path === '/api/shop/catalog') {
+      return new Response(JSON.stringify({ version: 'workbench', updatedAt: 1, scope: 'user', collections: [...COSMETIC_CATALOG_COLLECTIONS], items: [...COSMETIC_CATALOG_ITEMS] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
     if (path === '/api/shop/inventory') {
       return new Response(JSON.stringify(INVENTORY), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
@@ -75,6 +81,9 @@ function installMockFetch(): void {
       const body = init?.body ? JSON.parse(String(init.body)) as { itemKey?: string; collectionTheme?: string } : {};
       const next = new Set(INVENTORY.claimedItemKeys);
       if (body.itemKey) next.add(body.itemKey as typeof INVENTORY.claimedItemKeys[number]);
+      if (body.collectionTheme) COSMETIC_CATALOG_COLLECTIONS.find(set => set.theme === body.collectionTheme)?.bundleItemKeys.forEach(key => next.add(key));
+      INVENTORY.claimedItemKeys = [...next];
+      INVENTORY.grants = [...next].map(itemKey => ({ itemKey, source: 'free_claim', grantedAt: Date.now() }));
       return new Response(JSON.stringify({
         claimedItemKeys: [...next],
         grants: [...next].map((itemKey) => ({ itemKey, source: 'free_claim', grantedAt: Date.now() })),
@@ -95,7 +104,7 @@ function installMockFetch(): void {
 
 function readView(search: string): ViewMode {
   const value = new URLSearchParams(search).get('view');
-  return value === 'phone' || value === 'account' ? value : 'desktop';
+  return value === 'phone' || value === 'account' || value === 'wardrobe' ? value : 'desktop';
 }
 
 async function start(): Promise<void> {
@@ -130,7 +139,7 @@ async function start(): Promise<void> {
   if (view === 'account') {
     createRoot(host).render(
       <MemoryRouter initialEntries={['/channels/@me']}>
-        <div className="min-h-screen bg-surface-base p-6 flex justify-center">
+        <div className="h-screen overflow-y-auto bg-surface-base p-6 flex justify-center items-start">
           <div className="w-full max-w-[780px] rounded-xl bg-surface-channel p-6 border border-white/10">
             <AccountPanel />
           </div>
@@ -147,7 +156,7 @@ async function start(): Promise<void> {
           <ChannelSidebar />
         </div>
         <div className="flex-1 min-w-0 flex overflow-hidden bg-surface-chat">
-          <ShopPage />
+          <ShopPage initialTab={view === 'wardrobe' ? 'wardrobe' : 'collections'} />
         </div>
       </div>
     </MemoryRouter>,

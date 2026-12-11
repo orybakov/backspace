@@ -1,10 +1,11 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { NEON_REVENANT, toCosmeticItemKey, type CatalogItem, type User } from '@backspace/shared';
 import { useAuthStore } from '../../../stores/authStore';
 import { useShopStore } from '../../../stores/shopStore';
 import { useUIStore } from '../../../stores/uiStore';
+import { useSpaceStore, type TaggedSpace } from '../../../stores/spaceStore';
 import { ProfileInventorySection } from './ProfileInventorySection';
 import { api } from '../../../api/client';
 
@@ -20,7 +21,7 @@ beforeEach(() => {
   playSound.mockClear();
   useAuthStore.setState({ user, token: 'token' });
   useShopStore.getState().reset();
-  useShopStore.setState({ loadedForUserId: user.id, claimedKeys: [toCosmeticItemKey('avatar', NEON_REVENANT.avatar)] });
+  useShopStore.setState({ catalogLoaded: true, loadedForUserId: user.id, claimedKeys: [toCosmeticItemKey('avatar', NEON_REVENANT.avatar)] });
   useUIStore.setState({ isMobile: false, activeModal: 'userSettings', mobileStack: [] });
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); useAuthStore.setState({ user: null, token: null }); useShopStore.getState().reset(); });
@@ -30,12 +31,85 @@ it('shows claimed and equipped visual items, not the full catalog', () => {
   expect(screen.getByRole('button', { name: /Revenant Chassis/ })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.queryByRole('button', { name: /Ghostline|Observatory/ })).toBeNull();
 });
+it('filters the compact wardrobe by five visual equipment slots and toggles back to all', () => {
+  const { container } = render(<Inventory />);
+  const wardrobeElement = container.querySelector<HTMLElement>('.shop-wardrobe--compact')!;
+  const wardrobe = within(wardrobeElement);
+  const avatar = wardrobe.getByRole('button', { name: 'Avatar frame', exact: true });
+  const frame = wardrobe.getByRole('button', { name: 'Card border', exact: true });
+  expect(wardrobeElement.querySelectorAll('.shop-wardrobe-slot')).toHaveLength(5);
+  expect(wardrobeElement.querySelector('button button')).toBeNull();
+  expect(wardrobe.queryByRole('button', { name: 'Join sound', exact: true })).toBeNull();
+  expect(avatar).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(avatar);
+  expect(avatar).toHaveAttribute('aria-pressed', 'true');
+  expect(wardrobe.getByRole('button', { name: 'Spectral Crown' })).toBeInTheDocument();
+  expect(wardrobe.queryByRole('button', { name: 'Revenant Chassis' })).toBeNull();
+  fireEvent.click(frame);
+  expect(avatar).toHaveAttribute('aria-pressed', 'false');
+  expect(frame).toHaveAttribute('aria-pressed', 'true');
+  expect(wardrobe.queryByRole('button', { name: 'Spectral Crown' })).toBeNull();
+  expect(wardrobe.getByRole('button', { name: 'Revenant Chassis' })).toBeInTheDocument();
+  fireEvent.click(frame);
+  expect(frame).toHaveAttribute('aria-pressed', 'false');
+  expect(wardrobe.getByRole('button', { name: 'Spectral Crown' })).toBeInTheDocument();
+  expect(wardrobe.getByRole('button', { name: 'Revenant Chassis' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Standard' })).toBeInTheDocument(); // Separate sound picker remains.
+});
+it('ignores equipment actions from a stale account view', () => {
+  const update = vi.spyOn(api.users, 'update');
+  render(<ProfileInventorySection user={user} />);
+  act(() => useAuthStore.setState({ user: { ...user, id: 'bob' }, token: 'other-token' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Spectral Crown' }));
+  expect(update).not.toHaveBeenCalled();
+});
+it('ignores join sound and space tag selections from a stale account view', () => {
+  const update = vi.spyOn(api.users, 'update').mockResolvedValue(user);
+  const previousSpaces = useSpaceStore.getState().spaces;
+  useSpaceStore.setState({ spaces: [{ id: 'other-space', name: 'Other space', _instanceOrigin: '', serverTag: { text: 'CD', badge: 'star', color: 'sky' } } as TaggedSpace] });
+  try {
+    render(<ProfileInventorySection user={user} />);
+    act(() => useAuthStore.setState({ user: { ...user, id: 'bob' }, token: 'other-token' }));
+    const sound = screen.getByRole('button', { name: 'Standard' });
+    const tag = screen.getByRole('button', { name: /Other space/ });
+    expect(sound).toBeEnabled();
+    expect(sound).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(sound);
+    expect(update).not.toHaveBeenCalled();
+    expect(tag).toBeEnabled();
+    fireEvent.click(tag);
+    expect(update).not.toHaveBeenCalled();
+  } finally { act(() => useSpaceStore.setState({ spaces: previousSpaces })); }
+});
+
+it.each([null, 'bob'])('hides unconfirmed claims and blocks wardrobe equipment for loadedForUserId=%s', loadedForUserId => {
+  const update = vi.spyOn(api.users, 'update').mockResolvedValue(user);
+  const sound: CatalogItem = { key: 'sound:locked-tone', slot: 'sound', id: 'locked-tone', title: 'Locked Tone', collectionTheme: null, collectionTitle: null, tier: 'standard', availability: 'entitlement_only' };
+  useAuthStore.setState({ token: null }); // Keep the unconfirmed inventory state stable without a fetch.
+  render(<Inventory />);
+  act(() => useShopStore.setState({ loadedForUserId, loading: false, claimedKeys: [...useShopStore.getState().claimedKeys, sound.key], items: [...useShopStore.getState().items, sound] }));
+  expect(screen.queryByRole('button', { name: 'Spectral Crown' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Locked Tone' })).toBeNull();
+  const equipped = screen.getByRole('button', { name: 'Revenant Chassis' });
+  expect(equipped).toBeDisabled();
+  fireEvent.click(equipped);
+  expect(update).not.toHaveBeenCalled();
+  act(() => useShopStore.setState({ loadedForUserId: user.id, error: 'Inventory unavailable' }));
+  expect(screen.getByRole('button', { name: 'Spectral Crown' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Locked Tone' })).toBeInTheDocument();
+  expect(equipped).toBeDisabled();
+  act(() => useShopStore.setState({ error: null, catalogLoaded: false }));
+  expect(equipped).toBeEnabled();
+});
+
 it('equips and removes items while preserving profile metadata', async () => {
+  vi.spyOn(api.shop, 'inventory').mockResolvedValue({ claimedItemKeys: [toCosmeticItemKey('avatar', NEON_REVENANT.avatar)], grants: [] });
   const update = vi.spyOn(api.users, 'update').mockImplementation(async data => ({ ...useAuthStore.getState().user!, ...data }) as User);
   render(<Inventory />);
   fireEvent.click(screen.getByRole('button', { name: /Spectral Crown/ }));
   await waitFor(() => expect(screen.getByRole('button', { name: /Spectral Crown/ })).toHaveAttribute('aria-pressed', 'true'));
   expect(update).toHaveBeenLastCalledWith({ cosmetics: { ...user.cosmetics, avatar: NEON_REVENANT.avatar } });
+  await waitFor(() => expect(screen.getByRole('button', { name: /Revenant Chassis/ })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: /Revenant Chassis/ }));
   await waitFor(() => expect(screen.queryByRole('button', { name: /Revenant Chassis/ })).toBeNull());
   expect(update).toHaveBeenLastCalledWith({ cosmetics: { ...metadata, avatar: NEON_REVENANT.avatar } });
@@ -76,7 +150,7 @@ it('loads archived claimed and equipped items and sounds, excluding unowned arch
   const { items, collections } = useShopStore.getState();
   vi.spyOn(api.shop, 'getCatalog').mockResolvedValue({ version: 'archive', updatedAt: 1, scope: 'user', items, collections, archivedItems: [visual, frame, sound, locked, unowned] });
   const claimedKeys = [visual.key, sound.key];
-  useShopStore.setState({ claimedKeys });
+  useShopStore.setState({ claimedKeys, catalogLoaded: false });
   vi.spyOn(api.shop, 'inventory').mockResolvedValue({ claimedItemKeys: claimedKeys, grants: [] });
   const update = vi.spyOn(api.users, 'update').mockImplementation(async data => ({ ...useAuthStore.getState().user!, ...data }) as User);
   render(<Inventory />);
@@ -88,10 +162,12 @@ it('loads archived claimed and equipped items and sounds, excluding unowned arch
   fireEvent.click(halo);
   await waitFor(() => expect(halo).toHaveAttribute('aria-pressed', 'true'));
   expect(update).toHaveBeenLastCalledWith({ cosmetics: { ...cosmetics, avatar: visual.id } });
-  fireEvent.click(halo);
-  await waitFor(() => expect(halo).toHaveAttribute('aria-pressed', 'false'));
+  await waitFor(() => expect(screen.getByRole('button', { name: /Retired Halo/ })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: /Retired Halo/ }));
+  await waitFor(() => expect(screen.getByRole('button', { name: /Retired Halo/ })).toHaveAttribute('aria-pressed', 'false'));
   fireEvent.click(screen.getByRole('button', { name: 'Standard' }));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Retired Tone' })).toHaveAttribute('aria-pressed', 'false'));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Retired Tone' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'Retired Tone' }));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Retired Tone' })).toHaveAttribute('aria-pressed', 'true'));
   await waitFor(() => expect(playSound).toHaveBeenCalledWith('join_retired-tone', expect.objectContaining({ url: sound.renderSpec!.audioUrl })));

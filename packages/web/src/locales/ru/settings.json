@@ -48,7 +48,21 @@
     "frame": "Граница карточки",
     "plate": "Фон профиля",
     "name": "Цветовая тема",
-    "previewBio": "Так твою карточку увидят другие участники."
+    "previewBio": "Так твою карточку увидят другие участники.",
+    "collectionsTab": "Коллекции",
+    "allItemsTab": "Все предметы",
+    "wardrobeTab": "Гардероб ({{count}})",
+    "collectedSets": "Собранные наборы",
+    "activeSlots": "Активные слоты экипировки",
+    "livePreview": "Живое превью",
+    "wardrobeChatSample": "Готов к рейтинговой игре?",
+    "browseMore": "+ Найти ещё в магазине →",
+    "standard": "Стандартный",
+    "miniPreviews": "Мини-превью",
+    "inChat": "В чате",
+    "inVoice": "В голосовом канале",
+    "draftCount": "Изменено: {{changed}}",
+    "equipCollected": "Надеть собранное"
   },
   "collectibles": {
     "title": "Магазин украшений",

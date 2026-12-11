@@ -27,13 +27,14 @@ export function ShopHero({ collection, user, ownedCount, totalCount, claiming, c
   const dynamic = !collection.renderSpec?.builtinCss && !!palette;
   const style = dynamic && palette ? { background: `linear-gradient(95deg, rgba(10,12,20,0.95) 0%, rgba(10,12,20,0.78) 54%, rgba(10,12,20,0.28) 100%), ${isCatalogImageUrl(heroUrl) ? `url(${JSON.stringify(heroUrl)}) center / cover no-repeat, ` : ''}${palette.gradient}` } : undefined;
   return <header className="shop-hero" data-collection={collection.theme} data-premium={collection.tier === 'collector' || undefined} style={style}>
-    <div className="space-y-3 min-w-0">
-      <span className="shop-badge">{t(collection.tier === 'collector' ? 'shop.collector' : !claimableCollection || collection.availability !== 'free' ? 'shop.exclusive' : 'shop.free')}</span>
+    <div className="shop-hero-copy">
+      <span className="shop-badge shop-hero-eyebrow">{t(collection.tier === 'collector' ? 'shop.collector' : !claimableCollection || collection.availability !== 'free' ? 'shop.exclusive' : 'shop.free')}</span>
       <h2>{collectionDisplayTitle(collection, i18n.resolvedLanguage ?? i18n.language)}</h2>
-      <p>{t('shop.progress', { owned: ownedCount, total: totalCount })}</p>
+      {(collection.i18n?.[i18n.resolvedLanguage ?? i18n.language]?.summary ?? collection.summary) && <p>{collection.i18n?.[i18n.resolvedLanguage ?? i18n.language]?.summary ?? collection.summary}</p>}
       <div className="shop-actions">
         <button type="button" className="shop-btn-primary" disabled={claiming || (!complete && !claimableCollection)} onClick={complete ? onEquipCollection : onClaimCollection}>{t(complete ? 'shop.equipSet' : 'shop.claimSet')}</button>
         <button type="button" disabled={claiming} onClick={onTryCollection}>{t('shop.trySet')}</button>
+        <span className="shop-badge shop-hero-progress">{t('shop.progress', { owned: ownedCount, total: totalCount })}</span>
       </div>
     </div>
     <div className="shop-hero-avatar"><Avatar user={{ ...user, cosmetics: readCosmetics(collection.items) }} src={user.avatar} name={user.displayName || user.username} size={104} /></div>

@@ -48,7 +48,21 @@
     "frame": "卡片边框",
     "plate": "资料背景",
     "name": "配色主题",
-    "previewBio": "其他成员将这样看到你的卡片。"
+    "previewBio": "其他成员将这样看到你的卡片。",
+    "collectionsTab": "系列",
+    "allItemsTab": "所有物品",
+    "wardrobeTab": "衣橱（{{count}}）",
+    "collectedSets": "已收藏套装",
+    "activeSlots": "当前装备栏",
+    "livePreview": "实时预览",
+    "wardrobeChatSample": "准备好打排位了吗？",
+    "browseMore": "在商店中查看更多 →",
+    "standard": "默认",
+    "miniPreviews": "迷你预览",
+    "inChat": "聊天中",
+    "inVoice": "语音频道中",
+    "draftCount": "已更改 {{changed}} 项",
+    "equipCollected": "装备已收藏物品"
   },
   "collectibles": {
     "title": "装饰商店",

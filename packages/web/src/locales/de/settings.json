@@ -48,7 +48,21 @@
     "frame": "Kartenrand",
     "plate": "Profilhintergrund",
     "name": "Farbthema",
-    "previewBio": "So sehen andere Mitglieder deine Karte."
+    "previewBio": "So sehen andere Mitglieder deine Karte.",
+    "collectionsTab": "Kollektionen",
+    "allItemsTab": "Alle Artikel",
+    "wardrobeTab": "Garderobe ({{count}})",
+    "collectedSets": "Gesammelte Sets",
+    "activeSlots": "Aktive Ausrüstungsplätze",
+    "livePreview": "Live-Vorschau",
+    "wardrobeChatSample": "Bereit fürs Ranglistenspiel?",
+    "browseMore": "Mehr im Shop entdecken →",
+    "standard": "Standard",
+    "miniPreviews": "Mini-Vorschauen",
+    "inChat": "Im Chat",
+    "inVoice": "Im Sprachkanal",
+    "draftCount": "{{changed}} geändert",
+    "equipCollected": "Gesammelte Artikel ausrüsten"
   },
   "collectibles": {
     "title": "Kosmetikgalerie",
