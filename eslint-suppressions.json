@@ -463,11 +463,6 @@
       "count": 10
     }
   },
-  "packages/web/src/hooks/useVisualViewportInset.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "packages/web/src/hooks/useWebSocket.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 20

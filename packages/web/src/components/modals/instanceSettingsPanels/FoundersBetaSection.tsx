@@ -8,7 +8,7 @@ function Metrics({ title, rows }: { title: string; rows: [string, string][] }) {
   return (
     <div className="space-y-2">
       <h4 className="text-sm font-semibold text-txt-primary">{title}</h4>
-      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
+      <dl className="grid grid-cols-1 desktop:grid-cols-2 gap-x-4 gap-y-2">
         {rows.map(([label, value]) => (
           <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-2 rounded-md bg-white/[0.03] px-2.5 py-2">
             <dt className="text-xs text-txt-secondary">{label}</dt>

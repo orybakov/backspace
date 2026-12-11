@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { DmChannel, User } from '@backspace/shared';
 
 vi.mock('../../hooks/useWebSocket', () => ({ wsSend: vi.fn() }));
@@ -39,6 +39,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   useVoiceStore.setState({ activeDmCall: null, participants: [] });
 });
 
@@ -66,6 +67,46 @@ describe('MobileVoiceMiniBar during a DM call', () => {
     useVoiceStore.setState({ activeDmCall: null, currentVoiceChannelId: 'voice-1' });
     render(<MobileVoiceMiniBar />);
     expect(screen.getByText(i18n.t('voice:status.voiceCall'))).toBeInTheDocument();
+  });
+});
+
+describe('MobileVoiceMiniBar layout', () => {
+  it('hides while the visual keyboard is open and returns on viewport resize', async () => {
+    const vv = Object.assign(new EventTarget(), { height: 500, offsetTop: 0 });
+    vi.stubGlobal('innerHeight', 800);
+    vi.stubGlobal('visualViewport', vv);
+    render(<MobileVoiceMiniBar />);
+    const hangupLabel = i18n.t('voice:mobileCall.disconnect');
+    expect(screen.queryByRole('button', { name: hangupLabel })).not.toBeInTheDocument();
+
+    act(() => {
+      vv.height = 800;
+      vv.dispatchEvent(new Event('resize'));
+    });
+    expect(await screen.findByRole('button', { name: hangupLabel })).toBeVisible();
+  });
+
+  it('also hides on text focus if the keyboard resizes the layout viewport', async () => {
+    vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0 }));
+    render(<><input aria-label="Message" /><MobileVoiceMiniBar /></>);
+    const hangupLabel = i18n.t('voice:mobileCall.disconnect');
+    const input = screen.getByRole('textbox', { name: 'Message' });
+    expect(screen.getByRole('button', { name: hangupLabel })).toBeVisible();
+
+    act(() => input.focus());
+    await waitFor(() => expect(screen.queryByRole('button', { name: hangupLabel })).not.toBeInTheDocument());
+    act(() => input.blur());
+    expect(await screen.findByRole('button', { name: hangupLabel })).toBeVisible();
+  });
+
+  it('adds safe-bottom clearance only when the stack has replaced bottom navigation', () => {
+    const { container } = render(<MobileVoiceMiniBar />);
+    const bar = container.firstElementChild;
+    expect(bar).toHaveClass('mb-1');
+    act(() => useUIStore.getState().pushMobileScreen('members', undefined, { skipHistory: true }));
+    expect(bar).toHaveStyle({ marginBottom: 'calc(0.375rem + var(--safe-bottom))' });
+    expect(screen.getByRole('button', { name: i18n.t('voice:mobileCall.disconnect') }))
+      .toHaveClass('bg-red-600', 'text-white', 'w-10', 'h-10');
   });
 });
 

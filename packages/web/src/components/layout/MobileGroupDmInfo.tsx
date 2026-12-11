@@ -107,7 +107,7 @@ export function MobileGroupDmInfo({ params }: MobileGroupDmInfoProps) {
   // `var(--safe-bottom)` when no keyboard is open, or `<n>px` of
   // occlusion when one is. We paste that straight into the bar's `bottom`
   // style so it rides above the soft keyboard on iOS PWA.
-  const { value: bottomInset, keyboardOpen } = useVisualViewportInset();
+  const { keyboardOpen, textInputFocused } = useVisualViewportInset();
 
   // Reset edit state whenever the channel changes or edit mode opens.
   useEffect(() => {
@@ -413,12 +413,7 @@ export function MobileGroupDmInfo({ params }: MobileGroupDmInfoProps) {
     <div className="flex flex-col h-full bg-surface-base">
       <MobileScreenHeader title={t('dm:groupInfo.title')} rightActions={headerRight} />
 
-      <div
-        className="flex-1 overflow-y-auto"
-        // Reserve room for the Save/Cancel bar when it's pinned to the
-        // bottom — otherwise the destructive footer can hide under it.
-        style={editing ? { paddingBottom: keyboardOpen ? 72 : 96 } : undefined}
-      >
+      <div className="flex-1 overflow-y-auto">
         {/* HERO ────────────────────────────────────────────────────────── */}
         <div className="flex flex-col items-center gap-3 px-4 pt-8 pb-6 border-b border-border-soft">
           <div className="relative">
@@ -584,13 +579,13 @@ export function MobileGroupDmInfo({ params }: MobileGroupDmInfoProps) {
         </div>
       </div>
 
-      {/* Save / Cancel bar — pinned to the visual viewport bottom so the
-          iOS soft keyboard doesn't occlude it. Mounted only in edit mode. */}
+      {/* MobileShell already tracks the visible viewport. Keep the toolbar
+          below the scroll area so the keyboard inset is not counted twice. */}
       {editing && (
         <div
           data-mobile-group-edit-bar
-          className="fixed left-0 right-0 z-30 bg-surface-base border-t border-border-hard px-4 py-3 flex items-center justify-end gap-2"
-          style={{ bottom: bottomInset }}
+          className="shrink-0 bg-surface-base border-t border-border-hard px-4 py-3 flex items-center justify-end gap-2"
+          style={{ marginBottom: keyboardOpen || textInputFocused ? undefined : 'var(--safe-bottom)' }}
         >
           <button
             type="button"

@@ -12,7 +12,7 @@
  * If anyone re-introduces the avatar-only mobile grid, this test fails.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { DmChannel } from '@backspace/shared';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -29,6 +29,7 @@ import { MobileVoiceFullScreen } from './MobileVoiceFullScreen';
 import { useVoiceStore } from '../../stores/voiceStore';
 import { useSpaceStore } from '../../stores/spaceStore';
 import { useAuthStore } from '../../stores/authStore';
+import i18n from '../../i18n';
 
 // LiveKit client imports drag in heavy stuff; track.attach on a dead track
 // throws in jsdom, so stub the parts that touch DOM.
@@ -144,6 +145,53 @@ function renderScreen() {
 }
 
 describe('MobileVoiceFullScreen', () => {
+  it('shows five short captions included in their accessible names (WCAG 2.5.3)', () => {
+    renderScreen();
+
+    const controls = [
+      ['voice:controls.mute', 'mic'],
+      ['voice:controls.deafen', 'sound'],
+      ['voice:camera.turnOn', 'camera'],
+      ['voice:mobileCall.shareScreen', 'screen'],
+      ['voice:mobileCall.disconnect', 'leave'],
+    ] as const;
+    for (const [label, caption] of controls) {
+      const visibleCaption = i18n.t(`voice:mobileCall.short.${caption}`);
+      const button = screen.getByRole('button', { name: `${visibleCaption} — ${i18n.t(label)}` });
+      expect(button).toHaveTextContent(visibleCaption);
+      expect(button.getAttribute('aria-label')).toContain(visibleCaption);
+      expect(button.closest('.grid-cols-5')).toBeInTheDocument();
+      if (caption === 'leave') expect(button.firstElementChild).toHaveClass('bg-red-600', 'text-white');
+    }
+  });
+
+  it('makes collapse and members 44px header buttons', () => {
+    renderScreen();
+
+    for (const action of ['collapse', 'viewMembers'] as const) {
+      const button = screen.getByRole('button', { name: i18n.t(`voice:mobileCall.${action}`) });
+      expect(button).toHaveClass('w-11', 'h-11');
+      expect(button).toHaveAttribute('type', 'button');
+    }
+  });
+
+  it('opens the camera picker from a separate 28px chevron', async () => {
+    const enumerate = vi.spyOn(navigator.mediaDevices, 'enumerateDevices').mockResolvedValue([
+      { kind: 'videoinput', deviceId: 'front', label: 'Front' },
+      { kind: 'videoinput', deviceId: 'rear', label: 'Rear' },
+    ] as MediaDeviceInfo[]);
+    try {
+      useVoiceStore.setState({ isCameraOn: true });
+      renderScreen();
+      const button = await screen.findByRole('button', { name: i18n.t('voice:camera.switch') });
+      expect(button).toHaveClass('w-7', 'h-7');
+      fireEvent.click(button);
+      expect(screen.getByRole('menuitemradio', { name: 'Rear' })).toBeVisible();
+    } finally {
+      enumerate.mockRestore();
+    }
+  });
+
   it('renders the VoiceGrid waiting state when no participants', () => {
     const { container } = renderScreen();
     // No <video> until participants exist.
@@ -320,7 +368,7 @@ describe('MobileVoiceFullScreen', () => {
 
     const { container } = renderScreen();
     const btn = container.querySelector(
-      'button[aria-label="Share screen"], button[aria-label="Stop sharing screen"]',
+      'button[aria-label*="Share screen"], button[aria-label*="Stop sharing screen"]',
     ) as HTMLButtonElement | null;
     expect(btn).toBeTruthy();
     btn?.click();
@@ -334,8 +382,8 @@ describe('MobileVoiceFullScreen mute and deafen', () => {
   it('mutes and deafens through the shared voice actions', async () => {
     const { toggleMuteFromControl, toggleDeafenFromControl } = await import('../../utils/voiceActions');
     renderScreen();
-    screen.getByRole('button', { name: 'Mute' }).click();
-    screen.getByRole('button', { name: 'Deafen' }).click();
+    screen.getByRole('button', { name: /Mute/ }).click();
+    screen.getByRole('button', { name: /Deafen/ }).click();
     expect(toggleMuteFromControl).toHaveBeenCalledTimes(1);
     expect(toggleDeafenFromControl).toHaveBeenCalledTimes(1);
   });

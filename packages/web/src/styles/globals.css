@@ -334,6 +334,7 @@
     .input-search,
     .input-embedded,
     .input-danger,
+    input:not([type]),
     input[type="text"],
     input[type="password"],
     input[type="email"],

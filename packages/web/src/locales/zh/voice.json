@@ -247,6 +247,13 @@
     "join": "加入语音"
   },
   "mobileCall": {
+    "short": {
+      "mic": "麦克风",
+      "sound": "声音",
+      "camera": "摄像头",
+      "screen": "屏幕",
+      "leave": "离开"
+    },
     "collapse": "折叠通话",
     "connectedCount_other": "{{count}} 人已连接",
     "viewMembers": "查看成员",

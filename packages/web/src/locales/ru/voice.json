@@ -250,6 +250,13 @@
     "join": "Подключиться"
   },
   "mobileCall": {
+    "short": {
+      "mic": "Микр.",
+      "sound": "Звук",
+      "camera": "Камера",
+      "screen": "Экран",
+      "leave": "Выйти"
+    },
     "collapse": "Свернуть звонок",
     "connectedCount_one": "Подключено: {{count}}",
     "connectedCount_few": "Подключено: {{count}}",

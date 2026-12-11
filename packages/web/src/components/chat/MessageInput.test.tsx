@@ -60,8 +60,8 @@ beforeEach(() => {
   useAuthStore.setState({ user: me });
   // dm-1 is a DM because the listing says so; the URL decides nothing.
   useSpaceStore.getState().reset();
-  useSpaceStore.getState().populateFromReady('', [], [], [{
-    id: 'dm-1',
+  useSpaceStore.getState().populateFromReady('', [], [], ['dm-1', 'dm-2'].map((id) => ({
+    id,
     federatedId: null,
     ownerId: null,
     ownerHomeUserId: null,
@@ -72,7 +72,7 @@ beforeEach(() => {
     name: null,
     icon: null,
     metadataUpdatedAt: 1,
-  }]);
+  })));
   useComposerStore.setState({ states: new Map() });
   useChatStore.setState({
     messages: new Map([['dm-1', [ownMessage]]]),
@@ -86,12 +86,82 @@ afterEach(() => {
   useContextMenuStore.getState().close();
   useTransferStore.setState({ transfers: new Map() });
   vi.restoreAllMocks();
-  useUIStore.setState({ toasts: [] });
+  vi.unstubAllGlobals();
+  useUIStore.setState({ toasts: [], isMobile: false });
   useChatStore.getState().clearAllMessages();
   useComposerStore.setState({ states: new Map() });
   useAuthStore.setState({ user: null });
   useSpaceStore.getState().reset();
   window.history.replaceState({}, '', '/');
+});
+
+describe('MessageInput mobile keyboard', () => {
+  function setCoarseMobile() {
+    useUIStore.setState({ isMobile: true });
+    vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(pointer: coarse)' }));
+  }
+
+  it.each([false, true])('only autofocuses on mount and channel change on desktop (mobile: %s)', (isMobile) => {
+    useUIStore.setState({ isMobile });
+    const { rerender } = render(<MessageInput channelId="dm-1" channelName="@Bob" />);
+    const input = screen.getByRole('textbox');
+    expect(document.activeElement === input).toBe(!isMobile);
+    input.blur();
+
+    rerender(<MessageInput channelId="dm-2" channelName="@Alice" />);
+    expect(document.activeElement === screen.getByRole('textbox')).toBe(!isMobile);
+  });
+
+  it('focuses a mobile composer after starting a reply or finishing an active edit', () => {
+    setCoarseMobile();
+    render(<MessageInput channelId="dm-1" channelName="@Bob" />);
+    const input = screen.getByRole('textbox');
+    expect(input).not.toHaveFocus();
+
+    act(() => useChatStore.getState().setReplyTo('dm-1', ownMessage));
+    expect(input).toHaveFocus();
+    act(() => useChatStore.getState().setReplyTo('dm-1', null));
+    input.blur();
+
+    act(() => useChatStore.getState().setEditingMessage(ownMessage.id));
+    expect(input).not.toHaveFocus();
+    act(() => useChatStore.getState().setEditingMessage(null));
+    expect(input).toHaveFocus();
+  });
+
+  it('leaves plain Enter to the textarea and sends via a tap without stealing focus', async () => {
+    setCoarseMobile();
+    const send = vi.spyOn(useChatStore.getState(), 'sendMessage').mockResolvedValue(undefined);
+    useComposerStore.getState().setDraft('dm-1', 'first line');
+    render(<MessageInput channelId="dm-1" channelName="@Bob" />);
+    const input = screen.getByRole('textbox');
+    input.focus();
+    expect(input).toHaveAttribute('enterkeyhint', 'enter');
+    // jsdom does not insert native newlines; a non-cancelled event lets a browser do so.
+    expect(fireEvent.keyDown(input, { key: 'Enter' })).toBe(true);
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: 'first line\nsecond line' } });
+
+    const button = screen.getByRole('button', { name: 'Send message' });
+    expect(button).toHaveClass('w-11', 'h-11', 'desktop:w-[34px]', 'desktop:h-[34px]');
+    expect(fireEvent.mouseDown(button)).toBe(false);
+    await act(async () => { fireEvent.click(button); });
+
+    expect(send).toHaveBeenCalledWith('dm-1', 'first line\nsecond line');
+    expect(input).toHaveFocus();
+  });
+
+  it('still sends on Enter with a fine pointer in the mobile layout', async () => {
+    useUIStore.setState({ isMobile: true });
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const send = vi.spyOn(useChatStore.getState(), 'sendMessage').mockResolvedValue(undefined);
+    useComposerStore.getState().setDraft('dm-1', 'hello');
+    render(<MessageInput channelId="dm-1" channelName="@Bob" />);
+    const input = screen.getByRole('textbox');
+    expect(input).toHaveAttribute('enterkeyhint', 'send');
+    await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }); });
+    expect(send).toHaveBeenCalledWith('dm-1', 'hello');
+  });
 });
 
 describe('MessageInput edit shortcut', () => {

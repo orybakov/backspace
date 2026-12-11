@@ -1,4 +1,4 @@
-import { useRef, useCallback, useEffect } from 'react';
+import { useEffect } from 'react';
 
 interface SwipeGestureOptions {
   onSwipeRight?: () => void;
@@ -13,58 +13,62 @@ export function useSwipeGesture({
   swipeThreshold = 50,
   enabled = true,
 }: SwipeGestureOptions) {
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
-  const swipingRef = useRef(false);
-
-  const handleTouchStart = useCallback((e: TouchEvent) => {
-    if (!enabled) return;
-    const touch = e.touches[0];
-    if (!touch) return;
-    if (touch.clientX <= edgeThreshold) {
-      touchStartRef.current = { x: touch.clientX, y: touch.clientY };
-      swipingRef.current = false;
-    }
-  }, [enabled, edgeThreshold]);
-
-  const handleTouchMove = useCallback((e: TouchEvent) => {
-    if (!touchStartRef.current) return;
-    const touch = e.touches[0];
-    if (!touch) return;
-    const dx = touch.clientX - touchStartRef.current.x;
-    const dy = touch.clientY - touchStartRef.current.y;
-
-    // If vertical movement exceeds horizontal, cancel swipe detection
-    if (Math.abs(dy) > Math.abs(dx) && !swipingRef.current) {
-      touchStartRef.current = null;
-      return;
-    }
-
-    if (dx > swipeThreshold) {
-      swipingRef.current = true;
-      e.preventDefault();
-    }
-  }, [swipeThreshold]);
-
-  const handleTouchEnd = useCallback(() => {
-    if (swipingRef.current && onSwipeRight) {
-      onSwipeRight();
-    }
-    touchStartRef.current = null;
-    swipingRef.current = false;
-  }, [onSwipeRight]);
-
   useEffect(() => {
     if (!enabled) return;
+
+    let start: { id: number; x: number; y: number } | null = null;
+    let swiping = false;
+
+    const reset = () => {
+      start = null;
+      swiping = false;
+    };
+
+    const handleTouchStart = (event: TouchEvent) => {
+      reset();
+      const touch = event.touches[0];
+      if (event.touches.length === 1 && touch && touch.clientX <= edgeThreshold) {
+        start = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
+      }
+    };
+
+    const handleTouchMove = (event: TouchEvent) => {
+      if (!start) return;
+      const touch = event.touches[0];
+      if (event.touches.length !== 1 || touch?.identifier !== start.id) {
+        reset();
+        return;
+      }
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      if (!swiping && Math.abs(dy) > Math.abs(dx)) {
+        reset();
+        return;
+      }
+      if (dx > swipeThreshold) {
+        swiping = true;
+        event.preventDefault();
+      }
+    };
+
+    const handleTouchEnd = (event: TouchEvent) => {
+      const touch = event.changedTouches[0];
+      const completed = swiping && event.touches.length === 0 && start && touch
+        && touch.identifier === start.id && touch.clientX - start.x > swipeThreshold;
+      reset();
+      if (completed) onSwipeRight?.();
+    };
+
     document.addEventListener('touchstart', handleTouchStart, { passive: true });
     document.addEventListener('touchmove', handleTouchMove, { passive: false });
     document.addEventListener('touchend', handleTouchEnd);
-    document.addEventListener('touchcancel', handleTouchEnd);
+    document.addEventListener('touchcancel', reset);
 
     return () => {
       document.removeEventListener('touchstart', handleTouchStart);
       document.removeEventListener('touchmove', handleTouchMove);
       document.removeEventListener('touchend', handleTouchEnd);
-      document.removeEventListener('touchcancel', handleTouchEnd);
+      document.removeEventListener('touchcancel', reset);
     };
-  }, [enabled, handleTouchStart, handleTouchMove, handleTouchEnd]);
+  }, [enabled, edgeThreshold, swipeThreshold, onSwipeRight]);
 }

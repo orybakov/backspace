@@ -42,7 +42,6 @@ export function MobileBottomNav() {
   const pendingIncoming = requests.filter(r => r.status === 'pending' && isIncomingRequest(r));
 
   const handleTab = (tab: 'spaces' | 'dms' | 'you') => {
-    setMobileTab(tab);
     if (tab === 'dms') navigate('/channels/@me');
     if (tab === 'spaces') {
       // Prefer `currentSpaceId` (the canonical "currently selected space" —
@@ -58,6 +57,7 @@ export function MobileBottomNav() {
       if (target) navigate(`/channels/${target}`);
       else navigate('/');
     }
+    setMobileTab(tab);
   };
 
   const tabs = [

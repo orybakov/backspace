@@ -16,6 +16,11 @@ import {
 import { VoiceGrid } from '../voice/VoiceGrid';
 import { deriveGridTiles } from '../../hooks/useLiveKit';
 import { requestMicPermission } from '../../utils/voice';
+import { PhoneHangupIcon } from '../voice/PhoneHangupIcon';
+
+const controlClass = 'group min-w-0 flex flex-col items-center text-txt-primary';
+const controlIconClass = 'w-12 h-12 shrink-0 rounded-full flex items-center justify-center transition-colors';
+const controlCaptionClass = 'text-[10px] leading-tight text-txt-secondary truncate max-w-full mt-1';
 
 /**
  * Full-screen mobile voice/video call view.
@@ -68,7 +73,7 @@ export function MobileVoiceFullScreen() {
   // see docs/systems/voice.md "Hot-swap mid-call".
   const [cameraDevices, setCameraDevices] = useState<MediaDeviceInfo[]>([]);
   const [cameraPickerOpen, setCameraPickerOpen] = useState(false);
-  const cameraPickerAnchorRef = useRef<HTMLDivElement>(null);
+  const cameraPickerAnchorRef = useRef<HTMLButtonElement>(null);
   const cameraPickerPopupRef = useRef<HTMLDivElement>(null);
   const [cameraPickerRect, setCameraPickerRect] = useState<{ left: number; bottom: number } | null>(null);
 
@@ -132,12 +137,12 @@ export function MobileVoiceFullScreen() {
       setCameraPickerRect(null);
       return;
     }
-    const anchorBtn = cameraPickerAnchorRef.current?.querySelector('button');
+    const anchorBtn = cameraPickerAnchorRef.current;
     if (!anchorBtn) return;
     const update = () => {
       const r = layoutRect(anchorBtn.getBoundingClientRect());
       setCameraPickerRect({
-        left: r.left,
+        left: Math.max(8, Math.min(r.left, layoutPixels(window.innerWidth) - 188)),
         bottom: layoutPixels(window.innerHeight) - r.top + 6,
       });
     };
@@ -272,12 +277,13 @@ export function MobileVoiceFullScreen() {
   };
 
   return (
-    <div className="flex flex-col h-full bg-surface-base">
+    <div className="mobile-call-screen flex flex-col h-full bg-surface-base">
       {/* Header */}
       <header className="h-12 flex items-center gap-2 px-3 border-b border-border-soft shrink-0">
         <button
+          type="button"
           onClick={popMobileScreen}
-          className="w-8 h-8 flex items-center justify-center text-txt-secondary hover:text-txt-primary"
+          className="w-11 h-11 -ml-2 shrink-0 flex items-center justify-center text-txt-secondary hover:text-txt-primary"
           aria-label={t('voice:mobileCall.collapse')}
         >
           <svg
@@ -307,8 +313,9 @@ export function MobileVoiceFullScreen() {
         </span>
         {!isDmCall && (
           <button
+            type="button"
             onClick={() => pushMobileScreen('members')}
-            className="w-8 h-8 flex items-center justify-center text-txt-secondary hover:text-txt-primary"
+            className="w-11 h-11 -mr-1.5 shrink-0 flex items-center justify-center text-txt-secondary hover:text-txt-primary"
             aria-label={t('voice:mobileCall.viewMembers')}
           >
             <svg
@@ -380,88 +387,18 @@ export function MobileVoiceFullScreen() {
 
       {/* Control bar */}
       <div
-        className="glass-bubble mx-2 mb-2 rounded-2xl flex items-center justify-center gap-4 px-4 py-3 shrink-0"
+        className="mobile-call-controls glass-bubble mx-2 rounded-2xl grid grid-cols-5 items-start gap-1 px-2 py-2.5 shrink-0"
         style={{ marginBottom: 'calc(0.5rem + var(--safe-bottom))' }}
       >
-        {/* Mute */}
         <button
+          type="button"
           onClick={toggleMuteFromControl}
-          className={`w-12 h-12 rounded-full flex items-center justify-center transition-colors ${
-            isMuted
-              ? 'bg-accent-rose/20 text-accent-rose'
-              : 'bg-surface-elevated text-txt-primary hover:bg-interactive-hover'
-          }`}
-          aria-label={isMuted ? t('voice:controls.unmute') : t('voice:controls.mute')}
+          className={controlClass}
+          aria-label={`${t('voice:mobileCall.short.mic')} — ${isMuted ? t('voice:controls.unmute') : t('voice:controls.mute')}`}
         >
-          <svg
-            className="w-5 h-5"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={1.5}
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"
-            />
-            {isMuted && (
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M3 3l18 18"
-              />
-            )}
-          </svg>
-        </button>
-
-        {/* Deafen */}
-        <button
-          onClick={toggleDeafenFromControl}
-          className={`w-12 h-12 rounded-full flex items-center justify-center transition-colors ${
-            isDeafened
-              ? 'bg-accent-rose/20 text-accent-rose'
-              : 'bg-surface-elevated text-txt-primary hover:bg-interactive-hover'
-          }`}
-          aria-label={isDeafened ? t('voice:controls.undeafen') : t('voice:controls.deafen')}
-        >
-          <svg
-            className="w-5 h-5"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={1.5}
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z"
-            />
-            {isDeafened && (
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M3 3l18 18"
-              />
-            )}
-          </svg>
-        </button>
-
-        {/* Camera (with in-call switcher chevron when multiple cameras exist
-            and the camera is currently on). The chevron sits in a small
-            attached pill above the bottom-right corner of the camera button —
-            visible only when relevant so single-camera devices are unaffected. */}
-        <div className="relative" ref={cameraPickerAnchorRef}>
-          <button
-            onClick={handleCameraAction}
-            className={`w-12 h-12 rounded-full flex items-center justify-center transition-colors ${
-              isCameraOn
-                ? 'bg-accent-mint/20 text-accent-mint'
-                : 'bg-surface-elevated text-txt-primary hover:bg-interactive-hover'
-            }`}
-            aria-label={isCameraOn ? t('voice:camera.turnOff') : t('voice:camera.turnOn')}
-          >
+          <span className={`${controlIconClass} ${isMuted ? 'bg-accent-rose/20 text-accent-rose' : 'bg-surface-elevated hover:bg-interactive-hover'}`}>
             <svg
+              aria-hidden="true"
               className="w-5 h-5"
               fill="none"
               viewBox="0 0 24 24"
@@ -470,12 +407,80 @@ export function MobileVoiceFullScreen() {
             >
               <path
                 strokeLinecap="round"
-                d="M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9.75a2.25 2.25 0 002.25-2.25V7.5a2.25 2.25 0 00-2.25-2.25H4.5A2.25 2.25 0 002.25 7.5v9A2.25 2.25 0 004.5 18.75z"
+                strokeLinejoin="round"
+                d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"
               />
+              {isMuted && (
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M3 3l18 18"
+                />
+              )}
             </svg>
+          </span>
+          <span aria-hidden="true" className={controlCaptionClass}>{t('voice:mobileCall.short.mic')}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleDeafenFromControl}
+          className={controlClass}
+          aria-label={`${t('voice:mobileCall.short.sound')} — ${isDeafened ? t('voice:controls.undeafen') : t('voice:controls.deafen')}`}
+        >
+          <span className={`${controlIconClass} ${isDeafened ? 'bg-accent-rose/20 text-accent-rose' : 'bg-surface-elevated hover:bg-interactive-hover'}`}>
+            <svg
+              aria-hidden="true"
+              className="w-5 h-5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={1.5}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z"
+              />
+              {isDeafened && (
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M3 3l18 18"
+                />
+              )}
+            </svg>
+          </span>
+          <span aria-hidden="true" className={controlCaptionClass}>{t('voice:mobileCall.short.sound')}</span>
+        </button>
+
+        <div className="relative w-12 justify-self-center">
+          <button
+            type="button"
+            onClick={handleCameraAction}
+            className={`${controlClass} w-full`}
+            aria-label={`${t('voice:mobileCall.short.camera')} — ${isCameraOn ? t('voice:camera.turnOff') : t('voice:camera.turnOn')}`}
+          >
+            <span className={`${controlIconClass} ${isCameraOn ? 'bg-accent-mint/20 text-accent-mint' : 'bg-surface-elevated hover:bg-interactive-hover'}`}>
+              <svg
+                aria-hidden="true"
+                className="w-5 h-5"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={1.5}
+              >
+                <path
+                  strokeLinecap="round"
+                  d="M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9.75a2.25 2.25 0 002.25-2.25V7.5a2.25 2.25 0 00-2.25-2.25H4.5A2.25 2.25 0 002.25 7.5v9A2.25 2.25 0 004.5 18.75z"
+                />
+              </svg>
+            </span>
+            <span aria-hidden="true" className={controlCaptionClass}>{t('voice:mobileCall.short.camera')}</span>
           </button>
           {showCameraSwitcher && (
             <button
+              ref={cameraPickerAnchorRef}
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
@@ -484,9 +489,10 @@ export function MobileVoiceFullScreen() {
               aria-label={t('voice:camera.switch')}
               aria-haspopup="menu"
               aria-expanded={cameraPickerOpen}
-              className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-surface-elevated text-txt-primary flex items-center justify-center shadow-md border border-border-soft active:scale-95 transition-transform"
+              className="absolute -top-1.5 -right-1.5 w-7 h-7 rounded-full bg-surface-elevated text-txt-primary flex items-center justify-center shadow-md border border-border-soft active:scale-95 transition-transform"
             >
               <svg
+                aria-hidden="true"
                 width="14"
                 height="14"
                 viewBox="0 0 24 24"
@@ -494,71 +500,47 @@ export function MobileVoiceFullScreen() {
                 stroke="currentColor"
                 strokeWidth={2}
               >
-                {/* Camera-flip icon: arrows around a camera */}
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M4 7h3l1.5-2h7L17 7h3v12H4V7z"
-                />
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M9 13a3 3 0 003 3m3-3a3 3 0 00-3-3M9 13l-1.5-1.5M9 13l1.5-1.5M15 13l1.5 1.5M15 13l-1.5 1.5"
-                />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 15l6-6 6 6" />
               </svg>
             </button>
           )}
         </div>
 
-        {/* Screen share — uses canonical handleScreenShareAction so the
-            getDisplayMedia call actually fires (and propagates errors via
-            voiceActions). The previous voiceStore.toggleScreenShare flipped
-            only the boolean and never started capture. */}
         <button
+          type="button"
           onClick={handleScreenShareAction}
-          className={`w-12 h-12 rounded-full flex items-center justify-center transition-colors ${
-            isScreenSharing
-              ? 'bg-accent-mint/20 text-accent-mint'
-              : 'bg-surface-elevated text-txt-primary hover:bg-interactive-hover'
-          }`}
-          aria-label={
-            isScreenSharing ? t('voice:mobileCall.stopSharingScreen') : t('voice:mobileCall.shareScreen')
-          }
+          className={controlClass}
+          aria-label={`${t('voice:mobileCall.short.screen')} — ${isScreenSharing ? t('voice:mobileCall.stopSharingScreen') : t('voice:mobileCall.shareScreen')}`}
         >
-          <svg
-            className="w-5 h-5"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={1.5}
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M9 17.25v1.007a3 3 0 01-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0115 18.257V17.25m6-12V15a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 15V5.25m18 0A2.25 2.25 0 0018.75 3H5.25A2.25 2.25 0 003 5.25m18 0V12a9 9 0 01-9 9m0 0a9 9 0 01-9-9"
-            />
-          </svg>
+          <span className={`${controlIconClass} ${isScreenSharing ? 'bg-accent-mint/20 text-accent-mint' : 'bg-surface-elevated hover:bg-interactive-hover'}`}>
+            <svg
+              aria-hidden="true"
+              className="w-5 h-5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={1.5}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M9 17.25v1.007a3 3 0 01-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0115 18.257V17.25m6-12V15a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 15V5.25m18 0A2.25 2.25 0 0018.75 3H5.25A2.25 2.25 0 003 5.25m18 0V12a9 9 0 01-9 9m0 0a9 9 0 01-9-9"
+              />
+            </svg>
+          </span>
+          <span aria-hidden="true" className={controlCaptionClass}>{t('voice:mobileCall.short.screen')}</span>
         </button>
 
-        {/* Disconnect */}
         <button
+          type="button"
           onClick={handleDisconnect}
-          className="w-12 h-12 rounded-full bg-accent-rose flex items-center justify-center text-white hover:bg-accent-rose/80 transition-colors"
-          aria-label={t('voice:mobileCall.disconnect')}
+          className={controlClass}
+          aria-label={`${t('voice:mobileCall.short.leave')} — ${t('voice:mobileCall.disconnect')}`}
         >
-          <svg
-            className="w-5 h-5"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={2}
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9"
-            />
-          </svg>
+          <span className={`${controlIconClass} bg-red-600 text-white group-hover:bg-red-500 group-active:bg-red-700`}>
+            <PhoneHangupIcon className="w-6 h-6" />
+          </span>
+          <span aria-hidden="true" className={controlCaptionClass}>{t('voice:mobileCall.short.leave')}</span>
         </button>
       </div>
 
@@ -579,8 +561,7 @@ export function MobileVoiceFullScreen() {
             style={{
               left: cameraPickerRect.left,
               bottom: cameraPickerRect.bottom,
-              minWidth: 180,
-              maxWidth: 260,
+              width: 'min(180px, calc(100 * var(--app-vw) - 16px))',
               maxHeight: 'min(calc(50*var(--app-vh)), 320px)',
               WebkitOverflowScrolling: 'touch',
             }}

@@ -22,8 +22,8 @@ export function CosmeticPreviewThumb({ item, user, size, showListen = false, onL
   const dynamic = !item.renderSpec?.builtinCss;
   const previewUrl = item.renderSpec?.previewUrl ?? item.renderSpec?.assetUrl;
   const showImage = dynamic && isCatalogImageUrl(previewUrl) && failedPreview !== previewUrl;
-  const avatarSize = { sm: 32, md: 54, lg: 84 }[size];
-  const miniSize = { sm: 14, md: 22, lg: 32 }[size];
+  const avatarSize = size === 'sm' ? 32 : size === 'md' ? 54 : 84;
+  const miniSize = size === 'sm' ? 14 : size === 'md' ? 22 : 32;
   const listen = () => {
     if (onListen) { onListen(); return; }
     const url = resolveJoinSoundUrl(item.id);

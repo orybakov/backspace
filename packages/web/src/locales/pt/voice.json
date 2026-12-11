@@ -249,6 +249,13 @@
     "join": "Entrar na voz"
   },
   "mobileCall": {
+    "short": {
+      "mic": "Microfone",
+      "sound": "Áudio",
+      "camera": "Câmera",
+      "screen": "Tela",
+      "leave": "Sair"
+    },
     "collapse": "Recolher chamada",
     "connectedCount_one": "{{count}} conectado",
     "connectedCount_many": "{{count}} conectados",

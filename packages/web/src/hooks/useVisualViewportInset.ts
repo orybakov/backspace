@@ -1,5 +1,5 @@
 import { layoutPixels } from '../platform/interfaceScale';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * Live geometry of `window.visualViewport`, plus a derived `inset` string
@@ -97,7 +97,7 @@ export function useVisualViewportInset(): VisualViewportInset {
   const [inset, setInset] = useState<VisualViewportInset>(FALLBACK);
   // Mutable ref so `measure()` reads the latest focus state without React
   // re-renders racing the visualViewport update path.
-  const textInputFocusedRef = { current: false } as { current: boolean };
+  const textInputFocusedRef = useRef(false);
 
   useEffect(() => {
     const vv = window.visualViewport;
@@ -114,22 +114,15 @@ export function useVisualViewportInset(): VisualViewportInset {
       const occlusion = window.innerHeight - (vv.offsetTop + vv.height);
       // Sub-pixel noise on iOS — anything under 1 px we treat as "no
       // keyboard" so we don't flap between safe-area and a 0.4 px offset.
-      const next: VisualViewportInset =
-        occlusion > 1
-          ? {
-              value: `${Math.round(layoutPixels(occlusion))}px`,
-              keyboardOpen: true,
-              textInputFocused: textInputFocusedRef.current,
-              height: layoutPixels(vv.height),
-              offsetTop: layoutPixels(vv.offsetTop),
-            }
-          : {
-              value: 'var(--safe-bottom)',
-              keyboardOpen: false,
-              textInputFocused: textInputFocusedRef.current,
-              height: layoutPixels(vv.height),
-              offsetTop: layoutPixels(vv.offsetTop),
-            };
+      const isPinchZoom = typeof vv.scale === 'number' && vv.scale > 1.02;
+      const keyboardOpen = occlusion > 1 && (!isPinchZoom || textInputFocusedRef.current);
+      const next: VisualViewportInset = {
+        value: keyboardOpen ? `${Math.round(layoutPixels(occlusion))}px` : 'var(--safe-bottom)',
+        keyboardOpen,
+        textInputFocused: textInputFocusedRef.current,
+        height: layoutPixels(vv.height),
+        offsetTop: layoutPixels(vv.offsetTop),
+      };
 
       // Functional update + shallow compare so identical re-measurements
       // don't churn React state every animation frame during keyboard
@@ -177,48 +170,32 @@ export function useVisualViewportInset(): VisualViewportInset {
      * `vv.height` value itself does update once the keyboard finishes
      * animating. Polling at ~16 ms intervals from `focusin` until the
      * deadline ensures we observe the shrunk height even when no event
-     * fires. The interval clears as soon as we observe a steady state for
-     * two consecutive frames.
+     * fires. Keep sampling for the full window: the height can stay unchanged
+     * for the first several frames, before the keyboard starts moving.
      */
-    let lastPolledHeight = vv.height;
-    let stableFrames = 0;
     const startPolling = (durationMs: number) => {
       pollDeadline = performance.now() + durationMs;
-      lastPolledHeight = vv.height;
-      stableFrames = 0;
       if (pollTimer) clearInterval(pollTimer);
       pollTimer = setInterval(() => {
         measure();
-        if (vv.height === lastPolledHeight) {
-          stableFrames += 1;
-        } else {
-          lastPolledHeight = vv.height;
-          stableFrames = 0;
-        }
-        if (stableFrames >= 3 || performance.now() > pollDeadline) {
+        if (performance.now() >= pollDeadline) {
           if (pollTimer) {
             clearInterval(pollTimer);
             pollTimer = null;
           }
-          // One last measurement after we stop, in case the value just
-          // settled this tick.
-          measure();
         }
       }, 32);
     };
 
+    const isTextEntry = (element: Element | null) =>
+      (element instanceof HTMLInputElement && !element.readOnly &&
+        ['text', 'search', 'email', 'tel', 'url', 'password', 'number'].includes(element.type)) ||
+      element?.tagName === 'TEXTAREA' ||
+      (element as HTMLElement | null)?.isContentEditable === true;
+
     const onFocusChange = (e: FocusEvent) => {
-      // Only react to focus changes on text-entry elements — focusing a
-      // <button> never opens the soft keyboard, so polling for it would
-      // waste cycles.
-      const t = e.target as Element | null;
-      if (!t) return;
-      const tag = t.tagName;
-      const editable =
-        tag === 'INPUT' ||
-        tag === 'TEXTAREA' ||
-        (t as HTMLElement).isContentEditable === true;
-      if (!editable) return;
+      // Only poll for focus changes that can affect the soft keyboard.
+      if (!isTextEntry(e.target as Element | null)) return;
       // Track focus state — used as a fallback signal in the iOS PWA case
       // where `vv.height` doesn't shrink for the keyboard (because iOS
       // native-shifts the layout viewport instead). `focusin` → focused;
@@ -229,7 +206,11 @@ export function useVisualViewportInset(): VisualViewportInset {
       startPolling(600);
     };
 
+    // A portal (e.g. mention suggestions) can mount during the keyboard transition,
+    // after focusin has already fired.
+    textInputFocusedRef.current = isTextEntry(document.activeElement);
     measure();
+    if (textInputFocusedRef.current) startPolling(600);
     vv.addEventListener('resize', update);
     window.addEventListener('resize', update);
     vv.addEventListener('scroll', update);

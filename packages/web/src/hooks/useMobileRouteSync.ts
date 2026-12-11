@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useUIStore } from '../stores/uiStore';
 
 /** Restore the route below settings when scaling mounts the mobile shell. */
-export function useMobileRouteSync(pathname: string): void {
+export function useMobileRouteSync(pathname: string, locationKey?: string): void {
   useEffect(() => {
     if (pathname === '/shop') {
       const { mobileStack, pushMobileScreen } = useUIStore.getState();
@@ -28,7 +28,7 @@ export function useMobileRouteSync(pathname: string): void {
       }
       return;
     }
-    if (!matchesRoute(stack.at(-1))) pushMobileScreen('channel-chat', params);
+    if (!matchesRoute(stack.at(-1))) pushMobileScreen('channel-chat', params, { skipHistory: true });
     // Stack changes alone must not push chat over unrelated screens.
-  }, [pathname]);
+  }, [pathname, locationKey]);
 }

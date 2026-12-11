@@ -182,14 +182,13 @@ export function MobileSpacesScreen() {
       setVoiceJoinChannelId(channel.id);
       return;
     }
-    if (selectedSpaceId) {
-      setLastChannel(selectedSpaceId, channel.id);
-      navigate(`/channels/${selectedSpaceId}/${channel.id}`);
+    if (!selectedSpaceId) {
+      pushMobileScreen('channel-chat', { channelId: channel.id, spaceId: '' });
+      return;
     }
-    pushMobileScreen('channel-chat', {
-      channelId: channel.id,
-      spaceId: selectedSpaceId || '',
-    });
+    setLastChannel(selectedSpaceId, channel.id);
+    navigate(`/channels/${selectedSpaceId}/${channel.id}`);
+    pushMobileScreen('channel-chat', { channelId: channel.id, spaceId: selectedSpaceId }, { skipHistory: true });
   };
 
   const handleVoiceJoin = useCallback((chId: string, preMuted: boolean) => {

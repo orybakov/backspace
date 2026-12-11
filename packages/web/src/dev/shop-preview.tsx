@@ -128,7 +128,7 @@ async function start(): Promise<void> {
   if (view === 'phone') {
     createRoot(host).render(
       <MemoryRouter initialEntries={['/shop']}>
-        <div style={{ width: 390, height: '100vh' }} className="flex flex-col bg-surface-base overflow-hidden">
+        <div style={{ width: 390, height: 'calc(100 * var(--app-vh))' }} className="flex flex-col bg-surface-base overflow-hidden">
           <MobileShopScreen />
         </div>
       </MemoryRouter>,

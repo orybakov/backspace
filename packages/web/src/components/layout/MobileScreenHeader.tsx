@@ -14,9 +14,10 @@ export function MobileScreenHeader({ title, rightActions }: MobileScreenHeaderPr
   return (
     <header className="winter-mobile-header h-12 flex items-center gap-2 px-3 border-b border-border-soft bg-surface-base shrink-0">
       <button
+        type="button"
         onClick={popMobileScreen}
         aria-label={t('actions.back')}
-        className="w-8 h-8 flex items-center justify-center text-txt-secondary hover:text-txt-primary"
+        className="w-11 h-11 -ml-2 shrink-0 flex items-center justify-center text-txt-secondary hover:text-txt-primary"
       >
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />

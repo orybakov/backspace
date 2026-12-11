@@ -4,7 +4,12 @@ import { useUIStore } from '../../stores/uiStore';
 import { useVoiceStore } from '../../stores/voiceStore';
 import { useSpaceStore } from '../../stores/spaceStore';
 import { useActiveDmCall } from '../../hooks/useActiveDmCall';
+import { useVisualViewportInset } from '../../hooks/useVisualViewportInset';
+import { PhoneHangupIcon } from '../voice/PhoneHangupIcon';
+
 import { handleDisconnectAction, reconnectVoice, toggleDeafenFromControl, toggleMuteFromControl } from '../../utils/voiceActions';
+
+const quickControlClass = 'w-10 h-10 shrink-0 rounded-full flex items-center justify-center transition-colors';
 
 /**
  * The bar above the bottom navigation while the user is in voice: a voice
@@ -26,8 +31,9 @@ export function MobileVoiceMiniBar() {
 
   const channels = useSpaceStore((s) => s.channels);
   const { title: dmCallTitle } = useActiveDmCall();
+  const { keyboardOpen, textInputFocused } = useVisualViewportInset();
 
-  if (!currentVoiceChannelId && !activeDmCall) return null;
+  if ((!currentVoiceChannelId && !activeDmCall) || keyboardOpen || textInputFocused) return null;
 
   // Don't show mini-bar if voice full-screen is on top of the stack
   const topEntry = mobileStack.length > 0 ? mobileStack[mobileStack.length - 1] : undefined;
@@ -56,11 +62,13 @@ export function MobileVoiceMiniBar() {
 
 
   return (
-    <div className="glass-bubble mx-2 mb-1 rounded-2xl flex items-center gap-2 px-3 py-2 shrink-0">
+    <div className="glass-bubble mx-2 mb-1 rounded-2xl flex items-center gap-2 px-3 py-2 shrink-0"
+      style={topEntry ? { marginBottom: 'calc(0.375rem + var(--safe-bottom))' } : undefined}>
       {/* Tap to expand */}
       <button
+        type="button"
         onClick={() => pushMobileScreen('voice-full')}
-        className="flex-1 flex items-center gap-2 min-w-0"
+        className="min-h-10 flex-1 flex items-center gap-2 min-w-0 text-start"
       >
         <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
           isDropped ? 'bg-accent-rose/20' : isReconnecting ? 'bg-accent-amber/20' : 'bg-accent-mint/20'
@@ -83,20 +91,20 @@ export function MobileVoiceMiniBar() {
 
       {isDropped && (
         <button
-          onClick={(e) => { e.stopPropagation(); reconnectVoice(); }}
-          className="px-2 h-8 rounded-full text-[11px] font-medium text-accent-primary hover:bg-interactive-hover transition-colors shrink-0"
+          type="button"
+          onClick={reconnectVoice}
+          className="px-2 h-10 min-w-10 rounded-full text-[11px] font-medium bg-surface-elevated text-txt-primary hover:bg-interactive-hover transition-colors shrink-0"
         >
           {t('voice:status.retry')}
         </button>
       )}
 
       {/* Quick controls */}
-      <div className="flex items-center gap-1 shrink-0">
+      <div className="flex items-center gap-1.5 shrink-0">
         <button
-          onClick={(e) => { e.stopPropagation(); toggleMuteFromControl(); }}
-          className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
-            isMuted ? 'bg-accent-rose/20 text-accent-rose' : 'text-txt-secondary hover:text-txt-primary hover:bg-interactive-hover'
-          }`}
+          type="button"
+          onClick={toggleMuteFromControl}
+          className={`${quickControlClass} ${isMuted ? 'bg-red-600 text-white hover:bg-red-700' : 'bg-surface-elevated text-txt-primary hover:bg-interactive-hover'}`}
           aria-label={isMuted ? t('voice:controls.unmute') : t('voice:controls.mute')}
         >
           {isMuted ? (
@@ -112,10 +120,9 @@ export function MobileVoiceMiniBar() {
         </button>
 
         <button
-          onClick={(e) => { e.stopPropagation(); toggleDeafenFromControl(); }}
-          className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
-            isDeafened ? 'bg-accent-rose/20 text-accent-rose' : 'text-txt-secondary hover:text-txt-primary hover:bg-interactive-hover'
-          }`}
+          type="button"
+          onClick={toggleDeafenFromControl}
+          className={`${quickControlClass} ${isDeafened ? 'bg-red-600 text-white hover:bg-red-700' : 'bg-surface-elevated text-txt-primary hover:bg-interactive-hover'}`}
           aria-label={isDeafened ? t('voice:controls.undeafen') : t('voice:controls.deafen')}
         >
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
@@ -125,16 +132,12 @@ export function MobileVoiceMiniBar() {
         </button>
 
         <button
-          onClick={(e) => {
-            e.stopPropagation();
-            handleDisconnectAction();
-          }}
-          className="w-8 h-8 rounded-full flex items-center justify-center bg-accent-rose/20 text-accent-rose hover:bg-accent-rose/30 transition-colors"
+          type="button"
+          onClick={() => handleDisconnectAction()}
+          className={`${quickControlClass} bg-red-600 text-white hover:bg-red-500`}
           aria-label={t('voice:mobileCall.disconnect')}
         >
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9" />
-          </svg>
+          <PhoneHangupIcon className="w-5 h-5" />
         </button>
       </div>
     </div>

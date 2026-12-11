@@ -38,6 +38,51 @@ interface MobileStackEntry {
   params?: Record<string, string>;
 }
 
+// Browser history belongs to individual stack entries, not screen names (the
+// same screen can occur twice). Keep this metadata out of the persisted store.
+const mobileHistoryKeys = new WeakMap<MobileStackEntry, string>();
+const mobileHistoryStacks = new Map<string, Pick<UIState, 'mobileStack' | 'mobileScreen'>>();
+let pendingMobileBack: MobileStackEntry | undefined;
+let mobileOverlaySequence = 0;
+
+export function mobileHistoryKey(): string {
+  // React Router uses 'default' for the initial, keyless browser entry.
+  return window.history.state?.key ?? 'default';
+}
+
+function cloneMobileStack(stack: MobileStackEntry[]): MobileStackEntry[] {
+  return stack.map(entry => {
+    const clone = { ...entry, ...(entry.params && { params: { ...entry.params } }) };
+    const key = mobileHistoryKeys.get(entry);
+    if (key !== undefined) mobileHistoryKeys.set(clone, key);
+    return clone;
+  });
+}
+
+export function recordMobileHistory(key: string, replacedKey?: string): void {
+  if (replacedKey !== undefined && replacedKey !== key) mobileHistoryStacks.delete(replacedKey);
+  const { mobileScreen, mobileStack } = useUIStore.getState();
+  mobileHistoryStacks.set(key, { mobileScreen, mobileStack: cloneMobileStack(mobileStack) });
+}
+
+function normalizeMobilePath(pathname: string): string {
+  return pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+}
+
+export function bindMobileChatHistory(pathname: string, key: string, previousPathname: string | undefined): void {
+  const { mobileStack } = useUIStore.getState();
+  const entry = mobileStack.at(-1);
+  if (entry?.screen !== 'channel-chat' || !entry.params || window.history.state?.key !== key) return;
+  const { spaceId, channelId } = entry.params;
+  if (normalizeMobilePath(pathname) !== `/channels/${spaceId}/${channelId}`) return;
+  // Back can traverse to this chat's root or a prior chat. A deep link or a
+  // first chat opened from another tab uses the replace-to-root fallback.
+  const prevPath = previousPathname ? normalizeMobilePath(previousPathname) : undefined;
+  if (prevPath === `/channels/${spaceId}` || mobileStack.slice(0, -1).some(item => item.screen === 'channel-chat')) {
+    mobileHistoryKeys.set(entry, key);
+  }
+}
+
 export interface ToastAction {
   label: string;
   onClick: () => void;
@@ -104,6 +149,7 @@ interface UIState {
   setMobileTab: (tab: 'spaces' | 'dms' | 'you') => void;
   pushMobileScreen: (screen: string, params?: Record<string, string>, options?: { skipHistory?: boolean }) => void;
   popMobileScreen: () => void;
+  restoreMobileScreenFromHistory: (key: string) => boolean;
 
   // Federation approval-count badge (surfaced by MobileInstancePanel; kept fresh
   // by the FederationPanel via `onApprovalCountChange` whenever an admin
@@ -162,10 +208,7 @@ export const useUIStore = create<UIState>()(
             params.spaceId = member.spaceId;
             params.memberUserId = member.userId;
           }
-          set((state) => ({
-            mobileStack: [...state.mobileStack, { screen: 'user-profile', params }],
-          }));
-          history.pushState({ mobileScreen: 'user-profile' }, '');
+          get().pushMobileScreen('user-profile', params);
         } else {
           set({ userProfilePopout: { user, origin, anchor, placement, member: member ?? null } });
         }
@@ -207,22 +250,59 @@ export const useUIStore = create<UIState>()(
       mobileScreen: 'spaces',
       mobileStack: [],
 
-      setMobileTab: (tab) => set({ mobileScreen: tab, mobileStack: [] }),
+      setMobileTab: (tab) => {
+        set({ mobileScreen: tab, mobileStack: [] });
+        recordMobileHistory(mobileHistoryKey());
+      },
 
       pushMobileScreen: (screen, params, options) => {
-        set((state) => ({
-          mobileStack: [...state.mobileStack, { screen, params }],
-        }));
-        // Sync with browser history unless the route navigation already pushed an entry.
-        if (!options?.skipHistory) history.pushState({ mobileScreen: screen }, '');
+        const entry = { screen, params };
+        if (!options?.skipHistory) {
+          const state = window.history.state;
+          const uniqueId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `${Date.now().toString(36)}-${++mobileOverlaySequence}`;
+          const key = `mobile-${uniqueId}`;
+          recordMobileHistory(mobileHistoryKey());
+          // Keep the index and location state BrowserRouter uses for POP.
+          window.history.pushState({ ...state, idx: (state?.idx ?? 0) + 1, key, mobileScreen: screen }, '');
+          mobileHistoryKeys.set(entry, key);
+          set({ mobileStack: [...get().mobileStack, entry] });
+          recordMobileHistory(key);
+          return;
+        }
+        set((state) => ({ mobileStack: [...state.mobileStack, entry] }));
       },
 
       popMobileScreen: () => {
-        const state = get();
-        if (state.mobileStack.length === 0) return;
-        set({ mobileStack: state.mobileStack.slice(0, -1) });
-        // Note: do NOT call history.back() here if triggered by popstate event.
-        // The MobileShell popstate handler manages this — see Task 5.
+        const { mobileStack } = get();
+        const entry = mobileStack.at(-1);
+        if (!entry) return;
+        const key = mobileHistoryKeys.get(entry);
+        if (key !== undefined && key === window.history.state?.key) {
+          // POP will update the stack, so a second tap cannot step back twice.
+          if (pendingMobileBack !== entry) {
+            pendingMobileBack = entry;
+            window.history.back();
+          }
+          return;
+        }
+        set({ mobileStack: mobileStack.slice(0, -1) });
+      },
+
+      restoreMobileScreenFromHistory: key => {
+        const { mobileStack } = get();
+        const pending = pendingMobileBack;
+        pendingMobileBack = undefined;
+        const snapshot = mobileHistoryStacks.get(key);
+        if (snapshot !== undefined) {
+          set({ mobileScreen: snapshot.mobileScreen, mobileStack: cloneMobileStack(snapshot.mobileStack) });
+          return true;
+        }
+        if (mobileStack.length > 0 && (!pending || mobileStack.at(-1) === pending)) {
+          set({ mobileStack: mobileStack.slice(0, -1) });
+        }
+        return false;
       },
 
       federationApprovalCount: 0,

@@ -1,9 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
-import { useUIStore } from '../../stores/uiStore';
+import { bindMobileChatHistory, mobileHistoryKey, recordMobileHistory, useUIStore } from '../../stores/uiStore';
 import { useVoiceStore } from '../../stores/voiceStore';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { useMobileRouteSync } from '../../hooks/useMobileRouteSync';
 import { MobileScreenStack } from './MobileScreenStack';
 import { MobileBottomNav } from './MobileBottomNav';
@@ -171,19 +171,29 @@ export function MobileShell() {
   const activeDmCall = useVoiceStore((s) => s.activeDmCall);
   const location = useLocation();
   const navigate = useNavigate();
+  const navigationType = useNavigationType();
   const wasOnMobileShop = useRef(false);
+  const wasInMobileChat = useRef<string | null>(null);
+  const previousLocation = useRef<typeof location>();
+  const browserPop = useRef<{ key: string; restored: boolean; pending: boolean } | null>(null);
 
-  // Edge swipe back gesture
-  useSwipeGesture({
-    onSwipeRight: () => {
-      if (mobileStack.length > 0) {
-        popMobileScreen();
-      }
-    },
-    enabled: mobileStack.length > 0,
-  });
+  useSwipeGesture({ onSwipeRight: popMobileScreen, enabled: mobileStack.length > 0 });
 
-  useMobileRouteSync(location.pathname);
+  // A restored stack already includes the routed screen, possibly below an
+  // overlay. Don't append a second chat when POP changes the pathname.
+  const pop = browserPop.current;
+  const waitingForPop = pop?.pending && pop.key !== location.key;
+  const restoredByPop = navigationType === 'POP' && pop?.key === location.key && pop.restored;
+  useMobileRouteSync(waitingForPop || restoredByPop ? '' : location.pathname, location.key);
+
+  useEffect(() => {
+    const previous = previousLocation.current;
+    if (previous === location) return;
+    previousLocation.current = location;
+    if (navigationType === 'PUSH') bindMobileChatHistory(location.pathname, location.key, previous?.pathname);
+    // Route sync has run by now, so this also records initial deep links.
+    recordMobileHistory(location.key, navigationType === 'REPLACE' ? previous?.key : undefined);
+  }, [navigationType, location]);
 
   useEffect(() => {
     const hasShopOnStack = mobileStack.some((entry) => entry.screen === 'shop');
@@ -197,16 +207,33 @@ export function MobileShell() {
     }
   }, [mobileStack, location.pathname, navigate]);
 
-  // Sync browser back button with mobile stack
+  useEffect(() => {
+    const previousSpaceId = wasInMobileChat.current;
+    const chat = [...mobileStack].reverse().find(entry => entry.screen === 'channel-chat');
+    const route = location.pathname.match(/^\/channels\/([^/]+)\/([^/]+)$/);
+    wasInMobileChat.current = chat ? chat.params?.spaceId || route?.[1] || '' : null;
+    const pop = browserPop.current;
+    const pendingPop = pop?.pending;
+    if (pop?.key === location.key) pop.pending = false;
+    // POP can update the store before the Router location commits. Never
+    // replace the browser's destination, including POPs with the same URL.
+    if (pendingPop || previousSpaceId === null || chat || !route || useUIStore.getState().mobileStack.some(entry => entry.screen === 'channel-chat')) return;
+    // If a chat had no owned history entry, in-app Back only pops the store.
+    // Replace its stale URL so the root stays open even after a reload.
+    const spaceId = previousSpaceId || route[1];
+    navigate(spaceId === '@me' ? '/channels/@me' : `/channels/${spaceId}`, { replace: true });
+  }, [mobileStack, location.pathname, location.key, navigate]);
+
   useEffect(() => {
     const handlePopState = () => {
-      if (useUIStore.getState().mobileStack.length > 0) {
-        popMobileScreen();
-      }
+      const key = mobileHistoryKey();
+      const pop = { key, restored: true, pending: true };
+      browserPop.current = pop;
+      pop.restored = useUIStore.getState().restoreMobileScreenFromHistory(key);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [popMobileScreen]);
+  }, []);
 
   const rootScreens: Record<string, React.ReactNode> = {
     spaces: <MobileSpacesScreen />, // i18n-check: allow-literal (object keys, not JSX text)
@@ -222,11 +249,12 @@ export function MobileShell() {
   // home-indicator safe area as designed. See `useVisualViewportInset` for
   // the iOS-PWA-specific fallback (focusin polling) that updates `height`
   // even when no `resize` event ever lands.
-  const { keyboardOpen, height: vvHeight } = useVisualViewportInset();
+  const { keyboardOpen, height: vvHeight, offsetTop: vvOffsetTop } = useVisualViewportInset();
   const shellHeight = keyboardOpen && vvHeight !== null ? `${vvHeight}px` : 'calc(100*var(--app-dvh))';
+  const shellTransform = keyboardOpen && vvHeight !== null && vvOffsetTop ? `translateY(${vvOffsetTop}px)` : undefined;
 
   return (
-    <div className="flex flex-col" style={{ height: shellHeight }}>
+    <div className="flex flex-col bg-surface-base" style={{ height: shellHeight, paddingTop: 'var(--safe-top)', transform: shellTransform }}>
       <MobileScreenStack
         rootScreen={rootScreens[mobileScreen]}
         screenMap={mobileScreenMap}

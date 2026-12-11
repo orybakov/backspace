@@ -248,6 +248,13 @@
     "join": "Beitreten"
   },
   "mobileCall": {
+    "short": {
+      "mic": "Mikro",
+      "sound": "Ton",
+      "camera": "Kamera",
+      "screen": "Bildschirm",
+      "leave": "Verlassen"
+    },
     "collapse": "Anruf minimieren",
     "connectedCount_one": "{{count}} verbunden",
     "connectedCount_other": "{{count}} verbunden",

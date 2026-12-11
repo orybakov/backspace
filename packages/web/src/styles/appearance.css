@@ -11,12 +11,23 @@ html[data-message-density="compact"] {
   --message-row-y: 1px;
   --message-group-gap: 0.5rem;
 }
+html[data-viewport="mobile"] {
+  --message-row-gap: 0.625rem;
+  --message-row-x: 0.75rem;
+}
+
 .message-row {
   display: flex;
   gap: var(--message-row-gap);
   padding: var(--message-row-y) var(--message-row-x);
 }
 .message-row[data-message-group="first"] { margin-top: var(--message-group-gap); }
+
+/* Large interface scales can leave less room than five 48px controls. */
+.mobile-call-screen { container: mobile-call / inline-size; }
+@container mobile-call (max-width: 287px) {
+  .mobile-call-screen .mobile-call-controls { grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); }
+}
 html[data-theme="oled"] :is(.glass, .glass-modal, .glass-bubble, .glass-strip, .glass-pill) {
   background-color: rgb(0 0 0);
 }

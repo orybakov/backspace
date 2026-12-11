@@ -1,9 +1,12 @@
 import { useContactName } from '../../utils/contactAlias';
 import { WinterPostcard } from '../ui/WinterPostcard';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFormatters } from '../../i18n/formatters';
 import { useUIStore } from '../../stores/uiStore';
+import { useVoiceStore } from '../../stores/voiceStore';
+import { describeError } from '../../i18n/errors';
+import { openDirectMessage } from '../../utils/openDirectMessage';
 import { useSpaceStore } from '../../stores/spaceStore';
 import { useChatStore } from '../../stores/chatStore';
 import { useSocialStore } from '../../stores/socialStore';
@@ -24,13 +27,12 @@ const FALLBACK_USER = { id: '', username: '', createdAt: 0, isAdmin: false, repl
 
 function MobileFriendBubble({
   friend,
-  dmChannels,
   onTap,
 }: {
   friend: TaggedFriend;
-  dmChannels: DmChannel[];
-  onTap: (dmId: string) => void;
+  onTap: (friend: TaggedFriend) => Promise<void>;
 }) {
+  const [opening, setOpening] = useState(false);
   const canonical = useCanonicalUserView(friend as unknown as User, friend._instanceOrigin);
   // _instanceOrigin lives on TaggedFriend, not on the canonical User. Use the
   // canonical avatar value but source the origin from the original friend.
@@ -41,15 +43,17 @@ function MobileFriendBubble({
 
   return (
     <button
-      onClick={() => {
-        const existingDm = dmChannels.find(dm =>
-          !dm.ownerId && dm.members.some(m => m.id === friend.id)
-        );
-        if (existingDm) {
-          onTap(existingDm.id);
+      type="button"
+      disabled={opening}
+      onClick={async () => {
+        setOpening(true);
+        try {
+          await onTap(friend);
+        } finally {
+          setOpening(false);
         }
       }}
-      className="flex flex-col items-center gap-1 shrink-0 w-14"
+      className="flex flex-col items-center gap-1 shrink-0 w-14 disabled:opacity-60"
     >
       <div className="relative">
         <Avatar
@@ -187,9 +191,11 @@ function MobileDmRow({
 }
 
 export function MobileDmsScreen() {
-  const { t } = useTranslation(['dm', 'common']);
+  const { t } = useTranslation(['dm', 'common', 'social']);
   const pushMobileScreen = useUIStore((s) => s.pushMobileScreen);
   const openModal = useUIStore((s) => s.openModal);
+  const addToast = useUIStore((s) => s.addToast);
+  const inVoice = useVoiceStore((s) => !!(s.currentVoiceChannelId || s.activeDmCall));
 
   const dmChannels = useSpaceStore((s) => s.dmChannels);
   const readStates = useChatStore((s) => s.readStates);
@@ -217,7 +223,16 @@ export function MobileDmsScreen() {
 
   const handleDmTap = (dmId: string) => {
     navigate(`/channels/@me/${dmId}`);
-    pushMobileScreen('channel-chat', { channelId: dmId, spaceId: '@me' });
+    pushMobileScreen('channel-chat', { channelId: dmId, spaceId: '@me' }, { skipHistory: true });
+  };
+
+  const handleFriendTap = async (friend: TaggedFriend) => {
+    try {
+      const dmId = await openDirectMessage(friend, friend._instanceOrigin);
+      handleDmTap(dmId);
+    } catch (err) {
+      addToast(t('social:sendMessage.failed', { reason: describeError(err) }), 'warning');
+    }
   };
 
   const handleDmContextMenu = (e: React.MouseEvent, dmId: string, isGroup: boolean) => {
@@ -278,8 +293,7 @@ export function MobileDmsScreen() {
               <MobileFriendBubble
                 key={friend.id}
                 friend={friend}
-                dmChannels={dmChannels}
-                onTap={handleDmTap}
+                onTap={handleFriendTap}
               />
             ))}
           </div>
@@ -309,10 +323,13 @@ export function MobileDmsScreen() {
 
       {/* FAB — New DM */}
       <button
+        type="button"
         onClick={() => openModal('newDm')}
-        className="fixed bottom-20 right-4 w-14 h-14 rounded-full bg-accent-primary text-white shadow-elevation-high flex items-center justify-center z-20 hover:bg-accent-primary-hover active:bg-accent-primary-active transition-colors"
+        aria-label={t('dm:newDm.title')}
+        style={{ bottom: inVoice ? 'calc(128px + var(--safe-bottom))' : 'calc(72px + var(--safe-bottom))' }}
+        className="fixed right-4 w-14 h-14 rounded-full bg-accent-primary text-white shadow-elevation-high flex items-center justify-center z-20 hover:bg-accent-primary-hover active:bg-accent-primary-active transition-colors"
       >
-        <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
         </svg>
       </button>

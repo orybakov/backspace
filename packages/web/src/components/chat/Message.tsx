@@ -554,7 +554,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
     >
       {/* Reply Line */}
       {message.replyTo && (
-        <div className="absolute left-[40px] top-[-14px] w-[30px] h-[22px] border-l-2 border-t-2 border-interactive-muted rounded-tl-[6px] opacity-60" />
+        <div className="absolute left-[calc(var(--message-row-x)+20px)] top-[-14px] w-[30px] h-[22px] border-l-2 border-t-2 border-interactive-muted rounded-tl-[6px] opacity-60" />
       )}
 
       {/* Avatar or timestamp column */}
@@ -595,7 +595,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
                 className="text-[14px] font-bold text-txt-primary"
                 style={replyRoleColor(replyTo)}
               />
-              <span className="text-[14px] text-txt-message truncate max-w-[400px] group-hover/reply:text-txt-primary transition-colors">
+              <span className="text-[14px] text-txt-message truncate max-w-[min(400px,100%)] group-hover/reply:text-txt-primary transition-colors">
                 {replyTo.content ? <InlineMessageText content={replyTo.content} channelId={mentionChannelId} /> : ''}
               </span>
             </>
@@ -617,7 +617,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
         })()}
 
         {(isFirstInGroup || message.replyTo) && (
-          <div className="flex items-baseline gap-2 mb-0.5">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0 mb-0.5">
             <span
               role="button"
               tabIndex={0}
@@ -690,7 +690,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
         ) : (
           <div className="flex flex-col gap-1">
             {isGifOnly ? (
-              <div className="mt-1 max-w-[400px]">
+              <div className="mt-1 max-w-[min(400px,100%)]">
                 <img
                   src={message.content!.trim()}
                   alt={t('chat:message.gifAlt')}
@@ -839,7 +839,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
       )}
 
       {/* Action buttons on hover */}
-      {showInteractions && (isHovered || reactionPicker === 'button' || confirmingDelete) && !isEditing && (
+      {!isMobile && showInteractions && (isHovered || reactionPicker === 'button' || confirmingDelete) && !isEditing && (
         <div className="absolute -top-[18px] right-4 flex items-center glass rounded-[10px] overflow-hidden z-10 h-8">
           {canAddReactions && (
             <div className="flex items-center px-1 border-r border-white/[0.06] h-full">

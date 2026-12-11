@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useUIStore } from '../stores/uiStore';
 import { useMobileRouteSync } from './useMobileRouteSync';
 
@@ -10,6 +10,17 @@ const chat = { screen: 'channel-chat', params: { spaceId: 'space', channelId: 'c
 const settings = { screen: 'settings-appearance' };
 
 describe('mobile route reconstruction', () => {
+  it('restores a deep link without adding another browser history entry', () => {
+    const pushState = vi.spyOn(window.history, 'pushState');
+    try {
+      renderHook(() => useMobileRouteSync(route), { wrapper: StrictMode });
+      expect(useUIStore.getState().mobileStack).toEqual([chat]);
+      expect(pushState).not.toHaveBeenCalled();
+    } finally {
+      pushState.mockRestore();
+    }
+  });
+
   it.each([false, true])('restores chat below settings and back returns to chat (StrictMode=%s)', strict => {
     useUIStore.setState({ mobileStack: [settings] });
     renderHook(() => useMobileRouteSync(route), {

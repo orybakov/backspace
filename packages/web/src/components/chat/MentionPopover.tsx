@@ -1,8 +1,10 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '../ui/Avatar';
 import { useFloatingPosition } from '../../hooks/useFloatingPosition';
+import { useVisualViewportInset } from '../../hooks/useVisualViewportInset';
+import { layoutPixels, layoutRect } from '../../platform/interfaceScale';
 import { useCanonicalUserView } from '../../utils/userViewLookup';
 import { spaceMemberName } from '../../utils/identity';
 import { useUIStore } from '../../stores/uiStore';
@@ -34,6 +36,7 @@ function MentionMemberRow({
   return (
     <div
       ref={isSelected ? selectedRef : undefined}
+      onMouseDown={(e) => e.preventDefault()}
       onClick={() => onSelect(candidate)}
       className={`flex items-center mx-1 rounded cursor-pointer transition-colors ${rowSizing} ${
         isSelected ? 'bg-interactive-selected' : 'hover:bg-interactive-hover'
@@ -160,8 +163,59 @@ function MobileMention({
   candidates,
   selectedIndex,
   onSelect,
+  anchorRef,
 }: MentionPopoverProps) {
   const selectedRef = useRef<HTMLDivElement>(null);
+  const [composerBottom, setComposerBottom] = useState<number>();
+  const vv = useVisualViewportInset();
+  const bottom = composerBottom !== undefined
+    ? `${composerBottom}px`
+    : vv.keyboardOpen
+      ? `calc(${vv.value} + 64px)`
+      : vv.textInputFocused
+        ? '68px'
+        : 'calc(var(--safe-bottom) + 68px)';
+
+  const updatePosition = useCallback(() => {
+    const composer = anchorRef.current?.closest('.visual-composer');
+    if (!composer) {
+      setComposerBottom(undefined);
+      return;
+    }
+
+    // The portal is fixed to the layout viewport. The composer's top already
+    // accounts for the keyboard, safe area, voice bar, and any extra rows.
+    const rect = layoutRect(composer.getBoundingClientRect());
+    setComposerBottom(layoutPixels(window.innerHeight) - rect.top + 6);
+  }, [anchorRef]);
+
+  // The composer can move without resizing when its inline bottom changes.
+  useLayoutEffect(() => {
+    updatePosition();
+  });
+
+  useEffect(() => {
+    // The textarea marker is a later sibling, so it may not be attached yet
+    // during the first layout effect.
+    const composer = anchorRef.current?.closest('.visual-composer');
+    if (!composer) return;
+
+    updatePosition();
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(updatePosition);
+    observer?.observe(composer);
+    if (composer.parentElement) observer?.observe(composer.parentElement);
+
+    const viewport = window.visualViewport;
+    viewport?.addEventListener('resize', updatePosition);
+    viewport?.addEventListener('scroll', updatePosition);
+    window.addEventListener('resize', updatePosition);
+    return () => {
+      observer?.disconnect();
+      viewport?.removeEventListener('resize', updatePosition);
+      viewport?.removeEventListener('scroll', updatePosition);
+      window.removeEventListener('resize', updatePosition);
+    };
+  }, [anchorRef, updatePosition]);
 
   // Scroll selected item into view as the user types/arrows
   useEffect(() => {
@@ -179,9 +233,9 @@ function MobileMention({
       <div
         className="fixed left-0 right-0 z-[301] rounded-t-2xl glass-modal animate-slide-up-sheet flex flex-col"
         style={{
-          bottom: 'var(--keyboard-inset)',
-          paddingBottom: 'var(--safe-bottom)',
-          maxHeight: 'min(calc(50*var(--app-dvh)), calc(50*var(--app-vh)))',
+          bottom,
+          paddingBottom: '0px',
+          maxHeight: `min(240px, calc(100 * var(--app-vh) - ${bottom} - ${vv.offsetTop ?? 0}px - var(--safe-top)))`,
         }}
       >
         {/* Drag handle */}

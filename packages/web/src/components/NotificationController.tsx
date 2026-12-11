@@ -38,7 +38,7 @@ export function NotificationController() {
     if (ui.isMobile) {
       const top = ui.mobileStack.at(-1);
       if (top?.screen !== 'channel-chat' || top.params?.channelId !== channelId) {
-        ui.pushMobileScreen('channel-chat', { channelId, spaceId: resolvedSpace });
+        ui.pushMobileScreen('channel-chat', { channelId, spaceId: resolvedSpace }, { skipHistory: true });
       }
     }
     navigate(`/channels/${targetSpace ? encodeURIComponent(targetSpace) : '@me'}/${encodeURIComponent(channelId)}`);

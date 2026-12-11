@@ -259,6 +259,13 @@ describe('the picker the desktop context menu opens', () => {
   });
 });
 
+it('keeps the hover bar hidden on mobile after a synthetic mouse enter', () => {
+  useUIStore.setState({ isMobile: true });
+  renderMessage();
+  fireEvent.mouseEnter(document.getElementById(`msg-${message.id}`)!);
+  expect(screen.queryByRole('button', { name: '👍' })).toBeNull();
+});
+
 describe('a quick reaction in the desktop hover bar', () => {
   function quick(emoji: string): HTMLElement {
     fireEvent.mouseEnter(document.getElementById(`msg-${message.id}`)!);

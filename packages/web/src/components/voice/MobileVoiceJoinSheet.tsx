@@ -1,5 +1,5 @@
 import { layoutRect, layoutPixels } from '../../platform/interfaceScale';
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useId, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation, Trans } from 'react-i18next';
 import { useVoiceStore } from '../../stores/voiceStore';
@@ -37,6 +37,10 @@ export function MobileVoiceJoinSheet({
   const { t } = useTranslation(['voice', 'common']);
   const [preMuted, setPreMuted] = useState(false);
   const [visible, setVisible] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const pickerId = useId();
+  const pickerTriggerRef = useRef<HTMLButtonElement>(null);
 
   const voiceUsers = useVoiceStore((s) => s.voiceUsers);
   const voiceUserStates = useVoiceStore((s) => s.voiceUserStates);
@@ -47,6 +51,8 @@ export function MobileVoiceJoinSheet({
   const speakingUserIds = useVoiceStore((s) => s.speakingUserIds);
   const cameraDeviceId = useVoiceStore((s) => s.cameraDeviceId);
   const setCameraDeviceId = useVoiceStore((s) => s.setCameraDeviceId);
+  const hasIncomingCall = useVoiceStore((s) => !!s.incomingCall);
+  const lastFocusedBeforeIncomingRef = useRef<HTMLElement | null>(null);
 
   const members = useSpaceStore((s) => s.members);
   const channels = useSpaceStore((s) => s.channels);
@@ -204,6 +210,11 @@ export function MobileVoiceJoinSheet({
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, [previewActive, stopPreview]);
 
+  const closePicker = useCallback((restoreFocus: boolean) => {
+    if (restoreFocus) pickerTriggerRef.current?.focus({ preventScroll: true });
+    setPickerOpen(false);
+  }, []);
+
   // Camera-device picker click-outside (mousedown + touchstart).
   // Both the anchor (in-tile button) AND the portaled popup are excluded — the
   // popup is rendered into document.body to escape the sheet's overflow-hidden
@@ -214,7 +225,7 @@ export function MobileVoiceJoinSheet({
       const target = e.target as Node;
       const inAnchor = pickerAnchorRef.current?.contains(target) ?? false;
       const inPopup = pickerPopupRef.current?.contains(target) ?? false;
-      if (!inAnchor && !inPopup) setPickerOpen(false);
+      if (!inAnchor && !inPopup) closePicker(pickerPopupRef.current?.contains(document.activeElement) ?? false);
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('touchstart', onPointerDown, { passive: true });
@@ -222,7 +233,7 @@ export function MobileVoiceJoinSheet({
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('touchstart', onPointerDown);
     };
-  }, [pickerOpen]);
+  }, [pickerOpen, closePicker]);
 
   // When the picker opens, capture the anchor's screen position so we can
   // portal the popup to document.body just above it. Using `bottom` keeps the
@@ -233,7 +244,7 @@ export function MobileVoiceJoinSheet({
       setPickerPopupRect(null);
       return;
     }
-    const anchorBtn = pickerAnchorRef.current?.querySelector('button');
+    const anchorBtn = pickerTriggerRef.current;
     if (!anchorBtn) return;
     const update = () => {
       const r = layoutRect(anchorBtn.getBoundingClientRect());
@@ -393,11 +404,93 @@ export function MobileVoiceJoinSheet({
     return d?.label || t('voice:camera.selected');
   }, [cameraDeviceId, cameraDevices, t]);
 
+  useLayoutEffect(() => {
+    const opener = document.activeElement;
+    const focusDialog = () => dialogRef.current?.focus({ preventScroll: true });
+    const keepFocusInside = (event: FocusEvent) => {
+      if (useVoiceStore.getState().incomingCall) return;
+      if (event.target instanceof Node && !dialogRef.current?.contains(event.target)) focusDialog();
+    };
+    if (!useVoiceStore.getState().incomingCall) focusDialog();
+    document.addEventListener('focusin', keepFocusInside);
+    return () => {
+      document.removeEventListener('focusin', keepFocusInside);
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, []);
+
+  // Preview and permission changes can replace the focused button; hide and
+  // deactivate the sheet while an incoming call modal owns keyboard focus, and
+  // restore the sheet element's focus after `inert` is cleared.
+  useLayoutEffect(() => {
+    const node = dialogRef.current as (HTMLDivElement & { inert: boolean }) | null;
+    if (!node) return;
+    if (hasIncomingCall) {
+      if (node.contains(document.activeElement) && document.activeElement instanceof HTMLElement) {
+        lastFocusedBeforeIncomingRef.current = document.activeElement;
+      }
+      node.inert = true;
+      return;
+    }
+    node.inert = false;
+    const saved = lastFocusedBeforeIncomingRef.current;
+    lastFocusedBeforeIncomingRef.current = null;
+    if (saved && saved.isConnected && node.contains(saved)) {
+      saved.focus({ preventScroll: true });
+    } else if (document.activeElement === document.body) {
+      node.focus({ preventScroll: true });
+    }
+  }, [hasIncomingCall]);
+
+  const cameraPickerOpen = showCameraPicker && pickerOpen;
+  const pickerVisible = cameraPickerOpen && pickerPopupRect !== null;
+  useLayoutEffect(() => {
+    if (!pickerVisible || useVoiceStore.getState().incomingCall) return;
+    const popup = pickerPopupRef.current;
+    (popup?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]') ?? popup?.querySelector('button'))?.focus();
+  }, [pickerVisible]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || useVoiceStore.getState().incomingCall) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.repeat) return;
+        if (cameraPickerOpen) closePicker(true);
+        else onClose();
+      } else if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        const dialog = dialogRef.current;
+        if (!dialog) return;
+        // The popup is outside the scrolling surface, but in the keyboard
+        // order its buttons belong directly after the camera trigger.
+        const popup = pickerPopupRef.current;
+        const buttons = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+        const sheetButtons = buttons.filter((button) => !popup?.contains(button));
+        const triggerIndex = sheetButtons.findIndex((button) => button === pickerTriggerRef.current);
+        if (popup && triggerIndex !== -1) {
+          sheetButtons.splice(triggerIndex + 1, 0, ...buttons.filter((button) => popup.contains(button)));
+        }
+        const current = sheetButtons.findIndex((button) => button === document.activeElement);
+        const next = event.shiftKey
+          ? (current <= 0 ? sheetButtons.length - 1 : current - 1)
+          : (current + 1) % sheetButtons.length;
+        event.preventDefault();
+        (sheetButtons[next] ?? dialog).focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [cameraPickerOpen, closePicker, onClose]);
+
   return createPortal(
-    <>
+    // The popup and scrolling sheet share an untransformed dialog wrapper so
+    // the popup can escape clipping without leaving the modal's semantic scope.
+    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-hidden={hasIncomingCall || undefined} tabIndex={-1}>
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/50 z-50"
+        aria-hidden="true"
+        className="fixed inset-0 bg-black/50 z-[300]"
         onClick={handleBackdropClick}
       />
 
@@ -408,7 +501,7 @@ export function MobileVoiceJoinSheet({
           the open transform with the live finger offset. Releasing past the
           threshold extends the offset to off-screen and calls `onClose`. */}
       <div
-        className={`glass-bubble fixed bottom-0 left-0 right-0 z-50 rounded-t-2xl ${
+        className={`glass-bubble fixed bottom-0 left-0 right-0 z-[301] max-h-[calc(90*var(--app-dvh))] overflow-y-auto rounded-t-2xl ${
           hasInteracted
             ? ''
             : `transition-transform duration-300 ease-out ${visible ? 'translate-y-0' : 'translate-y-full'}`
@@ -425,7 +518,7 @@ export function MobileVoiceJoinSheet({
 
           {/* Header */}
           <div className="flex items-center justify-between px-5 mb-2">
-            <h2 className="text-base font-bold text-txt-primary truncate">{channelName}</h2>
+            <h2 id={titleId} className="text-base font-bold text-txt-primary truncate">{channelName}</h2>
           </div>
         </div>
 
@@ -521,8 +614,15 @@ export function MobileVoiceJoinSheet({
             {showCameraPicker && (
               <div ref={pickerAnchorRef} className="absolute bottom-2 left-2">
                 <button
+                  ref={pickerTriggerRef}
                   type="button"
-                  onClick={() => setPickerOpen((v) => !v)}
+                  aria-expanded={cameraPickerOpen}
+                  aria-controls={pickerVisible ? pickerId : undefined}
+                  aria-label={`${t('voice:camera.select')}: ${selectedCameraLabel}`}
+                  onClick={() => {
+                    if (cameraPickerOpen) closePicker(true);
+                    else setPickerOpen(true);
+                  }}
                   className="rounded-md bg-black/60 text-white/90 text-[11px] px-2.5 py-1.5 flex items-center gap-1 max-w-[160px]"
                 >
                   <span className="truncate">{selectedCameraLabel}</span>
@@ -586,12 +686,14 @@ export function MobileVoiceJoinSheet({
         )}
 
         {/* Bottom action bar */}
-        <div className="flex items-center justify-between px-6 py-4">
+        <div className="flex items-center justify-between gap-3 px-5 py-4">
           {/* Mic toggle */}
           <button
             onClick={() => setPreMuted(!preMuted)}
-            className="w-12 h-12 bg-surface-elevated rounded-full flex items-center justify-center text-txt-secondary active:scale-95 transition-transform"
-            aria-label={preMuted ? t('voice:joinSheet.unmuteMicrophone') : t('voice:joinSheet.muteMicrophone')}
+            type="button"
+            className="w-12 h-12 shrink-0 bg-surface-elevated rounded-full flex items-center justify-center text-txt-secondary active:scale-95 transition-transform"
+            aria-label={t('voice:joinSheet.muteMicrophone')}
+            aria-pressed={preMuted}
           >
             {preMuted ? (
               /* Mic off icon */
@@ -612,7 +714,8 @@ export function MobileVoiceJoinSheet({
           {/* Join Voice button */}
           <button
             onClick={handleJoin}
-            className="bg-accent-mint text-black font-semibold rounded-full px-8 py-3 active:scale-95 transition-transform"
+            type="button"
+            className="flex-1 min-w-0 bg-accent-mint text-black font-semibold rounded-full px-4 py-3 truncate active:scale-95 transition-transform"
           >
             {isSwitching ? t('voice:joinSheet.switchChannel') : t('voice:joinSheet.join')}
           </button>
@@ -620,7 +723,8 @@ export function MobileVoiceJoinSheet({
           {/* Close button */}
           <button
             onClick={onClose}
-            className="w-12 h-12 bg-surface-elevated rounded-full flex items-center justify-center text-txt-secondary active:scale-95 transition-transform"
+            type="button"
+            className="w-12 h-12 shrink-0 bg-surface-elevated rounded-full flex items-center justify-center text-txt-secondary active:scale-95 transition-transform"
             aria-label={t('common:actions.close')}
           >
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
@@ -636,10 +740,13 @@ export function MobileVoiceJoinSheet({
           `max-h` + `overflow-y-auto` + iOS scroll momentum keeps the list
           reachable even with many cameras; using `bottom` (not `top`) makes
           the popup expand upward from the anchor. */}
-      {showCameraPicker && pickerOpen && pickerPopupRect && (
+      {pickerVisible && pickerPopupRect && (
         <div
           ref={pickerPopupRef}
-          className="fixed z-[60] rounded-md bg-surface-elevated border border-border-hard py-1 shadow-lg overflow-y-auto"
+          id={pickerId}
+          role="group"
+          aria-label={t('voice:camera.select')}
+          className="fixed z-[310] rounded-md bg-surface-elevated border border-border-hard py-1 shadow-lg overflow-y-auto"
           style={{
             left: pickerPopupRect.left,
             bottom: pickerPopupRect.bottom,
@@ -655,9 +762,10 @@ export function MobileVoiceJoinSheet({
         >
           <button
             type="button"
+            aria-pressed={cameraDeviceId === null}
             onClick={() => {
               setCameraDeviceId(null);
-              setPickerOpen(false);
+              closePicker(true);
             }}
             className={`w-full text-left px-3 py-2 text-[12px] truncate ${
               cameraDeviceId === null ? 'text-txt-primary' : 'text-txt-secondary'
@@ -669,9 +777,10 @@ export function MobileVoiceJoinSheet({
             <button
               key={d.deviceId}
               type="button"
+              aria-pressed={cameraDeviceId === d.deviceId}
               onClick={() => {
                 setCameraDeviceId(d.deviceId);
-                setPickerOpen(false);
+                closePicker(true);
               }}
               className={`w-full text-left px-3 py-2 text-[12px] truncate ${
                 cameraDeviceId === d.deviceId ? 'text-txt-primary' : 'text-txt-secondary'
@@ -682,7 +791,7 @@ export function MobileVoiceJoinSheet({
           ))}
         </div>
       )}
-    </>,
+    </div>,
     document.body,
   );
 }

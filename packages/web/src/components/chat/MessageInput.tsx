@@ -20,6 +20,7 @@ import { hasPermissionBit, PermissionBits } from '../../utils/permissions';
 import { MAX_MESSAGE_LENGTH } from '@backspace/shared';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useUIStore } from '../../stores/uiStore';
+import { useVoiceStore } from '../../stores/voiceStore';
 import { useComposerStore } from '../../stores/composerStore';
 import { useTransferStore, type Transfer } from '../../stores/transferStore';
 import { usePendingMessageStore } from '../../stores/pendingMessageStore';
@@ -130,10 +131,14 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
 
   const remaining = MAX_MESSAGE_LENGTH - draftText.length;
   const isOverLimit = remaining < 0;
+  const isMobile = useUIStore((s) => s.isMobile);
+  const isCoarseMobile = isMobile && typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+  const { keyboardOpen, textInputFocused } = useVisualViewportInset();
+  const hasVoiceMiniBar = useVoiceStore((s) => Boolean(s.currentVoiceChannelId || s.activeDmCall));
 
-  // Auto-focus textarea on channel navigation
+  // Navigating on a phone should not summon the software keyboard.
   useEffect(() => {
-    textareaRef.current?.focus();
+    if (!useUIStore.getState().isMobile) textareaRef.current?.focus();
   }, [channelId]);
 
   // Auto-focus textarea when replying (chatStore is the live source of truth)
@@ -143,9 +148,12 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
     }
   }, [chatReplyTo]);
 
-  // Return focus to the composer after inline editing is saved or cancelled.
+  // Return focus only after an active inline edit is saved or cancelled.
+  const previousEditingMessageId = useRef(editingMessageId);
   useEffect(() => {
-    if (!editingMessageId) textareaRef.current?.focus();
+    const hadActiveEdit = previousEditingMessageId.current !== null;
+    previousEditingMessageId.current = editingMessageId;
+    if (hadActiveEdit && editingMessageId === null) textareaRef.current?.focus();
   }, [editingMessageId]);
 
   // Close popover on channel change
@@ -419,8 +427,10 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
       }
     }
 
-    // Default: Enter to submit
+    // Keep the native newline action on touch keyboards. Autocomplete above
+    // still gets first refusal, and hardware keyboard shortcuts are unchanged.
     if (e.key === 'Enter' && !e.shiftKey) {
+      if (isCoarseMobile && !e.altKey && !e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
       void handleSubmit();
     }
@@ -566,8 +576,8 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
   //
   // Vertical positioning differs only in the `bottom` value:
   // - Desktop: `bottom: 12px` (the historical `desktop:bottom-3` constant).
-  // - Mobile, keyboard closed: `bottom: var(--safe-bottom) + 6px`
-  //   so the bubble clears the iOS home indicator with a small breathing gap.
+  // - Mobile, keyboard closed: 6px above the home indicator, or just 6px
+  //   above the voice mini-bar when it already sits below the chat region.
   // - Mobile, keyboard open: `bottom: 0`. `MobileShell` shrinks its container
   //   to `visualViewport.height` (see `MobileShell.tsx`), so the chat region's
   //   bottom edge already sits on the keyboard's top edge. The composer then
@@ -586,8 +596,6 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
   //
   // `z-[110]` keeps the bubble above any in-chat overlays (mention popover,
   // staged-attachment tiles) but below modals (`z-[300]+`).
-  const isMobile = useUIStore((s) => s.isMobile);
-  const { keyboardOpen, textInputFocused } = useVisualViewportInset();
   // iOS PWA standalone shrinks the *layout viewport* itself for the keyboard
   // (interactive-widget=resizes-content / native standalone behavior), so
   // `vv.height` matches `innerHeight` and the height-delta-inferred
@@ -598,14 +606,16 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
   // - keyboardOpen false but textInputFocused true (iOS PWA): layout viewport
   //   already shrunk by iOS; composer at `bottom: 4px` lands ~4 px above the
   //   keyboard top — the tight visual gap the user wants.
-  // - both false: composer 6 px above the home indicator, the rest state.
+  // - both false: composer 6 px above the home indicator or the voice mini-bar.
   const composerStyle: React.CSSProperties | undefined = isMobile
     ? {
         bottom: keyboardOpen
           ? '0px'
           : textInputFocused
             ? '4px'
-            : 'calc(var(--safe-bottom) + 6px)',
+            : hasVoiceMiniBar
+              ? '6px'
+              : 'calc(var(--safe-bottom) + 6px)',
       }
     : undefined;
   const composerClass =
@@ -722,7 +732,7 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
   // each such render, before paint, without touching the observers.
   useLayoutEffect(() => {
     if (composerEl) syncClearance(composerEl);
-  }, [composerEl, syncClearance, isMobile, keyboardOpen, textInputFocused, chatReplyTo, stagedTransfers.length]);
+  }, [composerEl, syncClearance, isMobile, keyboardOpen, textInputFocused, hasVoiceMiniBar, chatReplyTo, stagedTransfers.length]);
 
   // Combined ref: keep `popoverAnchorRef` populated (InputPopover anchor +
   // scroll-into-view targets) AND notify the
@@ -860,6 +870,7 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
             model={mentionModel}
             onChange={handleChange}
             onKeyDown={handleKeyDown}
+            enterKeyHint={isCoarseMobile ? 'enter' : 'send'}
             onPaste={canAttachFiles ? handlePaste : undefined}
             placeholder={
               placeholder ??
@@ -933,9 +944,11 @@ export function MessageInput({ channelId, channelName, placeholder }: MessageInp
           {/* Send button — appears when there's content/attachments to send */}
           {canSend && (
             <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => void handleSubmit()}
               disabled={anyUnshippable}
-              className="w-10 h-10 desktop:w-[34px] desktop:h-[34px] flex items-center justify-center rounded-[6px] bg-accent-primary hover:bg-accent-primary-hover text-white transition-all duration-150 flex-shrink-0 disabled:opacity-50"
+              className="w-11 h-11 desktop:w-[34px] desktop:h-[34px] flex items-center justify-center rounded-[6px] bg-accent-primary hover:bg-accent-primary-hover text-white transition-all duration-150 flex-shrink-0 disabled:opacity-50"
               aria-label={t('chat:composer.sendMessage')}
               title={t('chat:composer.send')}
             >
