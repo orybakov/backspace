@@ -126,13 +126,25 @@ describe('MobileBottomNav: You tab dot for friend requests', () => {
   });
 });
 
+describe('MobileBottomNav: shop shortcut', () => {
+  it('opens the shop in one tap without changing the root tab', () => {
+    useUIStore.setState({ mobileScreen: 'dms', mobileStack: [] });
+    renderNav();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Shop' }));
+
+    expect(useUIStore.getState().mobileStack.map(({ screen }) => screen)).toEqual(['shop']);
+    expect(useUIStore.getState().mobileScreen).toBe('dms');
+  });
+});
+
 describe('MobileBottomNav localization', () => {
   it.each([
-    { language: 'en', labels: ['Spaces', 'DMs', 'You'] },
-    { language: 'de', labels: ['Spaces', 'Direktnachrichten', 'Du'] },
-    { language: 'ru', labels: ['Пространства', 'Личные сообщения', 'Вы'] },
-    { language: 'zh', labels: ['空间', '私信', '我'] },
-    { language: 'pt', labels: ['Espaços', 'Mensagens diretas', 'Você'] },
+    { language: 'en', labels: ['Spaces', 'DMs', 'Shop', 'You'] },
+    { language: 'de', labels: ['Spaces', 'Direktnachrichten', 'Kosmetik', 'Du'] },
+    { language: 'ru', labels: ['Пространства', 'Личные сообщения', 'Магазин', 'Вы'] },
+    { language: 'zh', labels: ['空间', '私信', '商店', '我'] },
+    { language: 'pt', labels: ['Espaços', 'Mensagens diretas', 'Loja', 'Você'] },
   ] as const)('renders all tabs in $language', async ({ language, labels }) => {
     await setLanguage(language);
     renderNav();

@@ -7,12 +7,15 @@ import { useSpaceStore } from '../../stores/spaceStore';
 import { useNavigate } from 'react-router-dom';
 import { useInstanceUpdateBadge } from '../../hooks/useInstanceUpdateBadge';
 import { useHubUpdateState } from '../../hooks/useHubUpdateState';
+import { useNewFeature } from '../ui/NewBadge';
 
 export function MobileBottomNav() {
   const { t } = useTranslation('mobile');
   const mobileScreen = useUIStore((s) => s.mobileScreen);
   const mobileStack = useUIStore((s) => s.mobileStack);
   const setMobileTab = useUIStore((s) => s.setMobileTab);
+  const pushMobileScreen = useUIStore((s) => s.pushMobileScreen);
+  const [shopIsNew, markShopSeen] = useNewFeature('shop-nav');
   const navigate = useNavigate();
 
   // Badge data
@@ -41,7 +44,13 @@ export function MobileBottomNav() {
   // Pending friend requests — filter for incoming only
   const pendingIncoming = requests.filter(r => r.status === 'pending' && isIncomingRequest(r));
 
-  const handleTab = (tab: 'spaces' | 'dms' | 'you') => {
+  const handleTab = (tab: 'spaces' | 'dms' | 'shop' | 'you') => {
+    if (tab === 'shop') {
+      // The shop is a pushed screen, not a root tab: one tap from anywhere.
+      markShopSeen();
+      pushMobileScreen('shop');
+      return;
+    }
     if (tab === 'dms') navigate('/channels/@me');
     if (tab === 'spaces') {
       // Prefer `currentSpaceId` (the canonical "currently selected space" —
@@ -80,6 +89,16 @@ export function MobileBottomNav() {
         </svg>
       ),
       badge: unreadDmCount > 0 ? unreadDmCount : null,
+    },
+    {
+      id: 'shop' as const,
+      label: t('nav.shop'),
+      icon: (
+        <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+          <path strokeLinejoin="round" d="M5 8h14l1 13H4L5 8Zm4 1V6a3 3 0 0 1 6 0v3" />
+        </svg>
+      ),
+      badge: shopIsNew ? ('dot' as const) : null,
     },
     {
       id: 'you' as const,

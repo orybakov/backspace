@@ -53,7 +53,7 @@ interface SidebarItemProps {
   onClick: () => void;
   onContextMenu?: (e: React.MouseEvent) => void;
   type?: 'space' | 'dm' | 'action';
-  actionType?: 'add' | 'join' | 'explore' | 'download';
+  actionType?: 'add' | 'join' | 'explore' | 'download' | 'shop';
   hasUnread?: boolean;
   /** Shows the "NEW" pill until the feature is first used. */
   isNew?: boolean;
@@ -130,6 +130,10 @@ function SidebarItem({ id, name, icon, avatarColor, active, onClick, onContextMe
         ) : actionType === 'download' ? (
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
             <path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z" />
+          </svg>
+        ) : actionType === 'shop' ? (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+            <path d="M5 8h14l1 13H4L5 8Zm4 1V6a3 3 0 0 1 6 0v3" strokeLinejoin="round" />
           </svg>
         ) : actionType === 'explore' ? (
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
@@ -610,6 +614,7 @@ function FolderSlot({
 export function SpaceSidebar() {
   const { t } = useTranslation(['spaces', 'common']);
   const [downloadIsNew, markDownloadSeen] = useNewFeature('desktop-download');
+  const [shopIsNew, markShopSeen] = useNewFeature('shop-nav');
   const spaces = useSpaceStore((s) => s.spaces);
   const currentSpaceId = useSpaceStore((s) => s.currentSpaceId);
   const setCurrentSpace = useSpaceStore((s) => s.setCurrentSpace);
@@ -792,6 +797,13 @@ export function SpaceSidebar() {
     setCurrentSpace(null);
     setCurrentChannel(null);
     navigate('/explore');
+  };
+
+  const handleShopClick = () => {
+    markShopSeen();
+    setCurrentSpace(null);
+    setCurrentChannel(null);
+    navigate('/shop');
   };
 
   // ─── DnD handlers ──────────────────────────────────────────────────────
@@ -1097,7 +1109,7 @@ export function SpaceSidebar() {
         name={t('spaces:sidebar.directMessages')}
         // The Backspace page is reached from the DM sidebar, so `@me` stays
         // lit there; `showDms` alone is only set on the `@me` route.
-        active={showDms || ['backspace', 'shop', 'explore'].includes(activeHomeNavItem(location.pathname, currentChannelId) ?? '')}
+        active={showDms || ['backspace'].includes(activeHomeNavItem(location.pathname, currentChannelId) ?? '')}
         onClick={handleDmClick}
         type="dm"
         hasUnread={hasDmUnread}
@@ -1253,6 +1265,16 @@ export function SpaceSidebar() {
         onClick={handleExploreClick}
         type="action"
         actionType="explore"
+      />
+
+      <SidebarItem
+        id="shop"
+        name={t('spaces:sidebar.dmList.shop')}
+        active={location.pathname === '/shop'}
+        onClick={handleShopClick}
+        type="action"
+        actionType="shop"
+        isNew={shopIsNew}
       />
 
       {!isElectron() && hasDesktopBuild(navigator) && (

@@ -55,3 +55,11 @@ describe('SpaceSidebar @me item', () => {
     expect(railButton('Direct Messages')).toHaveAttribute('aria-current', 'page');
   });
 });
+
+describe('SpaceSidebar shop shortcut', () => {
+  it('lights only its own rail button on /shop', () => {
+    renderAt('/shop');
+    expect(railButton('Cosmetics Shop')).toHaveAttribute('aria-current', 'page');
+    expect(railButton('Direct Messages')).not.toHaveAttribute('aria-current');
+  });
+});
