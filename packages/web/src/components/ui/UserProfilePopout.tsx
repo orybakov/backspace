@@ -1,3 +1,4 @@
+import { useShopStore } from '../../stores/shopStore';
 import { ContactAliasEditor } from '../ui/ContactAliasEditor';
 import { useContactName } from '../../utils/contactAlias';
 import { catalogGame } from '../../utils/gameCatalog';
@@ -55,6 +56,7 @@ interface UserProfilePopoutProps {
 }
 
 export function UserProfilePopout({ user: propUser, origin, onClose, anchor, placement = 'right', member = null, escapeRef }: UserProfilePopoutProps) {
+  useShopStore(s => s.items);
   useEmojiShortcodeNames();
   const { t } = useTranslation(['social', 'common']);
   const navigate = useNavigate();

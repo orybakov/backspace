@@ -316,4 +316,68 @@ describe('joinSoundFor', () => {
     // The listener's own pick still plays for themself.
     expect(joinSoundFor('me')).toBe('join_harp');
   });
+
+  it('passes safe pack IDs through to AudioManager, without accepting URLs or path fragments', () => {
+    useAuthStore.setState({ user: { id: 'me', cosmetics: { sound: 'aurora-ring_2' } } as User });
+    expect(joinSoundFor('me')).toBe('join_aurora-ring_2');
+    expect(joinSoundFor('friend', { cosmetics: JSON.stringify({ sound: 'pack-42' }) })).toBe('join_pack-42');
+    expect(joinSoundFor('friend', { cosmetics: { sound: '/api/shop/assets/sound.ogg' } })).toBe('user_join');
+    expect(joinSoundFor('friend', { cosmetics: { sound: '../sound' } })).toBe('user_join');
+    setPlainJoinSounds(true);
+    expect(joinSoundFor('friend', { cosmetics: { sound: 'pack-42' } })).toBe('user_join');
+    expect(joinSoundFor('me')).toBe('join_aurora-ring_2');
+  });
+});
+
+describe('SoundController dynamic join playback', () => {
+  const participant = (userId: string, sound: string, isLocal = false) => ({
+    userId, identity: `${userId}:${userId}`, isLocal, isScreenSharing: false,
+    cachedUser: { cosmetics: { sound } },
+  });
+
+  beforeEach(() => {
+    setPlainJoinSounds(false);
+    useVoiceStore.setState({
+      isLiveKitConnected: false,
+      voiceConnectionStatus: 'disconnected',
+      participants: [],
+      currentVoiceChannelId: 'voice-1',
+      activeDmCall: null,
+    });
+  });
+
+  it('plays the self pick and subsequent peer picks, not existing participants on connect', async () => {
+    mountAs('online');
+    useAuthStore.setState({ user: { id: 'me', status: 'online', cosmetics: { sound: 'self-pack' } } as User });
+    await act(async () => useVoiceStore.setState({
+      isLiveKitConnected: true,
+      voiceConnectionStatus: 'connected',
+      participants: [participant('me', 'self-pack', true), participant('bob', 'bob-pack')] as never,
+    }));
+    expect(soundsPlayed()).toEqual(['join_self-pack']);
+    await act(async () => useVoiceStore.setState({
+      participants: [...useVoiceStore.getState().participants, participant('alice', 'alice-pack')] as never,
+    }));
+    expect(soundsPlayed()).toEqual(['join_self-pack', 'join_alice-pack']);
+  });
+
+  it('keeps tracking join transitions even when a cosmetic cue rejects', async () => {
+    mountAs('online');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    playSound.mockRejectedValueOnce(new Error('audio unavailable'));
+    try {
+      await act(async () => useVoiceStore.setState({
+        isLiveKitConnected: true,
+        voiceConnectionStatus: 'connected',
+        participants: [participant('me', 'self-pack', true)] as never,
+      }));
+      await act(async () => useVoiceStore.setState({
+        participants: [participant('me', 'self-pack', true), participant('alice', 'alice-pack')] as never,
+      }));
+      expect(soundsPlayed()).toEqual(['user_join', 'join_alice-pack']);
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });

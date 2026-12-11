@@ -9,9 +9,10 @@ describe('cosmetic catalog', () => {
     expect(new Set(COSMETIC_COLLECTIONS.map(set => set.theme)).size).toBe(19);
   });
 
-  it('mixes new collections slot by slot and rejects cross-slot ids', () => {
+  it('retains safe ids for federation but resolves only matching catalog slots', () => {
     expect(readCosmetics({ avatar: 'pixel-crown', frame: 'ice-palace', name: 'inferno', plate: 'dragon-horns' }))
-      .toEqual({ avatar: 'pixel-crown', frame: 'ice-palace', name: 'inferno' });
+      .toEqual({ avatar: 'pixel-crown', frame: 'ice-palace', name: 'inferno', plate: 'dragon-horns' });
+    expect(cosmeticTheme('plate', 'dragon-horns')).toBeUndefined();
     expect(cosmeticTheme('effect', 'firefly-glow')).toBe('grove');
     expect(cosmeticTheme('plate', 'crimson-shrine')).toBe('bloodmoon');
     expect(isPremiumCosmetic('frame', 'observatory')).toBe(true);

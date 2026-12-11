@@ -3,26 +3,37 @@ import { useSpaceStore } from '../../../stores/spaceStore';
 import { isIssuedByHome } from '../../../utils/identity';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { JOIN_SOUNDS, readCosmetics, type JoinSound, type User } from '@backspace/shared';
+import { readCosmetics, type User } from '@backspace/shared';
 import { useAuthStore } from '../../../stores/authStore';
+import { useShopStore } from '../../../stores/shopStore';
 import { describeError } from '../../../i18n/errors';
 import { plainJoinSounds, setPlainJoinSounds } from '../../../utils/joinSoundPref';
-import { buildCosmeticEquipmentPatch } from '../../../utils/shopCatalog';
+import { buildCosmeticEquipmentPatch, formatCatalogItemDisplayTitle, resolveJoinSoundUrl } from '../../../utils/shopCatalog';
 
 /** Saved straight away and kept apart from the fitting room, so trying sounds never touches the outfit draft. */
 export function JoinSoundPicker({ user, busy, setBusy }: { user: User; busy: boolean; setBusy: (busy: boolean) => void }) {
-  const { t } = useTranslation('settings');
+  const { t, i18n } = useTranslation('settings');
   const save = useAuthStore(state => state.updateProfile);
+  const catalogItems = useShopStore(s => s.items);
+  const archivedItems = useShopStore(s => s.archivedItems);
+  const claimedKeys = useShopStore(s => s.claimedKeys);
   const [error, setError] = useState('');
   const [plain, setPlain] = useState(plainJoinSounds);
   const current = readCosmetics(user.cosmetics)?.sound ?? null;
-  const preview = (sound: JoinSound | null) => {
+  const sounds = [...catalogItems, ...archivedItems].filter(item => item.scope !== 'space' && item.slot === 'sound' &&
+    (item.id === current || item.availability === 'free' || claimedKeys.includes(item.key)));
+  const choices = [{ id: null, title: t('collectibles.joinSound.default') }, ...sounds.map(item => ({ id: item.id, title: formatCatalogItemDisplayTitle(item, t, i18n.language) }))];
+  const preview = (sound: string | null) => {
     // Loaded on demand: the voice stack is heavy and needs AudioWorklet support.
-    void Promise.all([import('../../../audio/AudioManager'), import('../../../utils/sfx')]).then(([{ AudioManager }, { getSfxVolume }]) =>
-      AudioManager.getInstance().playSound(sound ? `join_${sound}` : 'user_join', { volume: getSfxVolume() }))
-      .catch(() => { /* preview is optional; saving still works without audio */ });
+    void Promise.all([import('../../../audio/AudioManager'), import('../../../utils/sfx')]).then(async ([{ AudioManager }, { getSfxVolume }]) => {
+      const audio = AudioManager.getInstance();
+      // AudioManager falls back to user_join.ogg if the catalog asset is unavailable.
+      const volume = getSfxVolume();
+      if (sound) await audio.playSound(`join_${sound}`, { volume, url: resolveJoinSoundUrl(sound) });
+      else await audio.playSound('user_join', { volume });
+    }).catch(() => { /* preview is optional; saving still works without audio */ });
   };
-  async function pick(sound: JoinSound | null) {
+  async function pick(sound: string | null) {
     preview(sound);
     if (sound === current) return;
     setBusy(true); setError('');
@@ -36,11 +47,11 @@ export function JoinSoundPicker({ user, busy, setBusy }: { user: User; busy: boo
     <legend className="px-1 text-sm font-semibold">{t('collectibles.joinSound.title')}</legend>
     <p className="text-xs text-txt-tertiary">{t('collectibles.joinSound.hint')}</p>
     <div className="flex flex-wrap gap-1.5">
-      {([null, ...JOIN_SOUNDS] as (JoinSound | null)[]).map(sound => <button key={sound ?? 'default'} type="button" disabled={busy}
+      {choices.map(({ id: sound, title }) => <button key={sound === null ? 'default' : `sound:${sound}`} type="button" disabled={busy}
         aria-pressed={current === sound}
         onClick={() => void pick(sound)}
         className={`rounded-full px-2.5 py-1 text-xs border transition-colors ${current === sound ? 'border-accent-primary bg-accent-primary/15 text-txt-primary' : 'border-white/10 text-txt-secondary hover:border-white/25'}`}>
-        {t(`collectibles.joinSound.${sound ?? 'default'}`)}
+        {title}
       </button>)}
     </div>
     <label className="flex items-center gap-2 text-xs text-txt-secondary cursor-pointer">

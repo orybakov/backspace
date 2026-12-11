@@ -3,6 +3,8 @@ import type { SpaceEmoji } from '@backspace/shared/src/emojis';
 import type { PersonalSticker } from '@backspace/shared/src/stickers';
 import { isErrorCode, type ErrorCode, type ErrorDetails } from '@backspace/shared/src/errors';
 import type {
+  CatalogScope,
+  ShopCatalogResponse,
   ShopInventoryResponse,
   ShopClaimRequest,
   ShopClaimResponse,
@@ -229,6 +231,7 @@ export class BackspaceApiClient {
   };
 
   readonly shop: {
+    getCatalog: (scope?: CatalogScope, opts?: { version?: string; cache?: RequestCache }) => Promise<ShopCatalogResponse>;
     inventory: () => Promise<ShopInventoryResponse>;
     claim: (data: ShopClaimRequest) => Promise<ShopClaimResponse>;
   };
@@ -483,6 +486,7 @@ export class BackspaceApiClient {
       path: string,
       body?: unknown,
       requireAuth = true,
+      cache?: RequestCache,
     ): Promise<Response> {
       const headers: Record<string, string> = {};
 
@@ -507,6 +511,7 @@ export class BackspaceApiClient {
           headers,
           body: body ? JSON.stringify(body) : undefined,
           signal: controller.signal,
+          ...(cache === undefined ? {} : { cache }),
         });
       } catch (err) {
         clearTimeout(timeoutId);
@@ -538,8 +543,9 @@ export class BackspaceApiClient {
       path: string,
       body?: unknown,
       requireAuth = true,
+      cache?: RequestCache,
     ): Promise<T> {
-      const response = await send(method, path, body, requireAuth);
+      const response = await send(method, path, body, requireAuth, cache);
       return response.json() as Promise<T>;
     }
 
@@ -594,6 +600,11 @@ export class BackspaceApiClient {
     };
 
     this.shop = {
+      getCatalog: (scope = 'user', opts) => {
+        const params = new URLSearchParams({ scope });
+        if (opts?.version !== undefined) params.set('v', opts.version);
+        return request<ShopCatalogResponse>('GET', `/shop/catalog?${params}`, undefined, true, opts?.cache);
+      },
       inventory: () => request<ShopInventoryResponse>('GET', '/shop/inventory'),
       claim: (data) => request<ShopClaimResponse>('POST', '/shop/claim', data),
     };

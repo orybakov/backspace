@@ -1,6 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { readCosmetics, type CatalogCollectionEntry, type User } from '@backspace/shared';
 import { Avatar } from '../ui/Avatar';
+import { resolveCollectionPalette, isCatalogImageUrl } from '../../utils/shopCatalog';
+
+export function collectionDisplayTitle(collection: CatalogCollectionEntry, lang: string) {
+  return collection.i18n?.[lang]?.title ?? collection.i18n?.[lang.split('-')[0] ?? '']?.title ?? collection.title;
+}
 
 interface Props {
   collection: CatalogCollectionEntry;
@@ -8,21 +13,26 @@ interface Props {
   ownedCount: number;
   totalCount: number;
   claiming: boolean;
+  claimableCollection: boolean;
   onClaimCollection: () => void;
   onTryCollection: () => void;
   onEquipCollection: () => void;
 }
 
-export function ShopHero({ collection, user, ownedCount, totalCount, claiming, onClaimCollection, onTryCollection, onEquipCollection }: Props) {
-  const { t } = useTranslation('settings');
-  const complete = ownedCount === totalCount;
-  return <header className="shop-hero" data-collection={collection.theme} data-premium={collection.tier === 'collector' || undefined}>
+export function ShopHero({ collection, user, ownedCount, totalCount, claiming, claimableCollection, onClaimCollection, onTryCollection, onEquipCollection }: Props) {
+  const { t, i18n } = useTranslation('settings');
+  const complete = totalCount > 0 && ownedCount === totalCount;
+  const palette = resolveCollectionPalette(collection.theme);
+  const heroUrl = collection.heroAssetUrl;
+  const dynamic = !collection.renderSpec?.builtinCss && !!palette;
+  const style = dynamic && palette ? { background: `linear-gradient(95deg, rgba(10,12,20,0.95) 0%, rgba(10,12,20,0.78) 54%, rgba(10,12,20,0.28) 100%), ${isCatalogImageUrl(heroUrl) ? `url(${JSON.stringify(heroUrl)}) center / cover no-repeat, ` : ''}${palette.gradient}` } : undefined;
+  return <header className="shop-hero" data-collection={collection.theme} data-premium={collection.tier === 'collector' || undefined} style={style}>
     <div className="space-y-3 min-w-0">
-      <span className="shop-badge">{t(collection.tier === 'collector' ? 'shop.collector' : 'shop.free')}</span>
-      <h2>{collection.title}</h2>
+      <span className="shop-badge">{t(collection.tier === 'collector' ? 'shop.collector' : !claimableCollection || collection.availability !== 'free' ? 'shop.exclusive' : 'shop.free')}</span>
+      <h2>{collectionDisplayTitle(collection, i18n.resolvedLanguage ?? i18n.language)}</h2>
       <p>{t('shop.progress', { owned: ownedCount, total: totalCount })}</p>
       <div className="shop-actions">
-        <button type="button" className="shop-btn-primary" disabled={claiming} onClick={complete ? onEquipCollection : onClaimCollection}>{t(complete ? 'shop.equipSet' : 'shop.claimSet')}</button>
+        <button type="button" className="shop-btn-primary" disabled={claiming || (!complete && !claimableCollection)} onClick={complete ? onEquipCollection : onClaimCollection}>{t(complete ? 'shop.equipSet' : 'shop.claimSet')}</button>
         <button type="button" disabled={claiming} onClick={onTryCollection}>{t('shop.trySet')}</button>
       </div>
     </div>

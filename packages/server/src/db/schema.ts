@@ -94,6 +94,69 @@ export const cosmeticEntitlements = sqliteTable('cosmetic_entitlements', {
   subjectIdx: index('cosmetic_entitlements_subject_idx').on(table.subjectType, table.subjectId),
 }));
 
+// Content-addressed media is independent of catalog entries and entitlements.
+export const cosmeticAssets = sqliteTable('cosmetic_assets', {
+  sha256: text('sha256').primaryKey().notNull(),
+  ext: text('ext', { enum: ['webp', 'png', 'ogg'] }).notNull(),
+  kind: text('kind', { enum: ['image', 'audio'] }).notNull(),
+  mimeType: text('mime_type').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  width: integer('width'),
+  height: integer('height'),
+  frames: integer('frames'),
+  createdAt: integer('created_at').notNull(),
+});
+
+// Catalog metadata, never executable render code. JSON tokens are validated on import.
+export const cosmeticCollections = sqliteTable('cosmetic_collections', {
+  theme: text('theme').primaryKey().notNull(),
+  title: text('title').notNull(),
+  scope: text('scope', { enum: ['user', 'space'] }).notNull().default('user'),
+  rarity: text('rarity', { enum: ['standard', 'rare', 'epic', 'collector', 'legendary'] }).notNull().default('standard'),
+  availability: text('availability', { enum: ['free', 'soft_currency', 'entitlement_only', 'archived'] }).notNull().default('free'),
+  pricesJson: text('prices_json').notNull().default('[]'),
+  summary: text('summary'),
+  i18nJson: text('i18n_json').notNull().default('{}'),
+  paletteJson: text('palette_json'),
+  heroAssetUrl: text('hero_asset_url'),
+  renderSpecJson: text('render_spec_json').notNull().default('{}'),
+  licenseKind: text('license_kind', { enum: ['agpl_bundled', 'open_third_party', 'independent_pack'] }).notNull(),
+  copyright: text('copyright'),
+  attribution: text('attribution'),
+  licenseUrl: text('license_url'),
+  isBuiltin: integer('is_builtin').notNull().default(0),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});
+
+export const cosmeticItems = sqliteTable('cosmetic_items', {
+  key: text('key').primaryKey().notNull(),
+  slot: text('slot', { enum: ['avatar', 'effect', 'frame', 'plate', 'name', 'sound'] }).notNull(),
+  id: text('id').notNull(),
+  collectionTheme: text('collection_theme').references(() => cosmeticCollections.theme, { onDelete: 'set null' }),
+  title: text('title'),
+  scope: text('scope', { enum: ['user', 'space'] }).notNull().default('user'),
+  rarity: text('rarity', { enum: ['standard', 'rare', 'epic', 'collector', 'legendary'] }).notNull().default('standard'),
+  availability: text('availability', { enum: ['free', 'soft_currency', 'entitlement_only', 'archived'] }).notNull().default('free'),
+  pricesJson: text('prices_json').notNull().default('[]'),
+  summary: text('summary'),
+  i18nJson: text('i18n_json').notNull().default('{}'),
+  paletteJson: text('palette_json'),
+  heroAssetUrl: text('hero_asset_url'),
+  renderSpecJson: text('render_spec_json').notNull().default('{}'),
+  licenseKind: text('license_kind', { enum: ['agpl_bundled', 'open_third_party', 'independent_pack'] }).notNull(),
+  copyright: text('copyright'),
+  attribution: text('attribution'),
+  licenseUrl: text('license_url'),
+  isBuiltin: integer('is_builtin').notNull().default(0),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+}, (table) => ({
+  scopeIdx: index('cosmetic_items_scope_idx').on(table.scope),
+  collectionIdx: index('cosmetic_items_collection_idx').on(table.collectionTheme),
+  slotIdIdx: uniqueIndex('cosmetic_items_slot_id_idx').on(table.slot, table.id),
+}));
+
 export const spaces = sqliteTable('spaces', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),

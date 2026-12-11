@@ -5,6 +5,7 @@ import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { config } from '../config.js';
 import * as schema from './schema.js';
 import { ensureDefaults, backfillOneOnOneDmMembership } from './migrate.js';
+import { seedBuiltinCosmeticCatalog } from '../utils/cosmeticCatalog.js';
 import { normalizeAllRolePositions } from './rolePositions.js';
 import { normalizeStoredPermissions } from './permissionStrings.js';
 import { setWorkerId } from '../utils/snowflake.js';
@@ -62,6 +63,7 @@ export function initDatabase() {
 
   // Ensure data invariants (settings row, worker ID, first admin)
   ensureDefaults(sqlite);
+  seedBuiltinCosmeticCatalog(db);
   // Recover pre-fix broken 1-on-1 DM threads (deleted partner's membership row
   // lost before the tombstone fix). Idempotent — safe no-op on every later boot.
   backfillOneOnOneDmMembership(sqlite);

@@ -272,6 +272,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch {
       if (get().token !== token) return;
       useContactAliasStore.getState().reset();
+      useShopStore.getState().reset();
       localStorage.removeItem('backspace_token');
       cancelKeptStatusExpiry();
       set({ token: null, user: null, trueHomeStatus: null, myRowIds: new Map(), isLoading: false });

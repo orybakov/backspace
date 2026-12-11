@@ -9,6 +9,7 @@
     "title": "Kosmetik-Shop",
     "collector": "Sammlerserie",
     "free": "Kostenlos",
+    "exclusive": "Exklusiv",
     "progress": "{{owned}}/{{total}}",
     "equipSet": "Im Besitz · Set anlegen",
     "claimSet": "Ganzes Set erhalten",

@@ -2,8 +2,10 @@ import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'rea
 import { useTranslation } from 'react-i18next';
 import {
   DEFAULT_PROFILE_STYLE, PROFILE_BACKGROUNDS, PROFILE_FRAMES, NAME_FONTS, NAME_EFFECTS,
-  PROFILE_STATUSES, PROFILE_DECORATIONS, cosmeticTheme, type CardStyle, type ProfileStyle, type User,
+  PROFILE_STATUSES, PROFILE_DECORATIONS, type CardStyle, type ProfileStyle, type User,
 } from '@backspace/shared';
+import { useShopStore } from '../../../stores/shopStore';
+import { resolveCosmeticRenderIdentity } from '../../../utils/shopCatalog';
 import { Avatar } from '../../ui/Avatar';
 import { Username } from '../../ui/Username';
 import { profilePresentation, PROFILE_PALETTES } from '../../../utils/profilePresentation';
@@ -34,6 +36,7 @@ interface ProfileStudioProps {
 
 export function ProfileStudio({ user, style, onChange, onReset, card, onCardChange, bannerSrc, bannerFallback, avatarSrc, children }: ProfileStudioProps) {
   const { t } = useTranslation('settings');
+  useShopStore(s => s.items); // Recompute the presentation when the catalog is refreshed.
   const rootRef = useRef<HTMLElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -58,8 +61,8 @@ export function ProfileStudio({ user, style, onChange, onReset, card, onCardChan
   const value = style ?? DEFAULT_PROFILE_STYLE;
   const presentation = profilePresentation({ ...user, profileStyle: style, cosmetics: { ...user.cosmetics, cardFrom: undefined, cardTo: undefined, font: undefined, nameFx: undefined, ...card } });
   const name = user.displayName?.trim() || user.username;
-  const collectionName = Boolean(cosmeticTheme('name', user.cosmetics?.name));
-  const collectionEffect = Boolean(cosmeticTheme('effect', user.cosmetics?.effect));
+  const collectionName = Boolean(resolveCosmeticRenderIdentity('name', user.cosmetics?.name));
+  const collectionEffect = Boolean(resolveCosmeticRenderIdentity('effect', user.cosmetics?.effect));
   // The legacy name presets are superseded by the font and effect pickers below.
   const groups = {
     background: PROFILE_BACKGROUNDS, frame: PROFILE_FRAMES,

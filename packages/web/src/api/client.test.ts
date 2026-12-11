@@ -72,6 +72,24 @@ describe('a 429 answer', () => {
   });
 });
 
+describe('shop catalog caching', () => {
+  const client = createApiClient('https://home.test', () => 'test-token');
+
+  it('keeps the normal catalog URL and default fetch cache behavior', async () => {
+    answer(200, JSON.stringify({ version: 'v1' }));
+    expect(await client.shop.getCatalog()).toEqual({ version: 'v1' });
+    expect(globalThis.fetch).toHaveBeenCalledWith('https://home.test/api/shop/catalog?scope=user', expect.objectContaining({ method: 'GET' }));
+    const options = vi.mocked(globalThis.fetch).mock.calls[0]?.[1];
+    expect(options?.cache).toBeUndefined();
+  });
+
+  it('encodes the version hint and passes the requested cache mode through to fetch', async () => {
+    answer(200, JSON.stringify({ version: 'v2' }));
+    await client.shop.getCatalog('space', { version: 'v2&next=1', cache: 'reload' });
+    expect(globalThis.fetch).toHaveBeenCalledWith('https://home.test/api/shop/catalog?scope=space&v=v2%26next%3D1', expect.objectContaining({ method: 'GET', cache: 'reload' }));
+  });
+});
+
 describe('history after a cursor', () => {
   const client = createApiClient('https://home.test', () => null);
 

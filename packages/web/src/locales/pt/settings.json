@@ -9,6 +9,7 @@
     "title": "Loja de cosméticos",
     "collector": "Série de colecionador",
     "free": "Grátis",
+    "exclusive": "Exclusivo",
     "progress": "{{owned}}/{{total}}",
     "equipSet": "Na coleção · Equipar conjunto",
     "claimSet": "Obter conjunto completo",

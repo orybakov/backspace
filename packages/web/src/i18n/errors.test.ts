@@ -104,6 +104,12 @@ describe('HttpError.fromBody', () => {
 
   // The default instance carries the shipped catalogs (the test setup starts
   // i18n in English), so this is the real contract, not a fixture's.
+  it('localizes an invalid cosmetic pack from the shipped catalog', () => {
+    const err = HttpError.fromBody(400, { error: 'Invalid cosmetic pack', code: 'cosmetic_pack_invalid', statusCode: 400 });
+    expect(err.code).toBe('cosmetic_pack_invalid');
+    expect(describeError(err)).toBe('Invalid cosmetic pack.');
+  });
+
   it('localizes the client-minted federation code from the shipped catalog', () => {
     const err = HttpError.fromBody(409, {
       error: 'Account exists with a different password on this instance',

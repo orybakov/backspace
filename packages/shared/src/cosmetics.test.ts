@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   COSMETIC_CATALOG_BY_KEY, COSMETIC_CATALOG_COLLECTIONS, COSMETIC_CATALOG_ITEMS,
   COSMETIC_COLLECTIONS, COSMETIC_SLOTS, JOIN_SOUNDS, NEON_REVENANT,
-  cosmeticTheme, encodeCosmetics, equippedItemKeys, getCatalogItem, isPremiumCosmetic,
+  cosmeticTheme, encodeCosmetics, equippedItemKeys, getCatalogItem, isPremiumCosmetic, isCosmetics, isSafeCosmeticId,
   mergeCosmetics, parseCosmeticItemKey, readCosmetics, toCosmeticItemKey, unownedRestrictedItems,
 } from './cosmetics.js';
 
@@ -12,6 +12,9 @@ describe('cosmetic catalog', () => {
     expect(new Set(COSMETIC_CATALOG_ITEMS.map(item => item.key)).size).toBe(103);
     expect(COSMETIC_CATALOG_BY_KEY.size).toBe(103);
     expect(COSMETIC_CATALOG_COLLECTIONS).toHaveLength(19);
+    for (const entry of [...COSMETIC_CATALOG_ITEMS, ...COSMETIC_CATALOG_COLLECTIONS]) {
+      expect(entry).toMatchObject({ scope: 'user', rarity: entry.tier, prices: [], availability: 'free', licenseKind: 'agpl_bundled', renderSpec: { builtinCss: true } });
+    }
     for (const collection of COSMETIC_COLLECTIONS) {
       const entry = COSMETIC_CATALOG_COLLECTIONS.find(item => item.theme === collection.theme)!;
       const tier = 'premium' in collection && collection.premium ? 'collector' : 'standard';
@@ -38,11 +41,11 @@ describe('cosmetic catalog', () => {
     }
   });
 
-  it('extracts only known equipped visual items and sounds', () => {
+  it('extracts syntactically valid equipped visual items and sounds', () => {
     expect(equippedItemKeys({ ...NEON_REVENANT, sound: 'chime', games: ['Game'], font: 'serif' })).toEqual([
       ...COSMETIC_SLOTS.map(slot => toCosmeticItemKey(slot, NEON_REVENANT[slot])), 'sound:chime',
     ]);
-    expect(equippedItemKeys('{"avatar":"unknown","sound":"bell","cardFrom":"#abcdef"}')).toEqual(['sound:bell']);
+    expect(equippedItemKeys('{"avatar":"Bad!Item","sound":"bell","cardFrom":"#abcdef"}')).toEqual(['sound:bell']);
     expect(equippedItemKeys(null)).toEqual([]);
     expect(equippedItemKeys('invalid JSON')).toEqual([]);
   });
@@ -56,10 +59,28 @@ describe('cosmetic catalog', () => {
     expect(unownedRestrictedItems(outfit, new Set(), () => 'free')).toEqual([]);
   });
 
+  it('preserves safe dynamic equipment and checks ownership through an override', () => {
+    const outfit = { avatar: 'nebula-crown', sound: 'nebula_sound' };
+    expect(isCosmetics(outfit)).toBe(true);
+    expect(readCosmetics(JSON.stringify(outfit))).toEqual(outfit);
+    expect(equippedItemKeys(outfit)).toEqual(['avatar:nebula-crown', 'sound:nebula_sound']);
+    expect(getCatalogItem('avatar:nebula-crown')).toBeUndefined();
+    expect(unownedRestrictedItems(outfit, new Set())).toEqual([]);
+    expect(unownedRestrictedItems(outfit, new Set(), () => 'entitlement_only')).toEqual(equippedItemKeys(outfit));
+    expect(unownedRestrictedItems(outfit, new Set(['sound:nebula_sound']), new Map([['avatar:nebula-crown', 'soft_currency'], ['sound:nebula_sound', 'entitlement_only']]))).toEqual(['avatar:nebula-crown']);
+    for (const id of ['', 'Bad/Id', 'Bad!Item', '-abc', 'a'.repeat(65), 'a\n', null, 42]) {
+      expect(isSafeCosmeticId(id)).toBe(false);
+      expect(isCosmetics({ avatar: id })).toBe(false);
+      expect(isCosmetics({ sound: id })).toBe(false);
+      expect(readCosmetics({ avatar: id, sound: id })).toBeNull();
+    }
+    expect(isSafeCosmeticId('a'.repeat(64))).toBe(true);
+  });
+
   it('preserves the existing equipment wire format and merge behavior', () => {
     const previous = { ...NEON_REVENANT, sound: 'chime', cardFrom: '#abcdef', font: 'serif', games: ['Game'] };
     expect(readCosmetics(JSON.stringify(previous))).toEqual(previous);
-    expect(readCosmetics({ ...previous, avatar: 'unknown' })).toEqual({ ...previous, avatar: undefined });
+    expect(readCosmetics({ ...previous, avatar: 'Bad!Item' })).toEqual({ ...previous, avatar: undefined });
     const merged = mergeCosmetics(previous, { avatar: 'frost-star-ring', cardFrom: null });
     expect(merged).toEqual({ avatar: 'frost-star-ring', font: 'serif', games: ['Game'] });
     expect(readCosmetics(encodeCosmetics(merged))).toEqual(merged);

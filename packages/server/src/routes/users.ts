@@ -8,7 +8,8 @@ import { connectionManager } from '../ws/handler.js';
 import type { UpdateUserRequest, VerifyPasswordRequest, VerifyPasswordResponse, ChangePasswordRequest, ChangePasswordResponse, DeleteAccountRequest, FederationCredentialRequest, FederationCredentialResponse, ReplicatedInstance, SpaceLayoutItem, SpaceFolder, FederationIdentityDeleteRequest, FederationIdentityDeleteResponse, FederationIdentityDeleteResult, FederationProfileUpdatePayload } from '@backspace/shared';
 import { AVATAR_COLORS, isChosenUserStatus, type ChosenUserStatus } from '@backspace/shared';
 import { PASSWORD_MIN_LENGTH } from '@backspace/shared/src/constants.js';
-import { isCosmetics, encodeCosmetics, mergeCosmetics, isProfileStyle, encodeProfileStyle, readCosmetics, decodeProfileStyle, readGameCollection, readGameApps, isGameCollection, isGameApps, sameGameCollection, sameGameApps } from '@backspace/shared';
+import { isCosmetics, equippedItemKeys, encodeCosmetics, mergeCosmetics, isProfileStyle, encodeProfileStyle, readCosmetics, decodeProfileStyle, readGameCollection, readGameApps, isGameCollection, isGameApps, sameGameCollection, sameGameApps } from '@backspace/shared';
+import { getCatalogItemRecord } from '../utils/cosmeticCatalog.js';
 import { sanitizeUser } from '../utils/sanitize.js';
 import { broadcastUserUpdated, relayProfileUpdate } from '../utils/profilePublish.js';
 import { resolveWornTag } from '../utils/spaceTags.js';
@@ -266,6 +267,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
     if (autoCollectGames !== undefined && typeof autoCollectGames !== 'boolean') {
       return sendError(reply, 400, 'validation_failed', { field: 'autoCollectGames', reason: 'must be a boolean' });
     }
+    // Wire/federation readers accept safe IDs; local writes additionally check the DB catalog below.
     if (cosmetics !== undefined && cosmetics !== null && !isCosmetics(cosmetics)) {
       return sendError(reply, 400, 'cosmetics_invalid');
     }
@@ -280,14 +282,13 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
     // 1. Write-protection guard (replicated users can't update durable fields)
     // 2. Change detection (only relay if values actually differ)
     const DURABLE_PROFILE_FIELDS = ['displayName', 'avatar', 'banner', 'accentColor', 'avatarColor', 'bio', 'profileStyle', 'cosmetics'] as const;
-    const preUpdateUser = db.select().from(schema.users).where(eq(schema.users.id, request.userId)).get();
+    let preUpdateUser = db.select().from(schema.users).where(eq(schema.users.id, request.userId)).get();
     if (!preUpdateUser) {
       return sendError(reply, 404, 'user_not_found');
     }
 
     if (autoCollectGames !== undefined && preUpdateUser.homeInstance) return sendError(reply, 403, 'profile_managed_by_home');
-    // No awaits between this read/basis check and the write below. The sync
-    // SQLite connection serializes this with WS auto-collection.
+    // Fast basis check; cosmetic writes repeat it inside the final transaction.
     if (expectedGames !== undefined && (!sameGameCollection(expectedGames.games, readGameCollection(preUpdateUser.cosmetics)) || !sameGameApps(expectedGames.gameApps, readGameApps(preUpdateUser.cosmetics)))) {
       return sendError(reply, 409, 'game_collection_conflict');
     }
@@ -312,7 +313,10 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         update = { ...cosmetics, tag };
       }
       const merged = mergeCosmetics(preUpdateUser.cosmetics, update);
-      if (validateCosmeticsUpdate(request.userId, merged, undefined, db).length) return sendError(reply, 403, 'cosmetic_not_owned');
+      if (equippedItemKeys(merged).some(key => getCatalogItemRecord(key, db)?.scope !== 'user')) {
+        return sendError(reply, 400, 'cosmetics_invalid');
+      }
+      if (validateCosmeticsUpdate(request.userId, merged, db).length) return sendError(reply, 403, 'cosmetic_not_owned');
       updateData.cosmetics = encodeCosmetics(merged);
     }
     if (profileStyle !== undefined) updateData.profileStyle = encodeProfileStyle(profileStyle);
@@ -460,7 +464,98 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         }
       }
       updateData.replicatedInstances = JSON.stringify(replicatedInstances);
+    }
 
+    if (homeUserId !== undefined) {
+      // Only allow setting homeUserId for replicated users (has homeInstance)
+      const currentUser = db.select().from(schema.users).where(eq(schema.users.id, request.userId)).get();
+      if (currentUser?.homeInstance && typeof homeUserId === 'string' && homeUserId.length > 0) {
+        updateData.homeUserId = homeUserId;
+      }
+    }
+
+    if (discoverable !== undefined) {
+      if (typeof discoverable !== 'boolean') {
+        return sendError(reply, 400, 'validation_failed', { field: 'discoverable', reason: 'must be a boolean' });
+      }
+      (updateData as Record<string, unknown>).discoverable = discoverable ? 1 : 0;
+    }
+
+    if (showActivity !== undefined) {
+      if (typeof showActivity !== 'boolean') {
+        return sendError(reply, 400, 'validation_failed', { field: 'showActivity', reason: 'must be a boolean' });
+      }
+      (updateData as Record<string, unknown>).showActivity = showActivity ? 1 : 0;
+    }
+
+    if (autoCollectGames !== undefined) {
+      (updateData as Record<string, unknown>).autoCollectGames = autoCollectGames ? 1 : 0;
+    }
+
+    if (Object.keys(updateData).length === 0 && chosenStatus === undefined) {
+      return sendError(reply, 400, 'no_fields_to_update');
+    }
+
+    const resizeProfileImages = async () => {
+      if (avatar && typeof avatar === 'string' && !avatar.startsWith('http')) {
+        const filePath = path.join(config.uploadDir, path.basename(avatar));
+        await resizeProfileImage(filePath, 'avatar');
+      }
+      if (updateData.banner && typeof updateData.banner === 'string' && !updateData.banner.startsWith('http')) {
+        const filePath = path.join(config.uploadDir, path.basename(updateData.banner));
+        await resizeProfileImage(filePath, 'banner');
+      }
+    };
+    // Cosmetic writes must recheck the catalog and ownership after asynchronous image work.
+    if (cosmetics !== undefined) await resizeProfileImages();
+
+    // Detect profile changes and stamp timestamp
+    const hasProfileChange = ['displayName', 'avatar', 'banner', 'accentColor', 'avatarColor', 'bio', 'customStatus', 'profileStyle', 'cosmetics'].some(f => f in updateData);
+    const hasDurableChange = DURABLE_PROFILE_FIELDS.some(f => f in updateData);
+    if (hasDurableChange) {
+      (updateData as Record<string, unknown>).profileUpdatedAt = Math.max(Date.now(), (preUpdateUser.profileUpdatedAt ?? 0) + 1);
+    }
+
+    if (Object.keys(updateData).length > 0) {
+      if (cosmetics !== undefined) {
+        const result = db.transaction(tx => {
+          const currentUser = tx.select().from(schema.users).where(eq(schema.users.id, request.userId)).get();
+          if (!currentUser) return { error: 'user_not_found', status: 404 } as const;
+          if (currentUser.isDeleted) return { error: 'account_deleted', status: 401 } as const;
+          if (currentUser.homeInstance && (currentUser.federationHomeOrphaned !== 1 || autoCollectGames !== undefined)) {
+            return { error: 'profile_managed_by_home', status: 403 } as const;
+          }
+          if (expectedGames !== undefined && (!sameGameCollection(expectedGames.games, readGameCollection(currentUser.cosmetics)) || !sameGameApps(expectedGames.gameApps, readGameApps(currentUser.cosmetics)))) {
+            return { error: 'game_collection_conflict', status: 409 } as const;
+          }
+          let update: unknown = cosmetics;
+          if (cosmetics && Object.hasOwn(cosmetics, 'tag') && cosmetics.tag !== null) {
+            const tag = resolveWornTag(request.userId, cosmetics.tag!.spaceId);
+            if (!tag) return { error: 'tag_invalid', status: 400 } as const;
+            update = { ...cosmetics, tag };
+          }
+          const merged = mergeCosmetics(currentUser.cosmetics, update);
+          if (equippedItemKeys(merged).some(key => getCatalogItemRecord(key, tx)?.scope !== 'user')) {
+            return { error: 'cosmetics_invalid', status: 400 } as const;
+          }
+          if (validateCosmeticsUpdate(request.userId, merged, tx).length) {
+            return { error: 'cosmetic_not_owned', status: 403 } as const;
+          }
+          updateData.cosmetics = encodeCosmetics(merged);
+          (updateData as Record<string, unknown>).profileUpdatedAt = Math.max(Date.now(), (currentUser.profileUpdatedAt ?? 0) + 1);
+          tx.update(schema.users).set(updateData).where(eq(schema.users.id, request.userId)).run();
+          recordEquippedFreeEntitlements(request.userId, updateData.cosmetics, tx);
+          return { currentUser } as const;
+        }, { behavior: 'immediate' });
+        if ('error' in result && result.error) return sendError(reply, result.status, result.error);
+        preUpdateUser = result.currentUser;
+        oldAvatar = preUpdateUser.avatar;
+        oldBanner = preUpdateUser.banner;
+      } else {
+        db.update(schema.users).set(updateData).where(eq(schema.users.id, request.userId)).run();
+      }
+    }
+    if (replicatedInstances !== undefined) {
       // Bootstrap: if new remote origins appeared, push a profile_update to each new peer.
       // preUpdateUser already has the full row including replicatedInstances and all profile fields.
       if (isFederationRelayEnabled() && !preUpdateUser.homeInstance) {
@@ -514,54 +609,6 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         }
       }
     }
-
-    if (homeUserId !== undefined) {
-      // Only allow setting homeUserId for replicated users (has homeInstance)
-      const currentUser = db.select().from(schema.users).where(eq(schema.users.id, request.userId)).get();
-      if (currentUser?.homeInstance && typeof homeUserId === 'string' && homeUserId.length > 0) {
-        updateData.homeUserId = homeUserId;
-      }
-    }
-
-    if (discoverable !== undefined) {
-      if (typeof discoverable !== 'boolean') {
-        return sendError(reply, 400, 'validation_failed', { field: 'discoverable', reason: 'must be a boolean' });
-      }
-      (updateData as Record<string, unknown>).discoverable = discoverable ? 1 : 0;
-    }
-
-    if (showActivity !== undefined) {
-      if (typeof showActivity !== 'boolean') {
-        return sendError(reply, 400, 'validation_failed', { field: 'showActivity', reason: 'must be a boolean' });
-      }
-      (updateData as Record<string, unknown>).showActivity = showActivity ? 1 : 0;
-    }
-
-    if (autoCollectGames !== undefined) {
-      (updateData as Record<string, unknown>).autoCollectGames = autoCollectGames ? 1 : 0;
-    }
-
-    if (Object.keys(updateData).length === 0 && chosenStatus === undefined) {
-      return sendError(reply, 400, 'no_fields_to_update');
-    }
-
-    // Detect profile changes and stamp timestamp
-    const hasProfileChange = ['displayName', 'avatar', 'banner', 'accentColor', 'avatarColor', 'bio', 'customStatus', 'profileStyle', 'cosmetics'].some(f => f in updateData);
-    const hasDurableChange = DURABLE_PROFILE_FIELDS.some(f => f in updateData);
-    if (hasDurableChange) {
-      (updateData as Record<string, unknown>).profileUpdatedAt = Math.max(Date.now(), (preUpdateUser.profileUpdatedAt ?? 0) + 1);
-    }
-
-    if (Object.keys(updateData).length > 0) {
-      if (cosmetics !== undefined) {
-        db.transaction(tx => {
-          tx.update(schema.users).set(updateData).where(eq(schema.users.id, request.userId)).run();
-          recordEquippedFreeEntitlements(request.userId, updateData.cosmetics, tx);
-        });
-      } else {
-        db.update(schema.users).set(updateData).where(eq(schema.users.id, request.userId)).run();
-      }
-    }
     // Writes chosen_status (and the live status while connected), then tells
     // local observers and peers.
     if (chosenStatus !== undefined) applyChosenStatus(request.userId, chosenStatus);
@@ -612,15 +659,8 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       deleteAttachmentByFilename(updateData.banner);
     }
 
-    // Resize profile images to optimal dimensions (safety net for federation, API clients, etc.)
-    if (avatar && typeof avatar === 'string' && !avatar.startsWith('http')) {
-      const filePath = path.join(config.uploadDir, path.basename(avatar));
-      await resizeProfileImage(filePath, 'avatar');
-    }
-    if (updateData.banner && typeof updateData.banner === 'string' && !updateData.banner.startsWith('http')) {
-      const filePath = path.join(config.uploadDir, path.basename(updateData.banner));
-      await resizeProfileImage(filePath, 'banner');
-    }
+    // Non-cosmetic writes keep their original resize ordering.
+    if (cosmetics === undefined) await resizeProfileImages();
 
     const updatedUser = db.select().from(schema.users).where(eq(schema.users.id, request.userId)).get();
     if (!updatedUser) {
@@ -638,8 +678,9 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
     // S2S profile relay: queue profile_update to all peers when durable fields actually changed
     if (hasDurableChange && !preUpdateUser.homeInstance && isFederationRelayEnabled()) {
       // Compare pre-update row against post-update to detect actual value changes
+      const previous = preUpdateUser;
       const durableActuallyChanged = DURABLE_PROFILE_FIELDS.some(f =>
-        f in updateData && (updateData[f] ?? null) !== (preUpdateUser[f] ?? null)
+        f in updateData && (updateData[f] ?? null) !== (previous[f] ?? null)
       );
       if (durableActuallyChanged) relayProfileUpdate(updatedUser, sanitized);
     }

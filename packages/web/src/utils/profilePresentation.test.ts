@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_PROFILE_STYLE, encodeProfileStyle, decodeProfileStyle, isProfileStyle, sameProfileStyle, readCardStyle, isCosmetics, readCosmetics, sameCardStyle, mergeCosmetics } from '@backspace/shared';
 import { profilePresentation, nameStyleProps } from './profilePresentation';
+import { useShopStore } from '../stores/shopStore';
+import type { CatalogItem } from '@backspace/shared';
+
+afterEach(() => useShopStore.getState().reset());
 
 const preset = { ...DEFAULT_PROFILE_STYLE, background: 'aurora', frame: 'halo' } as const;
 describe('bounded Profile Studio contract', () => {
@@ -63,6 +67,38 @@ describe('own card style inside cosmetics', () => {
     expect(presentation.className).not.toContain('cosmetic-name');
     expect(profilePresentation({ profileStyle: null, accentColor: null, cosmetics: { name: 'molten-core' } }).className).toContain('cosmetic-name');
     expect(profilePresentation({ profileStyle: null, accentColor: null, cosmetics: { cardFrom: '#123456' } }).className).not.toContain('profile-card-themed');
+  });
+});
+
+describe('dynamic catalog presentation', () => {
+  const items: CatalogItem[] = [
+    { key: 'effect:rainbow-drift', id: 'rainbow-drift', slot: 'effect', collectionTheme: 'rainbow', collectionTitle: 'Rainbow', tier: 'standard', availability: 'free', renderSpec: { effectMode: 'particles' } },
+    { key: 'plate:rainbow-sky', id: 'rainbow-sky', slot: 'plate', collectionTheme: 'rainbow', collectionTitle: 'Rainbow', tier: 'standard', availability: 'free', renderSpec: { backdropMode: 'full_card' } },
+    { key: 'name:rainbow-ink', id: 'rainbow-ink', slot: 'name', collectionTheme: 'rainbow', collectionTitle: 'Rainbow', tier: 'collector', availability: 'free', renderSpec: { nameColorHex: '#abc123' } },
+  ];
+  const user = { profileStyle: null, accentColor: null, cosmetics: { effect: 'rainbow-drift', plate: 'rainbow-sky', name: 'rainbow-ink' } };
+  it('re-resolves previously unknown equipped IDs after a catalog refresh', () => {
+    expect(profilePresentation(user).className).not.toContain('cosmetic-effect');
+    expect(nameStyleProps(user)['data-cosmetic-name']).toBeUndefined();
+    useShopStore.setState({ items });
+    expect(profilePresentation(user).className).toContain('cosmetic-effect rainbow-effect premium-effect');
+    expect(profilePresentation(user).className).toContain('cosmetic-plate rainbow-plate premium-plate');
+    expect(profilePresentation(user).className).toContain('cosmetic-name rainbow-name premium-name');
+    expect(nameStyleProps(user)['data-cosmetic-name']).toBe('rainbow-ink');
+  });
+  it('honours explicit standard render modes even for collector items', () => {
+    useShopStore.setState({ items: items.map(item => ({ ...item, tier: 'collector' as const, renderSpec: { backdropMode: 'standard', effectMode: 'overlay' } })) });
+    const presentation = profilePresentation(user);
+    expect(presentation.className).toContain('rainbow-effect');
+    expect(presentation.className).toContain('rainbow-plate');
+    expect(presentation.className).not.toContain('premium-effect');
+    expect(presentation.className).not.toContain('premium-plate');
+  });
+  it('preserves bundled collector classes when render modes are not provided', () => {
+    const presentation = profilePresentation({ profileStyle: null, accentColor: null, cosmetics: { effect: 'midnight-snow', plate: 'frost-panorama', frame: 'pine-garland', name: 'winter-gold' } });
+    for (const slot of ['effect', 'plate', 'frame', 'name']) {
+      expect(presentation.className).toContain(`cosmetic-${slot} midnight-${slot} premium-${slot}`);
+    }
   });
 });
 

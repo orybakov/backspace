@@ -1,3 +1,4 @@
+import { useShopStore } from '../../stores/shopStore';
 import { contactAliasMenuItems } from '../ui/contactAliasMenu';
 import { useContactName } from '../../utils/contactAlias';
 import { SpaceTagChip } from '../ui/SpaceTagChip';
@@ -94,6 +95,7 @@ export function DmMemberRow({
   alwaysShowKebab = false,
   onMenuAction,
 }: DmMemberRowProps) {
+  useShopStore(s => s.items);
   useEmojiShortcodeNames();
   const { t } = useTranslation(['dm', 'common']);
   const canonical = useCanonicalUserView(member, origin);

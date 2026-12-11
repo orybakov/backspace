@@ -21,10 +21,14 @@ describe('contact aliases migration', () => {
       const index = journal.entries.findIndex((entry: { tag: string }) => entry.tag === '0038_contact_aliases');
       expect(index).toBeGreaterThan(0);
       expect(journal.entries[index - 1].tag).toBe('0037_auto_collect_games');
-      journal.entries = journal.entries.slice(0, index);
-      fs.writeFileSync(path.join(legacy, 'meta/_journal.json'), JSON.stringify(journal));
-      for (const entry of journal.entries) {
-        fs.copyFileSync(path.join(migrationsFolder, `${entry.tag}.sql`), path.join(legacy, `${entry.tag}.sql`));
+      const upTo0038 = path.join(dir, 'upTo0038');
+      for (const [folder, end] of [[legacy, index], [upTo0038, index + 1]] as const) {
+        const entries = journal.entries.slice(0, end);
+        fs.mkdirSync(path.join(folder, 'meta'), { recursive: true });
+        fs.writeFileSync(path.join(folder, 'meta/_journal.json'), JSON.stringify({ ...journal, entries }));
+        for (const entry of entries) {
+          fs.copyFileSync(path.join(migrationsFolder, `${entry.tag}.sql`), path.join(folder, `${entry.tag}.sql`));
+        }
       }
       migrate(drizzle(db), { migrationsFolder: legacy });
       db.prepare('INSERT INTO users (id, username, display_name, password_hash, created_at, auto_collect_games) VALUES (?, ?, ?, ?, ?, ?)').run('alice', 'alice', 'Alice', 'x', 1, 0);
@@ -34,14 +38,14 @@ describe('contact aliases migration', () => {
       db.prepare('INSERT OR REPLACE INTO instance_settings (id, instance_name, updated_at) VALUES (1, ?, ?)').run('Legacy instance', 5);
       const oldSchema = db.prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all() as { type: string; name: string; sql: string }[];
       const oldData = oldSchema.filter(row => row.type === 'table' && row.name !== '__drizzle_migrations').map(row => ({ name: row.name, rows: db.prepare(`SELECT * FROM \"${row.name}\"`).all() }));
-      migrate(drizzle(db), { migrationsFolder });
+      migrate(drizzle(db), { migrationsFolder: upTo0038 });
       expect(db.prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND tbl_name <> 'contact_aliases' ORDER BY name").all()).toEqual(oldSchema);
       for (const table of oldData) {
         expect(db.prepare(`SELECT * FROM \"${table.name}\"`).all(), table.name).toEqual(table.rows);
       }
       expect(db.prepare('SELECT * FROM contact_aliases').all()).toEqual([]);
       db.prepare('INSERT INTO contact_aliases (owner_id, target_id, alias) VALUES (?, ?, ?)').run('alice', 'stub', 'Kai');
-      migrate(drizzle(db), { migrationsFolder });
+      migrate(drizzle(db), { migrationsFolder: upTo0038 });
       expect(db.prepare('SELECT * FROM contact_aliases').all()).toEqual([{ owner_id: 'alice', target_id: 'stub', alias: 'Kai' }]);
       expect(db.pragma('foreign_key_check')).toEqual([]);
     } finally {

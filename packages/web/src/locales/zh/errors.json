@@ -2,6 +2,7 @@
   "cosmetics_invalid": "未知物品或装饰类型。",
   "cosmetic_not_owned": "你尚未拥有此装饰物品。",
   "cosmetic_claim_not_free": "此装饰物品无法免费领取。",
+  "cosmetic_pack_invalid": "无效的装饰包。",
   "profile_style_invalid": "不支持此个人资料样式。请选择可用的预设。",
   "generic": "出了点问题。",
   "not_found": "未找到请求的内容。",

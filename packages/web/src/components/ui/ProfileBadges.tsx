@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next';
-import { COSMETIC_SLOTS, isPremiumCosmetic, type User } from '@backspace/shared';
+import { COSMETIC_SLOTS, type User } from '@backspace/shared';
+import { useShopStore } from '../../stores/shopStore';
+import { resolveIsCollector } from '../../utils/shopCatalog';
 
 type BadgeId = 'admin' | 'founder' | 'since' | 'frost' | 'collector';
 
@@ -16,7 +18,7 @@ export function profileBadges(user: Pick<User, 'isAdmin' | 'createdAt' | 'homeIn
   if (user.createdAt > 0) badges.push({ id: 'since', year: new Date(user.createdAt).getUTCFullYear() });
   if (user.createdAt > 0 && user.createdAt < FROST_2026_END) badges.push({ id: 'frost' });
   const cosmetics = user.cosmetics as Record<string, unknown> | null | undefined;
-  if (cosmetics && COSMETIC_SLOTS.some(slot => isPremiumCosmetic(slot, cosmetics[slot]))) badges.push({ id: 'collector' });
+  if (cosmetics && COSMETIC_SLOTS.some(slot => resolveIsCollector(slot, cosmetics[slot]))) badges.push({ id: 'collector' });
   return badges;
 }
 
@@ -33,6 +35,7 @@ const COMPACT_LIMIT = 4;
 
 export function ProfileBadges({ user, className = '', compact = false }: { user: Parameters<typeof profileBadges>[0]; className?: string; compact?: boolean }) {
   const { t } = useTranslation('social');
+  useShopStore(s => s.items); // A refreshed catalog can change the collector badge.
   const badges = profileBadges(user);
   if (badges.length === 0) return null;
   const label = (badge: typeof badges[number]) => t(`profile.badges.${badge.id}`, { year: badge.year });

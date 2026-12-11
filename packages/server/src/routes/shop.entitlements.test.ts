@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 import * as schema from '../db/schema.js';
 import { setWorkerId } from '../utils/snowflake.js';
 import { signJwt } from '../utils/auth.js';
-import { COSMETIC_CATALOG_ITEMS, type CosmeticItemKey, NEON_REVENANT, type FederationRelayEvent } from '@backspace/shared';
+import { type CatalogAvailability, type CosmeticItemKey, NEON_REVENANT, type FederationRelayEvent } from '@backspace/shared';
+import { ensureCatalogSeeded } from '../utils/cosmeticCatalog.js';
 import { connectionManager } from '../ws/handler.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -58,14 +59,15 @@ function rows() {
 function seedEntitlement(id: string, itemKey: CosmeticItemKey, subjectId = LOCAL, revokedAt: number | null = null, subjectType: 'user' | 'space' = 'user') {
   testDb.insert(schema.cosmeticEntitlements).values({ id, subjectId, subjectType, itemKey, source: 'grant', grantedAt: 1, revokedAt }).run();
 }
-const restoreAvailability: (() => void)[] = [];
-function restrict(key: CosmeticItemKey) {
-  const item = COSMETIC_CATALOG_ITEMS.find(item => item.key === key)!;
-  // R1 ships no restricted cosmetics; temporarily make an existing canonical item exclusive.
-  const original = Object.getOwnPropertyDescriptor(item, 'availability')!;
-  // Restore even if an assertion fails (Vitest's afterEach runs for each test).
-  Object.defineProperty(item, 'availability', { configurable: true, get: () => 'entitlement_only' });
-  restoreAvailability.push(() => Object.defineProperty(item, 'availability', original));
+function restrict(key: CosmeticItemKey, availability: CatalogAvailability = 'entitlement_only') {
+  ensureCatalogSeeded(testDb);
+  testDb.update(schema.cosmeticItems).set({ availability }).where(eq(schema.cosmeticItems.key, key)).run();
+}
+function seedCatalogItem(slot: typeof schema.cosmeticItems.$inferInsert.slot, id: string, options: Partial<typeof schema.cosmeticItems.$inferInsert> = {}) {
+  ensureCatalogSeeded(testDb);
+  const key: CosmeticItemKey = `${slot}:${id}`;
+  testDb.insert(schema.cosmeticItems).values({ key, slot, id, licenseKind: 'independent_pack', createdAt: 1, updatedAt: 1, ...options }).run();
+  return key;
 }
 
 beforeEach(async () => {
@@ -95,7 +97,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  for (const restore of restoreAvailability.splice(0).reverse()) restore();
   vi.restoreAllMocks();
   await app.close();
   sqlite.close();
@@ -188,6 +189,43 @@ describe('shop entitlements', () => {
     expect(rows()).toEqual(first);
   });
 
+  it('claims and equips newly added catalog items without built-in IDs', async () => {
+    const avatar = seedCatalogItem('avatar', 'nebula-crown');
+    const sound = seedCatalogItem('sound', 'nebula-sound');
+    expect((await claim({ itemKey: avatar })).statusCode).toBe(200);
+    expect((await patch({ cosmetics: { avatar: 'nebula-crown', sound: 'nebula-sound' } })).statusCode).toBe(200);
+    expect((await inventory()).json().claimedItemKeys.sort()).toEqual([avatar, sound].sort());
+    expect(JSON.parse(user().cosmetics!)).toEqual({ avatar: 'nebula-crown', sound: 'nebula-sound' });
+  });
+
+  it('requires ownership for dynamic restricted items and does not grant space-scoped items to users', async () => {
+    const avatar = seedCatalogItem('avatar', 'nebula-crown', { availability: 'soft_currency' });
+    const sound = seedCatalogItem('sound', 'nebula-sound', { scope: 'space' });
+    const unowned = await patch({ cosmetics: { avatar: 'nebula-crown' } });
+    expect(unowned.statusCode).toBe(403);
+    expect(unowned.json().code).toBe('cosmetic_not_owned');
+    expect((await claim({ itemKey: avatar })).statusCode).toBe(403);
+    expect((await claim({ itemKey: sound })).statusCode).toBe(400);
+    expect((await patch({ cosmetics: { sound: 'nebula-sound' } })).statusCode).toBe(400);
+    expect(rows()).toEqual([]);
+    testDb.update(schema.users).set({ cosmetics: JSON.stringify({ sound: 'nebula-sound' }) }).where(eq(schema.users.id, LOCAL)).run();
+    expect((await inventory()).json().claimedItemKeys).toEqual([]);
+    seedEntitlement('active', avatar);
+    expect((await patch({ cosmetics: { avatar: 'nebula-crown' } })).statusCode).toBe(200);
+    expect(rows()).toEqual([expect.objectContaining({ itemKey: avatar, source: 'grant' })]);
+  });
+
+  it('rejects unknown safe IDs absent from the user catalog', async () => {
+    const before = user();
+    for (const cosmetics of [{ avatar: 'nebula-crown' }, { sound: 'nebula-sound' }]) {
+      const res = await patch({ cosmetics });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().code).toBe('cosmetics_invalid');
+    }
+    expect(user()).toEqual(before);
+    expect(rows()).toEqual([]);
+  });
+
   it('does not overwrite an existing grant source during equip or claim', async () => {
     seedEntitlement('grant', FRAME);
     expect((await patch({ cosmetics: { frame: 'observatory' } })).statusCode).toBe(200);
@@ -204,6 +242,60 @@ describe('shop entitlements', () => {
       expect(res.json().code).toBe('cosmetic_claim_not_free');
       expect(rows()).toEqual([]);
     }
+  });
+
+  it('only claims visible free user items from a free dynamic collection', async () => {
+    ensureCatalogSeeded(testDb);
+    testDb.insert(schema.cosmeticCollections).values({ theme: 'nebula', title: 'Nebula', licenseKind: 'independent_pack', createdAt: 1, updatedAt: 1 }).run();
+    const avatar = seedCatalogItem('avatar', 'nebula-crown', { collectionTheme: 'nebula' });
+    const frame = seedCatalogItem('frame', 'nebula-frame', { collectionTheme: 'nebula', availability: 'archived' });
+    seedCatalogItem('sound', 'nebula-sound', { collectionTheme: 'nebula', scope: 'space' });
+    expect((await claim({ collectionTheme: 'nebula' })).json().newlyClaimed).toEqual([avatar]);
+    expect((await claim({ itemKey: frame })).statusCode).toBe(403);
+    restrict(avatar, 'archived');
+    expect((await claim({ collectionTheme: 'nebula' })).statusCode).toBe(403);
+    restrict(avatar, 'free');
+    testDb.update(schema.cosmeticCollections).set({ availability: 'soft_currency' }).where(eq(schema.cosmeticCollections.theme, 'nebula')).run();
+    expect((await claim({ collectionTheme: 'nebula' }, OTHER)).statusCode).toBe(403);
+    expect(rows()).toEqual([expect.objectContaining({ itemKey: avatar, subjectId: LOCAL })]);
+  });
+
+  it('never grants archived items but allows active owners to equip them', async () => {
+    const key = seedCatalogItem('frame', 'nebula-frame', { availability: 'archived' });
+    const raw = JSON.stringify({ frame: 'nebula-frame' });
+    testDb.update(schema.users).set({ cosmetics: raw }).where(eq(schema.users.id, LOCAL)).run();
+    expect((await inventory()).json().claimedItemKeys).toEqual([]);
+    expect(user().cosmetics).toBe(raw);
+    expect((await claim({ itemKey: key })).statusCode).toBe(403);
+    const denied = await patch({ cosmetics: { frame: 'nebula-frame' } });
+    expect(denied.statusCode).toBe(403);
+    expect(denied.json().code).toBe('cosmetic_not_owned');
+    seedEntitlement('active', key);
+    expect((await patch({ cosmetics: { frame: 'nebula-frame' } })).statusCode).toBe(200);
+    expect(rows()).toEqual([expect.objectContaining({ itemKey: key, source: 'grant' })]);
+  });
+
+  it('treats a free item in an archived collection as archived for claims, equipment and legacy backfill', async () => {
+    ensureCatalogSeeded(testDb);
+    testDb.insert(schema.cosmeticCollections).values({ theme: 'nebula', title: 'Nebula', licenseKind: 'independent_pack', createdAt: 1, updatedAt: 1 }).run();
+    const key = seedCatalogItem('frame', 'nebula-frame', { collectionTheme: 'nebula' });
+    expect((await claim({ itemKey: key })).statusCode).toBe(200);
+    testDb.update(schema.cosmeticCollections).set({ availability: 'archived' }).where(eq(schema.cosmeticCollections.theme, 'nebula')).run();
+    const before = rows();
+    for (const target of [{ itemKey: key }, { collectionTheme: 'nebula' }]) {
+      const denied = await claim(target, OTHER);
+      expect(denied.statusCode).toBe(403);
+      expect(denied.json().code).toBe('cosmetic_claim_not_free');
+    }
+    const cosmetics = { frame: 'nebula-frame' };
+    const denied = await patch({ cosmetics }, OTHER);
+    expect(denied.statusCode).toBe(403);
+    expect(denied.json().code).toBe('cosmetic_not_owned');
+    testDb.update(schema.users).set({ cosmetics: JSON.stringify(cosmetics) }).where(eq(schema.users.id, OTHER)).run();
+    expect((await inventory(OTHER)).json().claimedItemKeys).toEqual([]);
+    expect((await patch({ cosmetics })).statusCode).toBe(200);
+    expect((await inventory()).json().claimedItemKeys).toEqual([key]);
+    expect(rows()).toEqual(before);
   });
 
   it('does not backfill restricted legacy items, but preserves their stored equipment', async () => {
@@ -249,7 +341,7 @@ describe('shop entitlements', () => {
     restrict(FRAME);
     restrict(SOUND);
     const { processProfileUpdateEvent } = await import('./federation.js');
-    const cosmetics = { frame: 'observatory', sound: 'bell' } as const;
+    const cosmetics = { avatar: 'nebula-crown', frame: 'observatory', sound: 'bell' } as const;
     const event: FederationRelayEvent = {
       eventType: 'profile_update', contextType: 'profile', messageId: 'profile-2',
       encryptionVersion: 0, timestamp: 2000,

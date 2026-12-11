@@ -1,10 +1,10 @@
-import { and, eq, isNull } from 'drizzle-orm';
-import { COSMETIC_CATALOG_ITEMS, COSMETIC_CATALOG_COLLECTIONS, equippedItemKeys, unownedRestrictedItems, type CosmeticItemKey, type CatalogAvailability, type ShopEntitlementSource, type ShopInventoryResponse, type ShopClaimRequest, type ShopClaimResponse } from '@backspace/shared';
-import { getDb, schema, type DBHandle } from '../db/index.js';
+import { and, eq, isNull, ne } from 'drizzle-orm';
+import { equippedItemKeys, unownedRestrictedItems, type CosmeticItemKey, type CatalogAvailability, type ShopEntitlementSource, type ShopInventoryResponse, type ShopClaimRequest, type ShopClaimResponse } from '@backspace/shared';
+import { schema, type DBHandle } from '../db/index.js';
+import { ensureCatalogSeeded, getCatalogItemRecord, buildAvailabilityMap } from './cosmeticCatalog.js';
 import { generateSnowflake } from './snowflake.js';
 
 export type EntitlementSource = ShopEntitlementSource;
-export type AvailabilityOverride = ReadonlyMap<CosmeticItemKey, CatalogAvailability>;
 export type ShopInventory = ShopInventoryResponse;
 
 function activeEntitlements(userId: string, db: DBHandle) {
@@ -12,7 +12,7 @@ function activeEntitlements(userId: string, db: DBHandle) {
   return db.select().from(table).where(and(eq(table.subjectType, 'user'), eq(table.subjectId, userId), isNull(table.revokedAt))).all();
 }
 
-export function getShopInventory(userId: string, db: DBHandle = getDb()): ShopInventory {
+export function getShopInventory(userId: string, db: DBHandle): ShopInventory {
   const grants = activeEntitlements(userId, db).map(row => ({
     itemKey: row.itemKey as CosmeticItemKey,
     source: row.source as EntitlementSource,
@@ -21,70 +21,83 @@ export function getShopInventory(userId: string, db: DBHandle = getDb()): ShopIn
   return { claimedItemKeys: grants.map(grant => grant.itemKey), grants };
 }
 
-function availableAs(item: typeof COSMETIC_CATALOG_ITEMS[number], override?: AvailabilityOverride): CatalogAvailability {
-  return override?.get(item.key) ?? item.availability;
+function equippedFreeKeys(cosmetics: unknown, db: DBHandle): CosmeticItemKey[] {
+  const keys = equippedItemKeys(cosmetics).filter(key => getCatalogItemRecord(key, db)?.scope === 'user');
+  const availability = buildAvailabilityMap(keys, db);
+  return keys.filter(key => availability.get(key) === 'free');
 }
 
-function equippedItems(cosmetics: unknown) {
-  const keys = new Set(equippedItemKeys(cosmetics));
-  return COSMETIC_CATALOG_ITEMS.filter(item => keys.has(item.key));
-}
-
-function recordFreeItems(userId: string, items: readonly typeof COSMETIC_CATALOG_ITEMS[number][], source: EntitlementSource, db: DBHandle) {
+function recordFreeItems(userId: string, keys: readonly CosmeticItemKey[], source: EntitlementSource, db: DBHandle) {
   const owned = new Set(getShopInventory(userId, db).claimedItemKeys);
   const grantedAt = Date.now();
   const newlyClaimed: CosmeticItemKey[] = [];
-  for (const item of items) {
-    if (owned.has(item.key)) continue;
+  for (const key of keys) {
+    if (owned.has(key)) continue;
     const result = db.insert(schema.cosmeticEntitlements).values({
-      id: generateSnowflake(), subjectType: 'user', subjectId: userId, itemKey: item.key, source, grantedAt,
+      id: generateSnowflake(), subjectType: 'user', subjectId: userId, itemKey: key, source, grantedAt,
     }).onConflictDoNothing().run();
-    if (result.changes > 0) newlyClaimed.push(item.key);
+    if (result.changes > 0) newlyClaimed.push(key);
   }
   return newlyClaimed;
 }
 
-export function ensureEquippedEntitlements(userId: string, cosmetics: unknown, db: DBHandle = getDb(), override?: AvailabilityOverride): ShopInventory {
+export function ensureEquippedEntitlements(userId: string, cosmetics: unknown, db: DBHandle): ShopInventory {
+  ensureCatalogSeeded(db);
   return db.transaction(tx => {
-    recordFreeItems(userId, equippedItems(cosmetics).filter(item => availableAs(item, override) === 'free'), 'legacy_equipped', tx);
+    recordFreeItems(userId, equippedFreeKeys(cosmetics, tx), 'legacy_equipped', tx);
     return getShopInventory(userId, tx);
   });
 }
 
-export function claimFreeCosmetics(userId: string, target: ShopClaimRequest, override?: AvailabilityOverride, db: DBHandle = getDb()): ShopClaimResponse | 'validation_failed' | 'cosmetic_claim_not_free' {
+export function claimFreeCosmetics(userId: string, target: ShopClaimRequest, db: DBHandle): ShopClaimResponse | 'validation_failed' | 'cosmetic_claim_not_free' {
   if (!target || typeof target !== 'object' || Array.isArray(target)) return 'validation_failed';
   const body = target as Record<string, unknown>;
   const hasItem = Object.hasOwn(body, 'itemKey');
   const hasCollection = Object.hasOwn(body, 'collectionTheme');
   if (hasItem === hasCollection) return 'validation_failed';
-  let items: readonly typeof COSMETIC_CATALOG_ITEMS[number][];
-  if (hasItem) {
-    if (typeof body.itemKey !== 'string') return 'validation_failed';
-    items = COSMETIC_CATALOG_ITEMS.filter(item => item.key === body.itemKey);
-  } else {
-    const collection = COSMETIC_CATALOG_COLLECTIONS.find(entry => entry.theme === body.collectionTheme);
-    if (!collection) return 'validation_failed';
-    const keys = new Set(collection.bundleItemKeys);
-    items = COSMETIC_CATALOG_ITEMS.filter(item => keys.has(item.key));
-  }
-  if (!items.length) return 'validation_failed';
-  if (items.some(item => availableAs(item, override) !== 'free')) return 'cosmetic_claim_not_free';
+  ensureCatalogSeeded(db);
   return db.transaction(tx => {
-    const newlyClaimed = recordFreeItems(userId, items, 'free_claim', tx);
+    let keys: CosmeticItemKey[];
+    if (hasItem) {
+      if (typeof body.itemKey !== 'string') return 'validation_failed';
+      const item = getCatalogItemRecord(body.itemKey as CosmeticItemKey, tx);
+      if (!item || item.scope !== 'user') return 'validation_failed';
+      if (item.availability !== 'free') return 'cosmetic_claim_not_free';
+      keys = [item.key as CosmeticItemKey];
+    } else {
+      if (typeof body.collectionTheme !== 'string') return 'validation_failed';
+      const collection = tx.select().from(schema.cosmeticCollections)
+        .where(eq(schema.cosmeticCollections.theme, body.collectionTheme)).get();
+      if (!collection || collection.scope !== 'user') return 'validation_failed';
+      if (collection.availability !== 'free') return 'cosmetic_claim_not_free';
+      const table = schema.cosmeticItems;
+      const items = tx.select().from(table).where(and(
+        eq(table.collectionTheme, collection.theme), eq(table.scope, 'user'), ne(table.availability, 'archived'),
+      )).all();
+      if (!items.length || items.some(item => item.availability !== 'free')) return 'cosmetic_claim_not_free';
+      keys = items.map(item => item.key as CosmeticItemKey);
+    }
+    const newlyClaimed = recordFreeItems(userId, keys, 'free_claim', tx);
     return { ...getShopInventory(userId, tx), newlyClaimed };
   });
 }
 
-export function validateCosmeticsUpdate(userId: string, cosmetics: unknown, override?: AvailabilityOverride, db: DBHandle = getDb()): CosmeticItemKey[] {
-  return unownedRestrictedItems(cosmetics, new Set(getShopInventory(userId, db).claimedItemKeys), override);
+export type AvailabilityOverride = ReadonlyMap<CosmeticItemKey, CatalogAvailability>;
+
+export function validateCosmeticsUpdate(userId: string, cosmetics: unknown, db: DBHandle, override?: AvailabilityOverride): CosmeticItemKey[] {
+  const availability = buildAvailabilityMap(equippedItemKeys(cosmetics), db);
+  return unownedRestrictedItems(cosmetics, new Set(getShopInventory(userId, db).claimedItemKeys), key => {
+    const value = override?.get(key) ?? availability.get(key);
+    // Archived items cannot be newly granted, but active owners can still equip them.
+    return value === 'archived' ? 'entitlement_only' : value;
+  });
 }
 
 /** Call only after validation succeeds, in the same transaction as saving the outfit. */
-export function recordEquippedFreeEntitlements(userId: string, cosmetics: unknown, db: DBHandle = getDb(), override?: AvailabilityOverride) {
-  recordFreeItems(userId, equippedItems(cosmetics).filter(item => availableAs(item, override) === 'free'), 'free_claim', db);
+export function recordEquippedFreeEntitlements(userId: string, cosmetics: unknown, db: DBHandle) {
+  recordFreeItems(userId, equippedFreeKeys(cosmetics, db), 'free_claim', db);
 }
 
-
-export function listUserInventory(userId: string, rawCosmetics: unknown): ShopInventoryResponse {
-  return ensureEquippedEntitlements(userId, rawCosmetics);
+export function listUserInventory(userId: string, rawCosmetics: unknown, db: DBHandle): ShopInventoryResponse {
+  return ensureEquippedEntitlements(userId, rawCosmetics, db);
 }

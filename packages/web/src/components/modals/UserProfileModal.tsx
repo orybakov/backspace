@@ -1,3 +1,4 @@
+import { useShopStore } from '../../stores/shopStore';
 import { ContactAliasEditor } from '../ui/ContactAliasEditor';
 import { useContactName } from '../../utils/contactAlias';
 import { GameArt } from '../ui/GameArt';
@@ -37,6 +38,7 @@ import { ProfileBadges } from '../ui/ProfileBadges';
 type Tab = 'about' | 'friends' | 'spaces' | 'games';
 
 export function UserProfileModal() {
+  useShopStore(s => s.items);
   useEmojiShortcodeNames();
   const { t } = useTranslation(['social', 'common']);
   const activeModal = useUIStore((s) => s.activeModal);

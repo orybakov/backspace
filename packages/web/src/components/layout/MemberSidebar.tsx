@@ -1,3 +1,4 @@
+import { useShopStore } from '../../stores/shopStore';
 import { useContactName } from '../../utils/contactAlias';
 import { SpaceTagChip } from '../ui/SpaceTagChip';
 import { OwnerTitleHeading } from './OwnerTitleHeading';
@@ -44,6 +45,7 @@ function MemberSidebarRow({
 }) {
   const origin = useSpaceOrigin(member.spaceId);
   const canonical = useCanonicalUserView(member.user, origin);
+  useShopStore(s => s.items);
   const nameProps = nameStyleProps(canonical, colorStyle);
   const displayName = useContactName(canonical, origin, spaceMemberName(member, canonical));
 

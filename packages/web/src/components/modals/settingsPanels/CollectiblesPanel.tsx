@@ -1,3 +1,4 @@
+import { useShopStore } from '../../../stores/shopStore';
 import { JoinSoundPicker, SpaceTagPicker } from './ProfileCosmeticPickers';
 export { JoinSoundPicker, SpaceTagPicker } from './ProfileCosmeticPickers';
 import { SpaceTagChip } from '../../ui/SpaceTagChip';
@@ -18,6 +19,7 @@ type Choices = { [K in CosmeticSlot]?: Cosmetics[K] | null };
 const NAME_SAMPLE = 'Aa';
 
 export function CollectiblesPanel({ user }: { user: User }) {
+  useShopStore(s => s.items);
   const { t } = useTranslation('settings');
   const save = useAuthStore(state => state.updateProfile);
   // Only override slots touched in the fitting room. Other tabs can change the rest.

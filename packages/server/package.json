@@ -15,7 +15,8 @@
     "test:federation-identity": "vitest run test/federation-identity-deletion.test.ts",
     "test:federation-e2e": "vitest run federation-e2e",
     "test:watch": "vitest",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "catalog:import": "tsx src/scripts/import-cosmetic-pack.ts"
   },
   "dependencies": {
     "@backspace/shared": "workspace:*",

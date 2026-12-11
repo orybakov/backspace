@@ -1,3 +1,4 @@
+import { useShopStore } from '../../stores/shopStore';
 import { useTranslation } from 'react-i18next';
 import type { User } from '@backspace/shared';
 import { Avatar } from '../ui/Avatar';
@@ -45,6 +46,7 @@ export function VoiceUserRow({
   size = 'default',
   className = '',
 }: VoiceUserRowProps) {
+  useShopStore(s => s.items);
   const { t } = useTranslation(['voice', 'common']);
   const avatarSize = size === 'compact' ? 20 : 24;
 

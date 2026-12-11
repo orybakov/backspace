@@ -2,6 +2,7 @@
   "cosmetics_invalid": "Unbekannter Gegenstand oder Ausstattungstyp.",
   "cosmetic_not_owned": "Dieser kosmetische Gegenstand gehört dir nicht.",
   "cosmetic_claim_not_free": "Dieser kosmetische Gegenstand kann nicht kostenlos beansprucht werden.",
+  "cosmetic_pack_invalid": "Ungültiges Kosmetikpaket.",
   "profile_style_invalid": "Dieser Profilstil wird nicht unterstützt. Wähle eine verfügbare Vorlage.",
   "generic": "Etwas ist schiefgelaufen.",
   "not_found": "Das wurde nicht gefunden.",

@@ -11,6 +11,7 @@ import { useChatStore } from '../stores/chatStore';
 import { useVoiceStore } from '../stores/voiceStore';
 import { useSocialStore } from '../stores/socialStore';
 import { useSettingsStore } from '../stores/settingsStore';
+import { useShopStore } from '../stores/shopStore';
 import type { ServerEvent, ClientEvent, ActiveCallInfo, Activity, FederatedIdentity, User } from '@backspace/shared';
 import { resolveAssetUrl, normalizeUserAssets, normalizeMessageAssets } from '../utils/assetUrls';
 import { broadcastVoiceStatus, broadcastDeafenViaLiveKit } from '../utils/voice';
@@ -287,6 +288,8 @@ function handleEvent(origin: string, event: ServerEvent, readyAlreadyDelivered =
 
       if (isHome) {
         setUser(event.user);
+        // Refresh even on the first ready: an earlier catalog read may be stale.
+        void useShopStore.getState().fetchCatalog(true);
         useSettingsStore.getState().setIsAdmin(event.user.isAdmin ?? false);
         useSettingsStore.getState().fetchStreamingLimits();
         useSettingsStore.getState().fetchGifEnabled();
@@ -1414,6 +1417,10 @@ function handleEvent(origin: string, event: ServerEvent, readyAlreadyDelivered =
       console.log('[WebSocket] Join request declined for space', event.request.spaceId);
       break;
     }
+
+    case 'shop_catalog_updated':
+      if (isHome) void useShopStore.getState().fetchCatalog(true, event.version);
+      break;
 
     case 'pong':
       break;

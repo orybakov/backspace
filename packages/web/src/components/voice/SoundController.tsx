@@ -12,8 +12,11 @@ import { alertsAllowed, messageAlertsUser, playAlertSound } from '../../utils/al
 import type { ParticipantInfo } from '../../hooks/useLiveKit';
 import { readCosmetics } from '@backspace/shared';
 import { plainJoinSounds } from '../../utils/joinSoundPref';
+import { resolveCatalogItem, resolveJoinSoundUrl } from '../../utils/shopCatalog';
 
-/** The join sound a person picked in Collectibles, or the default one. */
+/** The join sound a person picked in Collectibles, or the default one.
+ * Keep only a sound ID here; AudioManager resolves it against the latest local catalog.
+ */
 export function joinSoundFor(userId: string, cachedUser?: { cosmetics?: unknown } | null): string {
   const me = useAuthStore.getState().user;
   if (me?.id !== userId && plainJoinSounds()) return 'user_join';
@@ -156,6 +159,19 @@ export function SoundController() {
       if (isInitialMount.current) return;
 
       const sfxOpts = { volume: getSfxVolume() };
+      // Cosmetic cues are best effort; even an audio context failure must not
+      // interfere with the voice subscription or its participant baseline.
+      const playJoinSound = async (userId: string, cachedUser?: { cosmetics?: unknown } | null) => {
+        try {
+          const sound = joinSoundFor(userId, cachedUser);
+          const id = sound.startsWith('join_') ? sound.slice(5) : undefined;
+          const item = id ? resolveCatalogItem('sound', id) : undefined;
+          await audioManager.playSound(sound, id && item && !item.renderSpec?.builtinCss
+            ? { ...sfxOpts, url: resolveJoinSoundUrl(id) } : sfxOpts);
+        } catch (err) {
+          console.warn('[SoundController] join sound failed to start', err);
+        }
+      };
 
       // A reconnect is not a leave: the user is in the room throughout, and
       // only a reconnect that gives up (or a real leave) ends it. While it
@@ -198,7 +214,7 @@ export function SoundController() {
         audioManager.playSound('disconnect', sfxOpts);
       }
       if (justConnected) {
-        audioManager.playSound(joinSoundFor(useAuthStore.getState().user?.id ?? ''), sfxOpts);
+        playJoinSound(useAuthStore.getState().user?.id ?? '');
       }
       prev.current.inRoom = inRoom;
 
@@ -228,7 +244,7 @@ export function SoundController() {
         // user_join (others)
         state.participants.forEach((p) => {
           if (!prev.current.participantIds.has(p.userId) && !isSelf(p.userId)) {
-            audioManager.playSound(joinSoundFor(p.userId, p.cachedUser), sfxOpts);
+            playJoinSound(p.userId, p.cachedUser);
           }
         });
         // user_leave (others)

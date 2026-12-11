@@ -79,6 +79,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   cosmetics_invalid: 'Unknown cosmetic item or slot',
   cosmetic_not_owned: 'You do not own this cosmetic item',
   cosmetic_claim_not_free: 'This cosmetic item cannot be claimed for free',
+  cosmetic_pack_invalid: 'Invalid cosmetic pack',
   tag_invalid: 'You can only wear the tag of a space you are in, and that space must have a tag.',
   space_tag_invalid: 'A space tag is 2 to 4 letters or digits with a badge and colour from the list.',
   profile_style_invalid: 'Invalid profile style: use supported version-1 presets',

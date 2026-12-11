@@ -1,14 +1,25 @@
 export * from './profileStyle.js';
 export * from './cosmetics.js';
+export * from './cosmeticAssetUrls.js';
 export * from './spaceTag.js';
 import type { SpaceTag } from './spaceTag.js';
 import type { SpaceSticker } from './stickers.js';
 import type { SpaceEmoji } from './emojis.js';
-import type { CosmeticItemKey, Cosmetics, CosmeticsUpdate, GameApp } from './cosmetics.js';
+import type { CatalogScope, CatalogCollectionEntry, CatalogItemEntry, CosmeticItemKey, Cosmetics, CosmeticsUpdate, GameApp } from './cosmetics.js';
 import type { ProfileStyle } from './profileStyle.js';
 import type { ErrorCode, ErrorDetails } from './errors.js';
 
 // ─── Cosmetic shop ──────────────────────────────────────────────────────────
+
+export interface ShopCatalogResponse {
+  version: string;
+  updatedAt: number;
+  scope: CatalogScope;
+  collections: CatalogCollectionEntry[];
+  items: CatalogItemEntry[];
+  archivedCollections?: CatalogCollectionEntry[];
+  archivedItems?: CatalogItemEntry[];
+}
 
 export type ShopEntitlementSource = 'free_claim' | 'legacy_equipped' | 'grant';
 
@@ -776,6 +787,7 @@ export interface PresenceIdentity {
 
 // Server → Client Events
 export type ServerEvent =
+  | { type: 'shop_catalog_updated'; version: string }
   | { type: 'channel_poke'; message: MessageWithUser }
   | { type: 'ready'; user: User; spaces: SpaceWithChannelsAndMembers[]; dmChannels: DmChannel[]; folders?: SpaceFolder[]; spaceLayout?: SpaceLayoutItem[] | null; layoutUpdatedAt?: number; voiceStates?: Record<string, string[]>; voiceChannelElapsedSeconds?: Record<string, number>; voiceUserStates?: Record<string, { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }>; supportsPoke?: boolean; unreadCounts?: Record<string, number>; readStates?: ReadState[]; activeCalls?: ActiveCallInfo[]; spaceVoiceStates?: Record<string, { spaceMuted: boolean; spaceDeafened: boolean }>; userActivities?: Record<string, Activity[]>; userActivityIdentities?: Record<string, PresenceIdentity>; rejectedPeerOrigins?: string[]; awaitingApprovalPeerOrigins?: string[]; activePeerOrigins?: string[]; pendingApprovalCount?: number }
   | { type: 'channel_unread_count'; counts: Record<string, number> }

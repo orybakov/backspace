@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { COSMETIC_CATALOG_BY_KEY, COSMETIC_SLOTS, equippedItemKeys, readCosmetics, type CatalogSlot, type User } from '@backspace/shared';
+import { COSMETIC_SLOTS, equippedItemKeys, readCosmetics, type CatalogSlot, type User } from '@backspace/shared';
 import { useAuthStore } from '../../stores/authStore';
 import { useShopStore } from '../../stores/shopStore';
 import { profilePresentation } from '../../utils/profilePresentation';
-import { buildCosmeticEquipmentPatch, formatCatalogItemTitle } from '../../utils/shopCatalog';
+import { buildCosmeticEquipmentPatch, formatCatalogItemDisplayTitle, formatCatalogItemTitle, resolveCatalogItem } from '../../utils/shopCatalog';
 import { Avatar } from '../ui/Avatar';
 import { SpaceTagChip } from '../ui/SpaceTagChip';
 
@@ -19,9 +19,14 @@ export async function applyShopDraft(user: User, draft: ShopDraft) {
     if (current?.id !== user.id) throw new Error('Session changed');
     return current;
   };
-  for (const key of equippedItemKeys(previewCosmetics(latest(), draft))) {
+  const keys = equippedItemKeys(previewCosmetics(latest(), draft));
+  const { items, claimedKeys } = useShopStore.getState();
+  if (keys.some(key => !claimedKeys.includes(key) && items.find(item => item.key === key)?.availability !== 'free')) {
+    throw new Error('Unowned or unavailable cosmetic');
+  }
+  for (const key of keys) {
     if (useShopStore.getState().claimedKeys.includes(key)) continue;
-    if (COSMETIC_CATALOG_BY_KEY.get(key)?.availability === 'free') await useShopStore.getState().claimItem(key);
+    if (useShopStore.getState().items.find(item => item.key === key && item.scope !== 'space')?.availability === 'free') await useShopStore.getState().claimItem(key);
     latest();
   }
   const current = latest();
@@ -39,7 +44,8 @@ interface Props {
 }
 
 export function ShopFittingRoom({ user, draft, busy, mobile, onApply, onReset, onClear }: Props) {
-  const { t } = useTranslation('settings');
+  const { t, i18n } = useTranslation('settings');
+  const catalog = useShopStore(state => state.items);
   const [collapsed, setCollapsed] = useState(false);
   const cosmetics = previewCosmetics(user, draft);
   const preview = { ...user, cosmetics };
@@ -59,7 +65,11 @@ export function ShopFittingRoom({ user, draft, busy, mobile, onApply, onReset, o
         </div>
       </div>
       <div className="flex items-center gap-3 rounded-lg px-3 py-2" data-plate={cosmetics?.plate}><Avatar user={preview} src={user.avatar} name={name} size={32} /><span className="truncate" data-cosmetic-name={cosmetics?.name}>{name}</span></div>
-      <ul className="shop-slots">{([...COSMETIC_SLOTS, 'sound'] as const).map(slot => <li key={slot}><span>{t(`shop.${slot}`)}</span><strong>{cosmetics?.[slot] ? slot === 'sound' ? t(`collectibles.joinSound.${cosmetics.sound ?? 'default'}`) : formatCatalogItemTitle(cosmetics[slot]!) : t('shop.none')}</strong></li>)}</ul>
+      <ul className="shop-slots">{([...COSMETIC_SLOTS, 'sound'] as const).map(slot => {
+        const id = cosmetics?.[slot];
+        const item = catalog.find(entry => entry.key === `${slot}:${id}` && entry.scope !== 'space') ?? resolveCatalogItem(slot, id);
+        return <li key={slot}><span>{t(`shop.${slot}`)}</span><strong>{item ? formatCatalogItemDisplayTitle(item, t, i18n.resolvedLanguage ?? i18n.language) : id ? formatCatalogItemTitle(id) : t('shop.none')}</strong></li>;
+      })}</ul>
       <div className="shop-actions"><button type="button" className="shop-btn-primary" disabled={busy || !dirty} onClick={onApply}>{t('shop.apply')}</button><button type="button" disabled={busy || !dirty} onClick={onReset}>{t('shop.reset')}</button><button type="button" disabled={busy || !COSMETIC_SLOTS.some(slot => cosmetics?.[slot])} onClick={onClear}>{t('shop.clear')}</button></div>
     </>}
   </aside>;

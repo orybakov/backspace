@@ -9,6 +9,7 @@
     "title": "装饰商店",
     "collector": "收藏家系列",
     "free": "免费",
+    "exclusive": "专属",
     "progress": "{{owned}}/{{total}}",
     "equipSet": "已拥有 · 装备整套",
     "claimSet": "领取整套",

@@ -1,3 +1,4 @@
+import { useShopStore } from '../../stores/shopStore';
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProfileAvatar } from '../ui/ProfileAvatar';
@@ -18,6 +19,7 @@ interface VoiceUserProps {
 }
 
 export function VoiceUser({ tile, large, edgeToEdge = false, chromeVisible = true }: VoiceUserProps) {
+  useShopStore(s => s.items);
   const { t } = useTranslation(['voice', 'common']);
   const videoRef = useRef<HTMLVideoElement>(null);
 

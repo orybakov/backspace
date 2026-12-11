@@ -1,7 +1,9 @@
 import React from 'react';
 import '../../styles/collectibles.css';
 import '../../styles/collectiblesPremium.css';
-import { cosmeticTheme, type User, type ProfileStyle } from '@backspace/shared';
+import type { User, ProfileStyle } from '@backspace/shared';
+import { useShopStore } from '../../stores/shopStore';
+import { resolveCosmeticRenderIdentity } from '../../utils/shopCatalog';
 import { getAvatarGradient, getSpaceGradient } from '../../utils/gradients';
 import { defaultAvatarFor } from '../../utils/defaultAvatars';
 
@@ -115,6 +117,7 @@ function AnimatedPicture({ src, name }: { src: string; name: string }) {
 }
 
 export function Avatar({ src, name, size = 40, status, className = '', onClick, user, userId, ring, avatarColor, profileFrame, palette = 'user' }: AvatarProps) {
+  const ornament = useShopStore(() => resolveCosmeticRenderIdentity('avatar', user?.cosmetics?.avatar));
   const initials = name.charAt(0).toUpperCase();
   const fontPx = Math.round(size * 0.4);
   const gradient = palette === 'space'
@@ -135,11 +138,11 @@ export function Avatar({ src, name, size = 40, status, className = '', onClick, 
 
   return (
     <div
-      data-ornament={cosmeticTheme('avatar', user?.cosmetics?.avatar)}
+      data-ornament={ornament}
       data-ornament-size={size <= 40 ? 'small' : 'full'}
       data-ornament-fit={size <= 34 ? 'compact' : undefined}
       data-avatar
-      data-season-hat={palette === 'user' && size >= 24 && !cosmeticTheme('avatar', user?.cosmetics?.avatar) ? '' : undefined}
+      data-season-hat={palette === 'user' && size >= 24 && !ornament ? '' : undefined}
       className={`relative inline-flex flex-shrink-0 ${onClick ? 'cursor-pointer' : ''} ${className}`}
       style={{ width: outerSize, height: outerSize, '--avatar-outer': `${outerSize}px`, '--avatar-dot-inset': `${dotInset}px` } as React.CSSProperties}
       onClick={onClick}

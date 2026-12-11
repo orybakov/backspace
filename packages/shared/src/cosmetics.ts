@@ -132,7 +132,12 @@ export function readGameApps(raw: unknown): GameApp[] {
 export function sameGameApps(a: GameApp[], b: GameApp[]): boolean {
   return a.length === b.length && a.every(game => b.some(other => other.id === game.id && other.title === game.title));
 }
-export type Cosmetics = { [K in CosmeticSlot]?: Collection['items'][K] } & { sound?: JoinSound; tag?: WornSpaceTag } & CardStyle & { games?: string[]; gameApps?: GameApp[] };
+export const SAFE_COSMETIC_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+export function isSafeCosmeticId(value: unknown): value is string {
+  return typeof value === 'string' && SAFE_COSMETIC_ID_PATTERN.test(value);
+}
+
+export type Cosmetics = { [K in CosmeticSlot]?: string } & { sound?: string; tag?: WornSpaceTag } & CardStyle & { games?: string[]; gameApps?: GameApp[] };
 /**
  * What a client may send: card fields can be null to clear them. `tag` names
  * the space whose tag to wear (the server fills in the rest) or null to take it off.
@@ -142,19 +147,63 @@ export const COSMETIC_SLOTS = Object.keys(NEON_REVENANT) as CosmeticSlot[];
 
 export type CatalogSlot = CosmeticSlot | 'sound';
 export type CosmeticItemKey = `${CatalogSlot}:${string}`;
-export type CatalogAvailability = 'free' | 'entitlement_only';
+export type CatalogScope = 'user' | 'space';
+export type CatalogRarity = 'standard' | 'rare' | 'epic' | 'collector' | 'legendary';
+export type CatalogAvailability = 'free' | 'soft_currency' | 'entitlement_only' | 'archived';
+export type CatalogLicenseKind = 'agpl_bundled' | 'open_third_party' | 'independent_pack';
+export type CatalogPrice = { currency: string; amount: number };
+export type CatalogPalette = { accent: string; gradientFrom: string; gradientTo: string; voiceRgb: string };
+/** Data-only render tokens. Pack imports must validate their values before use. */
+export interface CatalogItemRenderSpec {
+  builtinCss?: boolean;
+  assetUrl?: string;
+  smallAssetUrl?: string;
+  previewUrl?: string;
+  backdropMode?: 'standard' | 'full_card';
+  effectMode?: 'overlay' | 'particles';
+  glowHex?: string;
+  accentHex?: string;
+  nameColorHex?: string;
+  nameGradientStops?: string[];
+  nameAnimated?: boolean;
+  nameMonoFont?: boolean;
+  ornamentInset?: string;
+  ornamentInsetSmall?: string;
+  ornamentFit?: number;
+  borderSlice?: number;
+  borderWidthPx?: number;
+  driftSeconds?: number;
+  driftDirection?: 'normal' | 'reverse';
+  audioUrl?: string;
+}
+interface CatalogMetadata {
+  scope?: CatalogScope;
+  rarity?: CatalogRarity;
+  prices?: readonly CatalogPrice[];
+  summary?: string | null;
+  i18n?: Record<string, { title?: string; summary?: string }>;
+  palette?: CatalogPalette;
+  heroAssetUrl?: string | null;
+  renderSpec?: CatalogItemRenderSpec;
+  licenseKind?: CatalogLicenseKind;
+  copyright?: string | null;
+  attribution?: string | null;
+  licenseUrl?: string | null;
+  updatedAt?: number;
+}
 export type CatalogTier = 'collector' | 'standard';
 export type CatalogCollectionTheme = Collection['theme'];
-export interface CatalogItemEntry {
+export interface CatalogItemEntry extends CatalogMetadata {
   key: CosmeticItemKey;
   slot: CatalogSlot;
   id: string;
   collectionTheme: string | null;
   collectionTitle: string | null;
+  title?: string | null;
   tier: CatalogTier;
   availability: CatalogAvailability;
 }
-export interface CatalogCollectionEntry {
+export interface CatalogCollectionEntry extends CatalogMetadata {
   theme: string;
   title: string;
   tier: CatalogTier;
@@ -192,11 +241,17 @@ const visualCatalogItems = COSMETIC_COLLECTIONS.flatMap(collection => COSMETIC_S
   collectionTitle: collection.title,
   tier: collectionTier(collection),
   availability: 'free',
+  scope: 'user',
+  rarity: collectionTier(collection),
+  prices: [],
+  licenseKind: 'agpl_bundled',
+  renderSpec: { builtinCss: true },
 })));
 export const COSMETIC_CATALOG_ITEMS: readonly CatalogItem[] = [
   ...visualCatalogItems,
   ...JOIN_SOUNDS.map((id): CatalogItem => ({
     key: toCosmeticItemKey('sound', id), slot: 'sound', id, collectionTheme: null, collectionTitle: null, tier: 'standard', availability: 'free',
+    scope: 'user', rarity: 'standard', prices: [], licenseKind: 'agpl_bundled', renderSpec: { builtinCss: true },
   })),
 ];
 export const COSMETIC_CATALOG_BY_KEY: ReadonlyMap<CosmeticItemKey, CatalogItem> = new Map(
@@ -207,6 +262,11 @@ export const COSMETIC_CATALOG_COLLECTIONS: readonly CatalogCollection[] = COSMET
   title: collection.title,
   tier: collectionTier(collection),
   availability: 'free',
+  scope: 'user',
+  rarity: collectionTier(collection),
+  prices: [],
+  licenseKind: 'agpl_bundled',
+  renderSpec: { builtinCss: true },
   items: { ...collection.items },
   bundleItemKeys: COSMETIC_SLOTS.map(slot => toCosmeticItemKey(slot, collection.items[slot])),
   itemKeys: COSMETIC_SLOTS.map(slot => toCosmeticItemKey(slot, collection.items[slot])),
@@ -234,9 +294,8 @@ export function unownedRestrictedItems(
 ): CosmeticItemKey[] {
   return equippedItemKeys(cosmetics).filter(key => {
     const item = getCatalogItem(key);
-    if (!item) return false;
-    const availability = (typeof availabilityOverride === 'function' ? availabilityOverride(key) : availabilityOverride?.get(key)) ?? item.availability;
-    return availability === 'entitlement_only' && !ownedKeys.has(key);
+    const availability = (typeof availabilityOverride === 'function' ? availabilityOverride(key) : availabilityOverride?.get(key)) ?? item?.availability;
+    return (availability === 'entitlement_only' || availability === 'soft_currency') && !ownedKeys.has(key);
   });
 }
 
@@ -251,7 +310,7 @@ export function isPremiumCosmetic(slot: CosmeticSlot, id: unknown) {
 export function isCosmetics(value: unknown): value is Cosmetics {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   return Object.entries(value).every(([key, id]) => key === 'sound'
-    ? isJoinSound(id)
+    ? isSafeCosmeticId(id)
     : key === 'games'
       ? isGameCollection(id)
     : key === 'gameApps'
@@ -261,7 +320,7 @@ export function isCosmetics(value: unknown): value is Cosmetics {
     : Object.hasOwn(CARD_STYLE_CHECKS, key)
       // null clears that card field (see mergeCosmetics).
       ? id === null || CARD_STYLE_CHECKS[key as keyof typeof CARD_STYLE_CHECKS](id)
-      : Object.hasOwn(NEON_REVENANT, key) && cosmeticTheme(key as CosmeticSlot, id) !== undefined);
+      : Object.hasOwn(NEON_REVENANT, key) && isSafeCosmeticId(id));
 }
 
 function isTagRequest(value: unknown): boolean {
@@ -270,7 +329,7 @@ function isTagRequest(value: unknown): boolean {
   return typeof spaceId === 'string' && spaceId.length > 0 && spaceId.length <= 64;
 }
 
-/** Ignore unsupported peer items independently, retaining known slots. */
+/** Ignore malformed peer items independently, retaining safe IDs in known slots. */
 export function readCosmetics(raw: unknown): Cosmetics | null {
   if (typeof raw === 'string') {
     if (raw.length > 4096) return null;
@@ -278,8 +337,8 @@ export function readCosmetics(raw: unknown): Cosmetics | null {
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const record = raw as Record<string, unknown>;
-  const entries: [string, unknown][] = COSMETIC_SLOTS.filter(key => cosmeticTheme(key, record[key])).map(key => [key, record[key]]);
-  if (isJoinSound(record.sound)) entries.push(['sound', record.sound]);
+  const entries: [string, unknown][] = COSMETIC_SLOTS.filter(key => isSafeCosmeticId(record[key])).map(key => [key, record[key]]);
+  if (isSafeCosmeticId(record.sound)) entries.push(['sound', record.sound]);
   const tag = readWornSpaceTag(record.tag);
   if (tag) entries.push(['tag', tag]);
   entries.push(...Object.entries(readCardStyle(record)));

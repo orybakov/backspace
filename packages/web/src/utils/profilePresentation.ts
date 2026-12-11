@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
-import { cosmeticTheme, decodeProfileStyle, isPremiumCosmetic, readCardStyle, DEFAULT_PROFILE_STYLE, type User } from '@backspace/shared';
+import { decodeProfileStyle, readCardStyle, DEFAULT_PROFILE_STYLE, type User } from '@backspace/shared';
+import { COSMETIC_COLLECTIONS, cosmeticRenderIdentity, resolveCatalogItem, resolveCosmeticRenderIdentity, resolveCosmeticTheme, resolveIsCollector } from './shopCatalog';
 import { accessibleAccent, readableAccent } from '../platform/appearance';
 
 export const PROFILE_PALETTES = {
@@ -33,11 +34,25 @@ export function profilePresentation(user: Pick<User, 'profileStyle' | 'accentCol
   const cosmetics = user.cosmetics;
   // The own name effect is the later, explicit choice: it replaces a collection name item.
   const layers = (['effect', 'frame', 'name', 'plate'] as const).filter(slot => slot !== 'name' || !card.nameFx).flatMap(slot => {
-    const theme = cosmeticTheme(slot, cosmetics?.[slot]);
-    if (!theme) return [];
-    return [`cosmetic-${slot}`, `${theme}-${slot}`, ...(isPremiumCosmetic(slot, cosmetics?.[slot]) ? [`premium-${slot}`] : [])];
+    const item = resolveCatalogItem(slot, cosmetics?.[slot]);
+    const identity = cosmeticRenderIdentity(item);
+    if (!identity) return [];
+    const theme = resolveCosmeticTheme(slot, cosmetics?.[slot]);
+    // Keep legacy non-bundled theme markers, but never apply a built-in theme
+    // class to a custom item. Only the item identity selects custom artwork.
+    const legacyTheme = identity !== theme && theme && theme !== 'premium' && theme !== 'cosmetic'
+      && !COSMETIC_COLLECTIONS.some(c => c.theme === theme) ? theme : undefined;
+    const collector = resolveIsCollector(slot, cosmetics?.[slot]);
+    // Built-in collector artwork already includes all of the premium layers.
+    // Pack items choose the effect and backdrop render modes independently of rarity.
+    const premium = slot === 'effect'
+      ? (item?.renderSpec?.effectMode ? item.renderSpec.effectMode === 'particles' : item?.renderSpec?.builtinCss && collector)
+      : slot === 'plate'
+        ? (item?.renderSpec?.backdropMode ? item.renderSpec.backdropMode === 'full_card' : item?.renderSpec?.builtinCss && collector)
+        : collector;
+    return [`cosmetic-${slot}`, `${legacyTheme ?? identity}-${slot}`, ...(premium ? [`premium-${slot}`] : []), ...(legacyTheme ? [`${identity}-${slot}`] : [])];
   }).join(' ');
-  const collectionName = !card.nameFx && Boolean(cosmeticTheme('name', cosmetics?.name));
+  const collectionName = !card.nameFx && Boolean(resolveCosmeticRenderIdentity('name', cosmetics?.name));
   const nameClasses = [
     card.font ? `profile-font-${card.font}` : '',
     card.nameFx ? `profile-fx-${card.nameFx}` : '',
@@ -61,7 +76,7 @@ export function nameStyleProps(user: Pick<User, 'accentColor' | 'cosmetics'>, ro
   const fx = card.nameFx;
   const color = user.accentColor && /^#[\da-f]{6}$/i.test(user.accentColor) ? user.accentColor : '#b4a6ff';
   return {
-    'data-cosmetic-name': roleStyle || fx ? undefined : user.cosmetics?.name,
+    'data-cosmetic-name': roleStyle || fx || !resolveCatalogItem('name', user.cosmetics?.name) ? undefined : user.cosmetics?.name,
     'data-name-font': card.font,
     'data-name-fx': fx,
     style: fx ? { '--profile-accent': rgb(readableAccent(color)) } as CSSProperties : roleStyle,

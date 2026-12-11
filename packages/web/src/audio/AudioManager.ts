@@ -2,6 +2,13 @@ import { RnnoiseWorkletNode, loadRnnoise } from '@sapphi-red/web-noise-suppresso
 import rnnoiseWorkletPath from '@sapphi-red/web-noise-suppressor/rnnoiseWorklet.js?url';
 import rnnoiseWasmPath from '@sapphi-red/web-noise-suppressor/rnnoise.wasm?url';
 import rnnoiseWasmSimdPath from '@sapphi-red/web-noise-suppressor/rnnoise_simd.wasm?url';
+import { isJoinSound, isSafeCosmeticId, isCosmeticAssetUrl } from '@backspace/shared';
+
+const DEFAULT_JOIN_SOUND_URL = '/sounds/user_join.ogg';
+const BUILTIN_AUDIO_URL_PATTERN = /^\/sounds\/[a-z0-9_-]+\.ogg$/i;
+type SoundOptions = { loop?: boolean; volume?: number; url?: string };
+
+const isCosmeticAudioUrl = (url: unknown): url is string => isCosmeticAssetUrl(url, 'audio');
 
 export class AudioManager {
   private static instance: AudioManager | null = null;
@@ -163,29 +170,71 @@ export class AudioManager {
     }
   }
 
-  async loadSound(name: string): Promise<AudioBuffer | null> {
-    if (this.soundBuffers.has(name)) {
-      return this.soundBuffers.get(name)!;
-    }
-
-    if (!this.ctx) this.initContext();
-    
+  private async joinSoundUrl(soundId: string): Promise<string> {
+    if (!isSafeCosmeticId(soundId)) return DEFAULT_JOIN_SOUND_URL;
     try {
-      const response = await fetch(`/sounds/${name}.ogg`);
-      if (!response.ok) throw new Error(`Failed to load sound: ${name}`);
+      // Resolve on every request: the catalog can change during an active call.
+      // Lazy import keeps catalog/store initialization out of the audio graph.
+      const { resolveJoinSoundUrl } = await import('../utils/shopCatalog');
+      const url = resolveJoinSoundUrl(soundId);
+      if (url === DEFAULT_JOIN_SOUND_URL ||
+          (isJoinSound(soundId) && url === `/sounds/join_${soundId}.ogg`) ||
+          isCosmeticAudioUrl(url)) {
+        return url;
+      }
+    } catch (err) {
+      console.warn('[AudioManager] Failed to resolve join sound:', err);
+    }
+    return DEFAULT_JOIN_SOUND_URL;
+  }
+
+  private async loadSoundUrl(url: string): Promise<AudioBuffer | null> {
+    // Key by the actual asset URL, not the cosmetic ID. A late fetch of an old
+    // catalog asset cannot overwrite a newer asset's decoded buffer.
+    const cached = this.soundBuffers.get(url);
+    if (cached) return cached;
+
+    try {
+      if (!this.ctx) this.initContext();
+      const response = isCosmeticAudioUrl(url)
+        ? await fetch(url, { redirect: 'error' })
+        : await fetch(url);
+      if (!response.ok) throw new Error(`Failed to load sound: ${url}`);
       const arrayBuffer = await response.arrayBuffer();
       const audioBuffer = await this.ctx!.decodeAudioData(arrayBuffer);
-      this.soundBuffers.set(name, audioBuffer);
+      this.soundBuffers.set(url, audioBuffer);
       return audioBuffer;
     } catch (err) {
-      console.error(`[AudioManager] Error loading sound ${name}:`, err);
+      console.error(`[AudioManager] Error loading sound ${url}:`, err);
       return null;
     }
   }
 
-  async playSound(name: string, options: { loop?: boolean; volume?: number } = {}): Promise<AudioBufferSourceNode | null> {
+  async loadSound(name: string, customUrl?: string): Promise<AudioBuffer | null> {
+    const safeUrl = typeof customUrl === 'string' && (BUILTIN_AUDIO_URL_PATTERN.test(customUrl) || isCosmeticAudioUrl(customUrl)) ? customUrl : undefined;
+    if (!name.startsWith('join_')) return this.loadSoundUrl(safeUrl ?? `/sounds/${name}.ogg`);
+
+    const url = safeUrl ?? await this.joinSoundUrl(name.slice('join_'.length));
+    const buffer = await this.loadSoundUrl(url);
+    if (buffer || url === DEFAULT_JOIN_SOUND_URL) return buffer;
+    // Cache only successful decodes under their own URLs. Don't associate the
+    // fallback with the requested asset: a transient fetch/decode error can heal.
+    return this.loadSoundUrl(DEFAULT_JOIN_SOUND_URL);
+  }
+
+  async playSound(name: string, options: SoundOptions = {}): Promise<AudioBufferSourceNode | null> {
+    try {
+      return await this.playSoundInternal(name, options);
+    } catch (err) {
+      if (!name.startsWith('join_')) throw err;
+      console.warn('[AudioManager] Failed to play join sound:', err);
+      return null;
+    }
+  }
+
+  private async playSoundInternal(name: string, options: SoundOptions): Promise<AudioBufferSourceNode | null> {
     await this.resumeContext();
-    const buffer = await this.loadSound(name);
+    const buffer = await this.loadSound(name, options.url);
     if (!buffer || !this.ctx) return null;
 
     const source = this.ctx.createBufferSource();

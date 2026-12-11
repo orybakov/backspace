@@ -292,6 +292,7 @@ export const ERROR_CODES = [
   // Cosmetic shop
   'cosmetic_not_owned',
   'cosmetic_claim_not_free',
+  'cosmetic_pack_invalid',
 
 ] as const;
 

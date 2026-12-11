@@ -2,6 +2,7 @@
   "cosmetics_invalid": "Unknown item or cosmetic slot.",
   "cosmetic_not_owned": "You do not own this cosmetic item.",
   "cosmetic_claim_not_free": "This cosmetic item cannot be claimed for free.",
+  "cosmetic_pack_invalid": "Invalid cosmetic pack.",
   "profile_style_invalid": "This profile style is not supported. Choose an available preset.",
   "generic": "Something went wrong.",
   "not_found": "That could not be found.",

@@ -9,6 +9,7 @@
     "title": "Cosmetics Shop",
     "collector": "Collector series",
     "free": "Free",
+    "exclusive": "Exclusive",
     "progress": "{{owned}}/{{total}}",
     "equipSet": "Owned · Equip set",
     "claimSet": "Claim entire set",

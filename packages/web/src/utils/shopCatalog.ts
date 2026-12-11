@@ -1,8 +1,10 @@
 import {
-  COSMETIC_COLLECTIONS, COSMETIC_CATALOG_ITEMS, COSMETIC_CATALOG_COLLECTIONS,
+  COSMETIC_COLLECTIONS, COSMETIC_CATALOG_ITEMS, COSMETIC_CATALOG_COLLECTIONS, COSMETIC_CATALOG_BY_KEY,
   COSMETIC_SLOTS, JOIN_SOUNDS, toCosmeticItemKey, equippedItemKeys, readCosmetics,
-  type CatalogSlot, type CosmeticSlot, type CatalogItem, type CatalogCollectionEntry, type CosmeticsUpdate,
+  isSafeCosmeticId, isCosmeticAssetUrl, type CatalogSlot, type CosmeticSlot, type CatalogItem, type CatalogItemEntry, type CatalogCollectionEntry, type CosmeticsUpdate,
 } from '@backspace/shared';
+import type { TFunction } from 'i18next';
+import { useShopStore } from '../stores/shopStore';
 
 export {
   COSMETIC_COLLECTIONS, COSMETIC_CATALOG_ITEMS, COSMETIC_CATALOG_COLLECTIONS,
@@ -11,7 +13,7 @@ export {
 
 export type ShopCategoryFilter = 'all' | CosmeticSlot | 'sound';
 
-type CollectionPalette = { accent: string; gradient: string };
+type CollectionPalette = { accent: string; gradient: string; voiceRgb?: string };
 
 function palette(accent: string, from: string, to: string): CollectionPalette {
   return { accent, gradient: `linear-gradient(135deg, ${from}, ${to})` };
@@ -43,6 +45,76 @@ export function formatCatalogItemTitle(id: string): string {
   return id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
 }
 
+export function resolveCatalogItem(slot: CatalogSlot, id: unknown): CatalogItemEntry | undefined {
+  if (!isSafeCosmeticId(id)) return undefined;
+  const key = toCosmeticItemKey(slot, id);
+  const { items, archivedItems } = useShopStore.getState();
+  return items.find(item => item.key === key && item.scope !== 'space')
+    ?? archivedItems.find(item => item.key === key && item.scope !== 'space')
+    ?? COSMETIC_CATALOG_ITEMS.find(item => item.key === key);
+}
+
+export function resolveCosmeticTheme(slot: CosmeticSlot, id: unknown): string | undefined {
+  const theme = resolveCatalogItem(slot, id)?.collectionTheme;
+  return isSafeCosmeticId(theme) ? theme : undefined;
+}
+
+/** Render identity is distinct from collection membership (used for voice/palette). */
+export function cosmeticRenderIdentity(item: CatalogItemEntry | undefined): string | undefined {
+  if (!item || item.scope === 'space' || !COSMETIC_SLOTS.some(slot => slot === item.slot)
+    || !isSafeCosmeticId(item.id) || item.key !== toCosmeticItemKey(item.slot, item.id)) return undefined;
+  const builtin = COSMETIC_CATALOG_BY_KEY.get(item.key);
+  if (builtin || item.renderSpec?.builtinCss) {
+    const theme = builtin?.collectionTheme ?? item.collectionTheme;
+    return isSafeCosmeticId(theme) ? theme : undefined;
+  }
+  // ':' cannot occur in a collection theme. The CSS uses quoted attribute selectors.
+  return `item:${item.id}`;
+}
+
+export function resolveCosmeticRenderIdentity(slot: CosmeticSlot, id: unknown): string | undefined {
+  return cosmeticRenderIdentity(resolveCatalogItem(slot, id));
+}
+
+export function resolveIsCollector(slot: CatalogSlot, id: unknown): boolean {
+  const item = resolveCatalogItem(slot, id);
+  return item?.tier === 'collector' || item?.rarity === 'collector' || item?.rarity === 'legendary'
+    || item?.renderSpec?.backdropMode === 'full_card' || item?.renderSpec?.effectMode === 'particles';
+}
+
+export function resolveCollectionPalette(theme: string | null | undefined): CollectionPalette | undefined {
+  if (!isSafeCosmeticId(theme)) return undefined;
+  const { collections, archivedCollections } = useShopStore.getState();
+  const tokens = (collections.find(collection => collection.theme === theme && collection.scope !== 'space')
+    ?? archivedCollections.find(collection => collection.theme === theme && collection.scope !== 'space'))?.palette;
+  const hex = /^#[0-9a-f]{6}$/i;
+  if (tokens && hex.test(tokens.accent) && hex.test(tokens.gradientFrom) && hex.test(tokens.gradientTo)) {
+    return {
+      ...palette(tokens.accent, tokens.gradientFrom, tokens.gradientTo),
+      ...(/^\d{1,3} \d{1,3} \d{1,3}$/.test(tokens.voiceRgb) && tokens.voiceRgb.split(' ').every(n => Number(n) <= 255) ? { voiceRgb: tokens.voiceRgb } : {}),
+    };
+  }
+  return Object.hasOwn(COLLECTION_PALETTES, theme) ? COLLECTION_PALETTES[theme as keyof typeof COLLECTION_PALETTES] : undefined;
+}
+
+export function formatCatalogItemDisplayTitle(item: Pick<CatalogItemEntry, 'id' | 'slot' | 'title' | 'i18n' | 'renderSpec'>, t: TFunction<'settings'>, lang?: string): string {
+  if (item.slot === 'sound' && (item.renderSpec?.builtinCss || (!item.renderSpec && JOIN_SOUNDS.some(id => id === item.id)))) {
+    return t(`collectibles.joinSound.${item.id}`, { defaultValue: formatCatalogItemTitle(item.id) });
+  }
+  return (lang && (item.i18n?.[lang]?.title || item.i18n?.[lang.split('-')[0] ?? '']?.title)) || item.title || formatCatalogItemTitle(item.id);
+}
+
+export function isCatalogImageUrl(url: unknown): url is string {
+  return isCosmeticAssetUrl(url, 'image');
+}
+
+export function resolveJoinSoundUrl(soundId: unknown): string {
+  const item = resolveCatalogItem('sound', soundId);
+  if (isCosmeticAssetUrl(item?.renderSpec?.audioUrl, 'audio')) return item.renderSpec.audioUrl;
+  if (item && JOIN_SOUNDS.some(id => id === item.id)) return `/sounds/join_${item.id}.ogg`;
+  return '/sounds/user_join.ogg';
+}
+
 interface CatalogFilters {
   items: readonly CatalogItem[];
   category: ShopCategoryFilter;
@@ -58,7 +130,7 @@ export function filterCatalogItems({ items, category, collectionTheme, query, ow
     (category === 'all' || item.slot === category) &&
     (!collectionTheme || collectionTheme === 'all' || item.collectionTheme === collectionTheme) &&
     (!onlyOwned || ownedSet.has(item.key)) &&
-    (!search || [item.id, formatCatalogItemTitle(item.id), item.collectionTitle, item.collectionTheme, item.slot]
+    (!search || [item.id, formatCatalogItemTitle(item.id), item.title, ...Object.values(item.i18n ?? {}).map(entry => entry.title), item.collectionTitle, item.collectionTheme, item.slot]
       .some(value => value?.toLowerCase().includes(search))),
   );
 }

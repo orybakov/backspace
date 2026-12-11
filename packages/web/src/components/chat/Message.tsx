@@ -1,3 +1,4 @@
+import { useShopStore } from '../../stores/shopStore';
 import { aliasName } from '../../utils/contactAlias';
 import { useContactAliasStore } from '../../stores/contactAliasStore';
 import { SpaceTagChip } from '../ui/SpaceTagChip';
@@ -99,6 +100,7 @@ function PersonName({ name, person, className, style, styled }: {
   /** The author's own name font and effect, as on their profile card. */
   styled?: Pick<User, 'accentColor' | 'cosmetics'>;
 }) {
+  useShopStore(s => s.items);
   const props = styled ? nameStyleProps(styled, style) : null;
   const own = props && (props['data-name-font'] || props['data-name-fx']) ? props : null;
   return (
