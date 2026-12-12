@@ -15,7 +15,6 @@ import { Avatar } from '../ui/Avatar';
 import { MemberListToggleButton } from '../layout/MemberListToggleButton';
 import { LoadingSpinner } from '../ui/LoadingSpinner';
 import { getAvatarGradient } from '../../utils/gradients';
-import { defaultAvatarFor } from '../../utils/defaultAvatars';
 import { Mascot } from '../ui/Mascot';
 import { useActivityStore, activitiesFor } from '../../stores/activityStore';
 import { ActivityCard, hasRichActivity, getActivityAccentClass } from '../ui/ActivityCard';
@@ -696,9 +695,6 @@ function UserDiscoverCard({
     ? (() => { try { return new URL(user._instanceOrigin).host; } catch { return user._instanceOrigin; } })()
     : null;
 
-  const avatarUrl = user.avatar
-    ? (user.avatar.startsWith('http') || user.avatar.startsWith('/') ? user.avatar : `/api/uploads/${user.avatar}`)
-    : defaultAvatarFor(user.homeUserId ?? user.id);
   const bannerUrl = user.banner
     ? (user.banner.startsWith('http') || user.banner.startsWith('/') ? user.banner : `/api/uploads/${user.banner}`)
     : null;
@@ -794,20 +790,8 @@ function UserDiscoverCard({
       {/* Overlapping avatar */}
       <div className="relative px-4 -mt-7 z-10">
         <button onClick={handleOpenProfile} className="block">
-          {avatarUrl ? (
-            <img
-              src={avatarUrl}
-              alt={displayName}
-              className="w-12 h-12 rounded-full object-cover ring-[3px] ring-surface-channel shadow-lg"
-            />
-          ) : (
-            <div
-              className="w-12 h-12 rounded-full ring-[3px] ring-surface-channel shadow-lg flex items-center justify-center text-lg font-bold text-white/90"
-              style={{ background: gradient.gradient }}
-            >
-              {displayName.charAt(0).toUpperCase()}
-            </div>
-          )}
+          <Avatar src={user.avatar} name={displayName} size={48} userId={user.homeUserId ?? user.id}
+            avatarColor={user.avatarColor} className="rounded-full align-top ring-[3px] ring-surface-channel shadow-lg" />
         </button>
       </div>
 

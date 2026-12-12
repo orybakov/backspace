@@ -65,7 +65,7 @@ vi.mock('../../../stores/transferStore', () => ({
 // stub it so this isolated render doesn't load the real store's audio import chain.
 vi.mock('../../../stores/spaceStore', () => ({
   useSpaceStore: Object.assign(
-    (selector: (s: unknown) => unknown) => selector({}),
+    (selector: (s: unknown) => unknown) => selector({ spaces: [] }),
     { getState: () => ({ reloadDmsForOrigin: vi.fn().mockResolvedValue(undefined) }), setState: vi.fn(), subscribe: vi.fn() },
   ),
 }));

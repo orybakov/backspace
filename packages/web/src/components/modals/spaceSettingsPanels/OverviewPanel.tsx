@@ -2,8 +2,8 @@ import { SpaceTagChip } from '../../ui/SpaceTagChip';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { ImageCropModal } from '../../ui/ImageCropModal';
+import { Avatar } from '../../ui/Avatar';
 import { getSpaceGradient, SPACE_GRADIENT_MAP } from '../../../utils/gradients';
-import { defaultAvatarFor } from '../../../utils/defaultAvatars';
 import { SPACE_TAG_BADGES, SPACE_TAG_COLORS, readSpaceTag, AVATAR_COLORS } from '@backspace/shared';
 import type { SpaceTag, AvatarColor } from '@backspace/shared';
 import { useSpaceStore } from '../../../stores/spaceStore';
@@ -555,24 +555,16 @@ export function OverviewPanel({ spaceId }: OverviewPanelProps) {
                           <p className="text-xs text-txt-tertiary text-center py-3">{t('common:labels.noMembersFound')}</p>
                         ) : (
                           transferCandidates.map((member) => {
-                            const avatarUrl = member.user.avatar
-                              ? (member.user.avatar.startsWith('http') || member.user.avatar.startsWith('/') ? member.user.avatar : `/api/uploads/${member.user.avatar}`)
-                              : defaultAvatarFor(member.user.homeUserId ?? member.userId);
                             return (
                               <button
                                 key={member.userId}
                                 onClick={() => setTransferTargetId(member.userId)}
                                 className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-white/[0.06] transition-colors"
                               >
-                                <div className="w-7 h-7 rounded-full bg-surface-input flex-shrink-0 overflow-hidden flex items-center justify-center">
-                                  {avatarUrl ? (
-                                    <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
-                                  ) : (
-                                    <span className="text-[10px] font-bold text-txt-secondary">
-                                      {(member.user.displayName || member.user.username).charAt(0).toUpperCase()}
-                                    </span>
-                                  )}
-                                </div>
+                                <span aria-hidden="true" className="flex">
+                                  <Avatar src={member.user.avatar} name={member.user.displayName || member.user.username}
+                                    size={28} userId={member.user.homeUserId ?? member.userId} avatarColor={member.user.avatarColor} />
+                                </span>
                                 <div className="flex flex-col items-start min-w-0">
                                   <span className="text-sm text-txt-primary truncate max-w-full">
                                     {member.user.displayName || member.user.username}

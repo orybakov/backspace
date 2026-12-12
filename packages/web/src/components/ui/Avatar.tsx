@@ -5,7 +5,8 @@ import type { User, ProfileStyle } from '@backspace/shared';
 import { useShopStore } from '../../stores/shopStore';
 import { resolveCosmeticRenderIdentity } from '../../utils/shopCatalog';
 import { getAvatarGradient, getSpaceGradient } from '../../utils/gradients';
-import { defaultAvatarFor } from '../../utils/defaultAvatars';
+import { SHWIFT_GLYPH } from '../brand/geometry';
+import { defaultSilhouette } from '../../utils/defaultSilhouette';
 
 interface AvatarProps {
   src?: string | null;
@@ -20,9 +21,7 @@ interface AvatarProps {
   avatarColor?: string | null;
   profileFrame?: ProfileStyle['frame'];
   /**
-   * Which gradient family the initials fallback is painted from. A space's
-   * icon is `space`, so it matches the space sidebar and every other space
-   * icon (`getSpaceGradient`); people use `user`, the default.
+   * Spaces keep their letter and space gradient; known users get a silhouette.
    */
   palette?: 'user' | 'space';
 }
@@ -76,12 +75,10 @@ function motionAllowed(): boolean {
  * Animated avatars rest on a captured first frame; the GIF itself is only mounted
  * while the pointer is over it and motion is allowed, so idle lists decode nothing.
  */
-function AnimatedPicture({ src, name }: { src: string; name: string }) {
+function AnimatedPicture({ src, name, onError }: { src: string; name: string; onError: () => void }) {
   const still = React.useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = React.useState(false);
-  const [failed, setFailed] = React.useState(false);
   const [playing, setPlaying] = React.useState(false);
-  if (failed) return null;
   const showLive = !ready || playing;
   return (
     <span className="avatar-anim relative block w-full h-full rounded-full overflow-hidden"
@@ -105,25 +102,41 @@ function AnimatedPicture({ src, name }: { src: string; name: string }) {
             ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, canvas.width, canvas.height);
             setReady(true);
           }}
-          onError={(e) => {
-            const fallback = e.currentTarget.closest('[data-avatar]')?.querySelector('.avatar-fallback') as HTMLElement | null;
-            if (fallback) fallback.style.display = 'flex';
-            setFailed(true);
-          }}
+          onError={onError}
         />
       )}
     </span>
   );
 }
 
+// Keyed by src so a failed upload cannot hide its replacement.
+function Picture({ src, name, children }: React.PropsWithChildren<{ src: string; name: string }>) {
+  const [failed, setFailed] = React.useState(false);
+  if (failed) return children;
+  const url = /^(https?:|blob:|data:|\/)/i.test(src) ? src : `/api/uploads/${src}`;
+  const onError = () => setFailed(true);
+  return /\.gif(?:$|\?)/i.test(src)
+    ? <AnimatedPicture src={url} name={name} onError={onError} />
+    : <img src={url} alt={name} loading="lazy" className="w-full h-full rounded-full object-cover" onError={onError} />;
+}
+
 export function Avatar({ src, name, size = 40, status, className = '', onClick, user, userId, ring, avatarColor, profileFrame, palette = 'user' }: AvatarProps) {
   const ornament = useShopStore(() => resolveCosmeticRenderIdentity('avatar', user?.cosmetics?.avatar));
-  const initials = name.charAt(0).toUpperCase();
-  const fontPx = Math.round(size * 0.4);
-  const gradient = palette === 'space'
+  const accountId = user?.homeUserId ?? userId ?? user?.id;
+  const silhouette = palette === 'user' && accountId ? defaultSilhouette(accountId) : null;
+  const background = silhouette?.background ?? (palette === 'space'
     ? getSpaceGradient(userId, name, avatarColor)
-    : getAvatarGradient(userId ?? user?.homeUserId ?? user?.id, name, avatarColor ?? user?.avatarColor);
-  const defaultPicture = palette === 'user' ? defaultAvatarFor(userId ?? user?.homeUserId ?? user?.id) : null;
+    : getAvatarGradient(accountId, name, avatarColor ?? user?.avatarColor)).gradient;
+  const fallback = (
+    <div className="avatar-fallback w-full h-full rounded-full flex items-center justify-center font-bold text-white"
+      style={{ background, fontSize: Math.round(size * 0.4) }}>
+      {silhouette ? (
+        <svg role="img" aria-label={name} width="100%" height="100%" viewBox="-10 -40 304 304">
+          <path d={SHWIFT_GLYPH} fill={silhouette.ink} />
+        </svg>
+      ) : name.charAt(0).toUpperCase()}
+    </div>
+  );
 
   const ringWidth = ring?.width ?? 0;
   const outerSize = size + ringWidth * 2;
@@ -156,32 +169,7 @@ export function Avatar({ src, name, size = 40, status, className = '', onClick, 
           ...maskStyle,
         }}
       >
-        {src && /\.gif(?:$|\?)/i.test(src) ? (
-          <AnimatedPicture key={src} src={(src.startsWith('http') || src.startsWith('/')) ? src : `/api/uploads/${src}`} name={name} />
-        ) : src ? (
-          <img
-            src={(src.startsWith('http') || src.startsWith('blob:') || src.startsWith('data:') || src.startsWith('/'))
-              ? src : `/api/uploads/${src}`}
-            alt={name}
-            loading="lazy"
-            className="w-full h-full rounded-full object-cover"
-            onError={(e) => {
-              (e.target as HTMLImageElement).style.display = 'none';
-              const parent = (e.target as HTMLImageElement).parentElement;
-              if (parent) {
-                const fallback = parent.querySelector('.avatar-fallback') as HTMLElement;
-                if (fallback) fallback.style.display = 'flex';
-              }
-            }}
-          />
-        ) : null}
-        <div
-          className={`avatar-fallback w-full h-full rounded-full flex items-center justify-center font-bold text-white ${src ? 'hidden' : 'flex'}`}
-          data-default-avatar={defaultPicture ? '' : undefined}
-          style={{ background: defaultPicture ? `center / cover no-repeat url("${defaultPicture}"), ${gradient.gradient}` : gradient.gradient, fontSize: fontPx, ...(src ? { display: 'none' } : {}) }}
-        >
-          {defaultPicture ? null : initials}
-        </div>
+        {src ? <Picture key={src} src={src} name={name}>{fallback}</Picture> : fallback}
       </div>
       {profileFrame && profileFrame !== 'none' && (
         <span aria-hidden="true" className={`profile-avatar-frame profile-frame-${profileFrame}`} style={maskStyle} />

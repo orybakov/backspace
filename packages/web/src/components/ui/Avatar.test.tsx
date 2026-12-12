@@ -1,12 +1,14 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { User } from '@backspace/shared';
 
 import { Avatar } from './Avatar';
 import { getAvatarGradient, getSpaceGradient } from '../../utils/gradients';
 import { useUIStore } from '../../stores/uiStore';
-import { DEFAULT_AVATARS, defaultAvatarFor } from '../../utils/defaultAvatars';
+import { DEFAULT_AVATARS } from '../../utils/defaultAvatars';
+import { SHWIFT_GLYPH } from '../brand/geometry';
+import { defaultSilhouette } from '../../utils/defaultSilhouette';
 
 function makeUser(): User {
   return {
@@ -97,22 +99,40 @@ describe('Avatar palette (#328)', () => {
 });
 
 describe('Avatar default picture', () => {
-  it('gives a person without an upload a built-in picture chosen by their id', () => {
-    const { container } = render(<Avatar src={null} name="Ada" userId="u-1" />);
-    const fallback = container.querySelector<HTMLElement>('.avatar-fallback')!;
-    expect(fallback.hasAttribute('data-default-avatar')).toBe(true);
-    expect(fallback.style.background).toContain(defaultAvatarFor('u-1')!);
-    expect(container.textContent).toBe('');
+  it('keeps the same silhouette across names, sizes and replica ids', () => {
+    const { container, rerender, getByRole } = render(<Avatar src={null} name="Ada" userId="u-1" />);
+    const path = getByRole('img', { name: 'Ada' }).querySelector('path')!;
+    expect(path.getAttribute('d')).toBe(SHWIFT_GLYPH);
+    const ink = path.getAttribute('fill');
+    const background = fallbackBackground(container);
+    expect(background).toBe(asRendered(defaultSilhouette('u-1').background));
+    rerender(<Avatar name="Ада" size={24} userId="replica" user={{ ...makeUser(), id: 'replica', homeUserId: 'u-1' }} />);
+    expect(getByRole('img', { name: 'Ада' }).querySelector('path')?.getAttribute('fill')).toBe(ink);
+    expect(fallbackBackground(container)).toBe(background);
   });
 
-  it('picks the same picture for the same id every time', () => {
-    expect(defaultAvatarFor('u-1')).toBe(defaultAvatarFor('u-1'));
+  it('makes all 64 distinct pairs reachable for account ids', () => {
+    const variants = Array.from({ length: 2048 }, (_, id) => defaultSilhouette(String(id)));
+    expect(new Set(variants.map(({ background }) => background)).size).toBe(16);
+    expect(new Set(variants.map(({ background, ink }) => background + ink)).size).toBe(64);
+  });
+
+  it.each(['missing.webp', 'missing.gif'])('shows a replacement upload after %s failed', (src) => {
+    const { container, rerender } = render(<Avatar name="Швик" userId="u-1" src={src} />);
+    expect(container.querySelector('.avatar-fallback')).toBeNull();
+    fireEvent.error(container.querySelector('img')!);
+    expect(container.querySelector('.avatar-fallback svg')).not.toBeNull();
+    rerender(<Avatar name="Швик" userId="u-1" src="chosen.webp" />);
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('/api/uploads/chosen.webp');
+    expect(container.querySelector('.avatar-fallback')).toBeNull();
+  });
+
+  it('keeps the built-in collection available for manual selection', () => {
     expect(DEFAULT_AVATARS.length).toBe(48);
   });
 
   it('leaves space icons with their letter', () => {
     const { container } = render(<Avatar src={null} name="Tidepool" palette="space" userId="space-7" />);
-    expect(container.querySelector('[data-default-avatar]')).toBeNull();
     expect(container.textContent).toBe('T');
   });
 });
