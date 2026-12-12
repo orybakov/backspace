@@ -30,7 +30,8 @@
     "gen-social-preview": "node scripts/gen-social-preview.mjs",
     "bump": "node scripts/bump-version.mjs",
     "bump:shwift": "node scripts/bump-shwift-version.mjs",
-    "release:announce": "node scripts/announce-shwift-release.mjs"
+    "release:announce": "node scripts/announce-shwift-release.mjs",
+    "deploy:prod": "python3 -B scripts/deploy/production.py"
   },
   "devDependencies": {
     "eslint": "^10.15.0",
