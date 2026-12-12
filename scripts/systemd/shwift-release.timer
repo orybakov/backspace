@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch Shwift production for a stable new release
+
+[Timer]
+OnStartupSec=1min
+OnUnitInactiveSec=2min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

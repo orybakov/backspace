@@ -12,7 +12,7 @@ try {
     writeFileSync(join(root, notes), 'Что нового в Shwift HQ?\n\nКак попробовать: …\n\nНашли баг? Пишите в 🐛・баг-репорты. Есть идея? В 💡・предложения.\n', { flag: 'wx' });
   } catch (error) { if (error.code !== 'EEXIST') throw error; }
   writeShwiftVersion(root, version);
-  console.log(`Shwift ${version}. Заполните ${notes}, выложите релиз и проверьте pnpm release:announce --dry-run перед --apply.`);
+  console.log(`Shwift ${version}. Заполните ${notes}. Для автопубликации добавьте первой строкой <!-- shwik:publish -->, проверьте pnpm release:announce --dry-run и закоммитьте до выкладки.`);
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
