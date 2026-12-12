@@ -801,9 +801,10 @@ export function SpaceSidebar() {
 
   const handleShopClick = () => {
     markShopSeen();
+    if (location.pathname === '/shop') return;
     setCurrentSpace(null);
     setCurrentChannel(null);
-    navigate('/shop');
+    navigate('/shop', { state: { shopShortcut: true } });
   };
 
   // ─── DnD handlers ──────────────────────────────────────────────────────
@@ -1102,21 +1103,8 @@ export function SpaceSidebar() {
     }
   }, [openFolderId, resolvedLayout]);
 
-  return (
-    <nav data-pip-obstacle="left" className="visual-space-rail w-[72px] bg-surface-base flex flex-col items-center py-3 overflow-y-auto flex-shrink-0 no-scrollbar select-none desktop:fixed desktop:inset-y-0 desktop:left-0 desktop:z-[100] desktop:glass-strip" style={{ paddingBottom: floatingPanelHeight + 24, ...(isElectron() ? { top: 'var(--titlebar-inset)' } : {}) }} onDragOver={(e) => { if (dragState) e.preventDefault(); }} onDrop={handleDrop}>
-      <SidebarItem
-        id="@me"
-        name={t('spaces:sidebar.directMessages')}
-        // The Backspace page is reached from the DM sidebar, so `@me` stays
-        // lit there; `showDms` alone is only set on the `@me` route.
-        active={showDms || ['backspace'].includes(activeHomeNavItem(location.pathname, currentChannelId) ?? '')}
-        onClick={handleDmClick}
-        type="dm"
-        hasUnread={hasDmUnread}
-      />
-
-      <div className="w-8 h-[2px] bg-white/[0.06] rounded-full mb-1.5 shrink-0" />
-
+  const spaceList = (
+    <div className="flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto no-scrollbar">
       {/* Unified space list (ordered by user layout) */}
       {resolvedLayout.map((item) => {
         if (item.type === 'space') {
@@ -1267,16 +1255,6 @@ export function SpaceSidebar() {
         actionType="explore"
       />
 
-      <SidebarItem
-        id="shop"
-        name={t('spaces:sidebar.dmList.shop')}
-        active={location.pathname === '/shop'}
-        onClick={handleShopClick}
-        type="action"
-        actionType="shop"
-        isNew={shopIsNew}
-      />
-
       {!isElectron() && hasDesktopBuild(navigator) && (
         <SidebarItem
           id="download-app"
@@ -1288,6 +1266,31 @@ export function SpaceSidebar() {
           isNew={downloadIsNew}
         />
       )}
+
+    </div>
+  );
+
+  return (
+    <nav data-pip-obstacle="left" className="visual-space-rail w-[72px] bg-surface-base flex flex-col items-center py-3 flex-shrink-0 select-none desktop:fixed desktop:inset-y-0 desktop:left-0 desktop:z-[100] desktop:glass-strip" style={{ paddingBottom: floatingPanelHeight + 24, ...(isElectron() ? { top: 'var(--titlebar-inset)' } : {}) }} onDragOver={(e) => { if (dragState) e.preventDefault(); }} onDrop={handleDrop}>
+      <SidebarItem
+        id="@me"
+        name={t('spaces:sidebar.directMessages')}
+        active={showDms || activeHomeNavItem(location.pathname, currentChannelId) === 'backspace'}
+        onClick={handleDmClick}
+        type="dm"
+        hasUnread={hasDmUnread}
+      />
+      <SidebarItem
+        id="shop"
+        name={t('spaces:sidebar.dmList.shop')}
+        active={location.pathname === '/shop'}
+        onClick={handleShopClick}
+        type="action"
+        actionType="shop"
+        isNew={shopIsNew}
+      />
+      <div className="w-8 h-[2px] bg-white/[0.06] rounded-full mb-1.5 shrink-0" />
+      {spaceList}
 
       {transferModalSpaceId && (
         <TransferOwnershipModal

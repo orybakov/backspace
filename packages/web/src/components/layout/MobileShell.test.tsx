@@ -23,6 +23,7 @@ import { __resetHomeInstanceInfoForTests } from '../../hooks/useHomeInstanceInfo
 import { MobileShell, mobileScreenMap } from './MobileShell';
 
 vi.mock('../../hooks/useVisualViewportInset');
+vi.mock('../shop/ShopPage', () => ({ ShopPage: () => null }));
 vi.mock('./MobileVoiceFullScreen', () => ({ MobileVoiceFullScreen: () => null }));
 vi.mock('./MobileMembersScreen', () => ({ MobileMembersScreen: () => null }));
 vi.mock('./MobileChatScreen', () => ({
@@ -97,6 +98,58 @@ const closeTop = () => useUIStore.getState().popMobileScreen();
 const currentRoute = () => screen.getByLabelText('Current route');
 
 describe('MobileShell navigation and viewport', () => {
+  it('returns to the space selected in the strip rather than the old URL', async () => {
+    const previous = useSpaceStore.getState();
+    window.history.replaceState({ idx: 0, key: 'space-origin' }, '', '/channels/old');
+    useSpaceStore.setState({ currentSpaceId: 'selected', loadSpaceDetail: vi.fn() });
+    try {
+      render(<BrowserRouter><MobileShell /><RouteStatus /></BrowserRouter>);
+      fireEvent.click(screen.getByRole('button', { name: 'Shop' }));
+      act(closeTop);
+      await waitFor(() => expect(currentRoute()).toHaveTextContent('POP: /channels/selected'));
+      expect(stackScreens()).toEqual([]);
+    } finally {
+      cleanup();
+      useSpaceStore.setState(previous);
+    }
+  });
+
+  it('recovers the DMs tab after reloading the shop without any in-memory origin snapshot', async () => {
+    window.history.replaceState({ idx: 0, key: 'before-reload', shopReturnTab: 'dms' }, '', '/channels/@me');
+    window.history.pushState({ idx: 1, key: 'reloaded-shop', usr: { shopShortcut: true } }, '', '/shop');
+    render(<BrowserRouter><MobileShell /><RouteStatus /></BrowserRouter>);
+    act(closeTop);
+    await waitFor(() => expect(currentRoute()).toHaveTextContent('POP: /channels/@me'));
+    expect(useUIStore.getState().mobileScreen).toBe('dms');
+    expect(stackScreens()).toEqual([]);
+  });
+
+  it('keeps the shop route through a desktop round trip and pops back to DMs once', async () => {
+    window.history.replaceState({ idx: 0, key: 'shop-origin' }, '', '/channels/@me');
+    useUIStore.setState({ mobileScreen: 'dms', isMobile: true });
+    const app = (mobile: boolean) => <BrowserRouter><RouteStatus />{mobile && <MobileShell />}</BrowserRouter>;
+    const { rerender } = render(app(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Shop' }));
+    expect(currentRoute()).toHaveTextContent('PUSH: /shop');
+    expect(window.history.state.idx).toBe(1);
+    expect(stackScreens()).toEqual(['shop']);
+    rerender(app(false));
+    act(() => useUIStore.getState().setIsMobile(false));
+    expect(currentRoute()).toHaveTextContent('PUSH: /shop');
+    expect(stackScreens()).toEqual([]);
+    act(() => useUIStore.getState().setIsMobile(true));
+    rerender(app(true));
+    expect(stackScreens()).toEqual(['shop']);
+    act(closeTop);
+    await waitFor(() => expect(currentRoute()).toHaveTextContent('POP: /channels/@me'));
+    expect(window.history.state.shopReturnTab).toBe('dms');
+    expect(useUIStore.getState().mobileScreen).toBe('dms');
+    expect(stackScreens()).toEqual([]);
+    act(() => window.history.forward());
+    await waitFor(() => expect(stackScreens()).toEqual(['shop']));
+    expect(currentRoute()).toHaveTextContent('POP: /shop');
+  });
+
   it.each(['spaces', 'dms'] as const)('pushes just one browser entry on a %s row tap', async tab => {
     const previous = useSpaceStore.getState();
     const parent = tab === 'spaces' ? 'space' : '@me';

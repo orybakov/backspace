@@ -11,8 +11,8 @@ vi.mock('../../audio/AudioManager', () => ({
   },
 }));
 
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { useChatStore } from '../../stores/chatStore';
 import { useSpaceStore } from '../../stores/spaceStore';
 import { useUIStore } from '../../stores/uiStore';
@@ -57,6 +57,22 @@ describe('SpaceSidebar @me item', () => {
 });
 
 describe('SpaceSidebar shop shortcut', () => {
+  it('stays outside the scrollable list and does not push a second shop entry', () => {
+    function Back() {
+      const navigate = useNavigate();
+      return <button onClick={() => navigate(-1)}>Back</button>;
+    }
+    render(<MemoryRouter initialEntries={['/explore']}><SpaceSidebar /><Back /></MemoryRouter>);
+    const shop = railButton('Cosmetics Shop');
+    expect(shop.closest('.overflow-y-auto')).toBeNull();
+    expect(railButton('Explore Spaces').closest('.overflow-y-auto')).not.toBeNull();
+    fireEvent.click(shop);
+    expect(shop).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(shop);
+    fireEvent.click(screen.getByText('Back'));
+    expect(railButton('Explore Spaces')).toHaveAttribute('aria-current', 'page');
+  });
+
   it('lights only its own rail button on /shop', () => {
     renderAt('/shop');
     expect(railButton('Cosmetics Shop')).toHaveAttribute('aria-current', 'page');

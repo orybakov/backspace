@@ -14,7 +14,6 @@ export function MobileBottomNav() {
   const mobileScreen = useUIStore((s) => s.mobileScreen);
   const mobileStack = useUIStore((s) => s.mobileStack);
   const setMobileTab = useUIStore((s) => s.setMobileTab);
-  const pushMobileScreen = useUIStore((s) => s.pushMobileScreen);
   const [shopIsNew, markShopSeen] = useNewFeature('shop-nav');
   const navigate = useNavigate();
 
@@ -46,9 +45,14 @@ export function MobileBottomNav() {
 
   const handleTab = (tab: 'spaces' | 'dms' | 'shop' | 'you') => {
     if (tab === 'shop') {
-      // The shop is a pushed screen, not a root tab: one tap from anywhere.
+      // The space strip can change the selection without changing the route.
+      // Make the existing entry a durable return target, even after a reload.
+      const { currentSpaceId } = useSpaceStore.getState();
+      const origin = mobileScreen === 'spaces' && currentSpaceId
+        ? `/channels/${currentSpaceId}` : window.location.href;
+      window.history.replaceState({ ...window.history.state, shopReturnTab: mobileScreen }, '', origin);
       markShopSeen();
-      pushMobileScreen('shop');
+      navigate('/shop', { state: { shopShortcut: true } });
       return;
     }
     if (tab === 'dms') navigate('/channels/@me');

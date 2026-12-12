@@ -69,6 +69,16 @@ function normalizeMobilePath(pathname: string): string {
   return pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
 }
 
+export function bindMobileShopHistory(key: string): void {
+  const entry = useUIStore.getState().mobileStack.at(-1);
+  const state = window.history.state;
+  // The shortcut owns a router entry even if the mobile shell was remounted.
+  // Direct links have no known predecessor and keep the replace-to-root fallback.
+  if (entry?.screen === 'shop' && state?.key === key && state.usr?.shopShortcut && state.idx > 0) {
+    mobileHistoryKeys.set(entry, key);
+  }
+}
+
 export function bindMobileChatHistory(pathname: string, key: string, previousPathname: string | undefined): void {
   const { mobileStack } = useUIStore.getState();
   const entry = mobileStack.at(-1);
@@ -297,6 +307,12 @@ export const useUIStore = create<UIState>()(
         const snapshot = mobileHistoryStacks.get(key);
         if (snapshot !== undefined) {
           set({ mobileScreen: snapshot.mobileScreen, mobileStack: cloneMobileStack(snapshot.mobileStack) });
+          return true;
+        }
+        // A reload inside the shop drops the in-memory snapshots, not history.state.
+        const tab = window.history.state?.shopReturnTab;
+        if (!window.history.state?.mobileScreen && (tab === 'spaces' || tab === 'dms' || tab === 'you')) {
+          set({ mobileScreen: tab, mobileStack: [] });
           return true;
         }
         if (mobileStack.length > 0 && (!pending || mobileStack.at(-1) === pending)) {

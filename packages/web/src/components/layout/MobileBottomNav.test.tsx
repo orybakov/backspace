@@ -23,7 +23,7 @@ vi.mock('../../hooks/useInstanceUpdateBadge', () => ({
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { User } from '@backspace/shared';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
 import { useSocialStore, type TaggedFriendRequest } from '../../stores/socialStore';
 import { useUIStore } from '../../stores/uiStore';
@@ -129,11 +129,14 @@ describe('MobileBottomNav: You tab dot for friend requests', () => {
 describe('MobileBottomNav: shop shortcut', () => {
   it('opens the shop in one tap without changing the root tab', () => {
     useUIStore.setState({ mobileScreen: 'dms', mobileStack: [] });
-    renderNav();
-
+    render(<MemoryRouter initialEntries={['/channels/@me']}>
+      <Routes>
+        <Route path="/channels/@me" element={<MobileBottomNav />} />
+        <Route path="/shop" element={<div>Shop route</div>} />
+      </Routes>
+    </MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: 'Shop' }));
-
-    expect(useUIStore.getState().mobileStack.map(({ screen }) => screen)).toEqual(['shop']);
+    expect(screen.getByText('Shop route')).toBeInTheDocument();
     expect(useUIStore.getState().mobileScreen).toBe('dms');
   });
 });

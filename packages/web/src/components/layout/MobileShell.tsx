@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
-import { bindMobileChatHistory, mobileHistoryKey, recordMobileHistory, useUIStore } from '../../stores/uiStore';
+import { bindMobileChatHistory, bindMobileShopHistory, mobileHistoryKey, recordMobileHistory, useUIStore } from '../../stores/uiStore';
 import { useVoiceStore } from '../../stores/voiceStore';
 import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { useMobileRouteSync } from '../../hooks/useMobileRouteSync';
@@ -190,6 +190,7 @@ export function MobileShell() {
     const previous = previousLocation.current;
     if (previous === location) return;
     previousLocation.current = location;
+    if (location.pathname === '/shop') bindMobileShopHistory(location.key);
     if (navigationType === 'PUSH') bindMobileChatHistory(location.pathname, location.key, previous?.pathname);
     // Route sync has run by now, so this also records initial deep links.
     recordMobileHistory(location.key, navigationType === 'REPLACE' ? previous?.key : undefined);
@@ -201,8 +202,9 @@ export function MobileShell() {
       wasOnMobileShop.current = true;
       return;
     }
-    if (wasOnMobileShop.current && location.pathname === '/shop') {
-      wasOnMobileShop.current = false;
+    const closedShop = wasOnMobileShop.current;
+    wasOnMobileShop.current = false;
+    if (closedShop && location.pathname === '/shop' && !browserPop.current?.pending) {
       navigate('/channels/@me', { replace: true });
     }
   }, [mobileStack, location.pathname, navigate]);
