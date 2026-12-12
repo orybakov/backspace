@@ -327,6 +327,24 @@
     "title": "Darstellung"
   },
   "account": {
+    "recovery": {
+      "title": "Wiederherstellungs-E-Mail",
+      "description": "Hinterlege eine E-Mail-Adresse, damit du dein Passwort auf dieser Instanz zurücksetzen kannst.",
+      "none": "Keine bestätigte Wiederherstellungs-E-Mail.",
+      "add": "E-Mail hinzufügen",
+      "change": "E-Mail ändern",
+      "remove": "E-Mail entfernen",
+      "bindSubmit": "Bestätigungscode senden",
+      "verifySubmit": "E-Mail bestätigen",
+      "removeSubmit": "Wiederherstellungs-E-Mail entfernen",
+      "sent": "Suche in deinem Postfach nach dem Bestätigungscode.",
+      "verified": "Wiederherstellungs-E-Mail bestätigt.",
+      "removed": "Wiederherstellungs-E-Mail entfernt.",
+      "passwordFailed": "Das aktuelle Passwort ist falsch.",
+      "bindFailed": "Der Bestätigungscode konnte nicht gesendet werden. Prüfe die Adresse und versuche es erneut.",
+      "verifyFailed": "Die E-Mail konnte nicht bestätigt werden. Prüfe den Code oder fordere einen neuen an.",
+      "removeFailed": "Die E-Mail konnte nicht entfernt werden. Versuche es erneut."
+    },
     "title": "Mein Konto",
     "detached": {
       "notice": "Dieses Konto ist von seiner Heimatinstanz getrennt.",

@@ -381,6 +381,11 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const validPassword = await verifyPassword(password, user.passwordHash);
+    // A concurrent recovery may have revoked this password while bcrypt ran.
+    if (validPassword && !user.homeInstance && db.select({ hash: schema.users.passwordHash })
+      .from(schema.users).where(eq(schema.users.id, user.id)).get()?.hash !== user.passwordHash) {
+      return sendError(reply, 401, 'invalid_credentials');
+    }
     if (!validPassword) {
       // For federated users, try verifying against the home instance.
       // If the password is valid there but stale here, self-heal the local hash.

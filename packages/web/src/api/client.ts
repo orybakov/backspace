@@ -231,6 +231,16 @@ export class BackspaceApiClient {
     attachProof: (targetDomain: string) => Promise<AttachProofResponse>;
   };
 
+  readonly recovery: {
+    status: () => Promise<{ enabled: boolean }>;
+    email: () => Promise<{ email: string | null }>;
+    bind: (data: { currentPassword: string; email: string }) => Promise<{ ok: true }>;
+    verify: (data: { code: string }) => Promise<{ ok: true; email: string }>;
+    remove: (data: { currentPassword: string }) => Promise<{ ok: true }>;
+    request: (data: { username: string; email: string }) => Promise<{ ok: true }>;
+    reset: (data: { username: string; email: string; code: string; newPassword: string }) => Promise<{ ok: true }>;
+  };
+
   readonly shop: {
     getCatalog: (scope?: CatalogScope, opts?: { version?: string; cache?: RequestCache }) => Promise<ShopCatalogResponse>;
     inventory: () => Promise<ShopInventoryResponse>;
@@ -489,6 +499,7 @@ export class BackspaceApiClient {
       body?: unknown,
       requireAuth = true,
       cache?: RequestCache,
+      recovery = false,
     ): Promise<Response> {
       const headers: Record<string, string> = {};
 
@@ -514,6 +525,7 @@ export class BackspaceApiClient {
           body: body ? JSON.stringify(body) : undefined,
           signal: controller.signal,
           ...(cache === undefined ? {} : { cache }),
+          ...(recovery ? { redirect: 'error' as const } : {}),
         });
       } catch (err) {
         clearTimeout(timeoutId);
@@ -525,7 +537,7 @@ export class BackspaceApiClient {
       clearTimeout(timeoutId);
 
       if (!response.ok) {
-        if (response.status === 401 && requireAuth && onUnauthorized) {
+        if (response.status === 401 && requireAuth && !recovery && onUnauthorized) {
           onUnauthorized();
         }
         if (response.status === 429) {
@@ -599,6 +611,24 @@ export class BackspaceApiClient {
         request<CheckInviteResponse>('GET', `/auth/check-invite?token=${encodeURIComponent(token)}`, undefined, false),
       attachProof: (targetDomain: string) =>
         request<AttachProofResponse>('POST', '/auth/attach-proof', { targetDomain }),
+    };
+
+    // Recovery credentials belong to this instance. Never follow redirects or
+    // send them through a federated client.
+    async function recover<T>(method: 'GET' | 'POST', suffix: string, body?: unknown, auth = true): Promise<T> {
+      if (baseUrl !== '/api') throw new Error('Recovery is only available on the current instance');
+      const response = await send(method, `/auth/recovery${suffix}`, body, auth, 'no-store', true);
+      return response.json() as Promise<T>;
+    }
+
+    this.recovery = {
+      status: () => recover('GET', '', undefined, false),
+      email: () => recover('GET', '/email'),
+      bind: (data) => recover('POST', '/bind', data),
+      verify: (data) => recover('POST', '/verify', data),
+      remove: (data) => recover('POST', '/remove', data),
+      request: (data) => recover('POST', '/request', data, false),
+      reset: (data) => recover('POST', '/reset', data, false),
     };
 
     this.shop = {
@@ -1083,4 +1113,3 @@ export function createApiClient(origin: string, getToken: () => string | null, o
   const baseUrl = origin ? `${origin}/api` : '/api';
   return new BackspaceApiClient(baseUrl, getToken, onUnauthorized);
 }
-

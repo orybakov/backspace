@@ -27,6 +27,7 @@ vi.mock('../../api/client', async (importOriginal) => {
   return {
     ...original,
     api: {
+      recovery: { status: async () => ({ enabled: false }) },
       instance: {
         // Pending metadata leaves registration treated as open, so step 1 is
         // gated only by the credential checks under test.

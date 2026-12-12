@@ -12,6 +12,7 @@ import { describeError } from '../../i18n/errors';
 import { isElectron } from '../../platform/platform';
 import { hasDesktopBuild } from '../../platform/desktopDownload';
 import { safeRedirectPath } from '../../utils/safeRedirect';
+import { LoginRecoveryForm } from './LoginRecoveryForm';
 
 export function LoginPage() {
   const { t } = useTranslation(['auth', 'common']);
@@ -19,6 +20,17 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [retryAfter, setRetryAfter] = useState(0);
+  const [recoveryEnabled, setRecoveryEnabled] = useState(false);
+  const [recovering, setRecovering] = useState(false);
+  const [passwordReset, setPasswordReset] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api.recovery.status().then(result => {
+      if (active) setRecoveryEnabled(result.enabled === true);
+    }).catch(() => { /* Keep recovery hidden on instances without it. */ });
+    return () => { active = false; };
+  }, []);
   const login = useAuthStore((s) => s.login);
   const isLoading = useAuthStore((s) => s.isLoading);
   const navigate = useNavigate();
@@ -82,16 +94,23 @@ export function LoginPage() {
     <div className="winter-auth h-full overflow-y-auto flex flex-col items-center bg-surface-base relative">
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgb(var(--accent-primary)/0.06)_0%,transparent_50%)]" />
       <div className="winter-auth-card my-auto flex-shrink-0 w-full max-w-[480px] bg-surface-elevated rounded-md p-8 shadow-elevation-high relative z-10">
-        <WinterPostcard />
+        {!recovering && <WinterPostcard />}
         <div className="flex justify-center mb-5">
           <BrandLockup />
         </div>
         <div className="text-center mb-6">
-          <h1 className="text-2xl font-bold text-txt-primary">{t('auth:login.title')}</h1>
-          <p className="text-txt-tertiary mt-1">{t('auth:login.subtitle')}</p>
+          <h1 className="text-2xl font-bold text-txt-primary">{t(recovering ? 'auth:recovery.title' : 'auth:login.title')}</h1>
+          <p className="text-txt-tertiary mt-1">{t(recovering ? 'auth:recovery.subtitle' : 'auth:login.subtitle')}</p>
         </div>
 
-        <form onSubmit={handleSubmit}>
+        {recovering ? (
+          <LoginRecoveryForm initialUsername={username} onCancel={() => setRecovering(false)} onReset={(name) => {
+            setUsername(name);
+            setPasswordReset(true);
+            setRecovering(false);
+          }} />
+        ) : <form onSubmit={handleSubmit}>
+          {passwordReset && <p role="status" className="mb-4 text-sm text-txt-secondary">{t('auth:recovery.resetDone')}</p>}
           {retryAfter > 0 && (
             <div className="mb-4 p-3 bg-accent-amber/10 border border-accent-amber/30 rounded text-sm">
               <p className="font-medium text-accent-amber">{t('auth:login.rateLimited.title')}</p>
@@ -144,6 +163,15 @@ export function LoginPage() {
                 : t('common:actions.logIn')}
           </button>
 
+          {recoveryEnabled && (
+            <button type="button" disabled={isLoading} className="mt-3 text-sm text-accent-primary hover:underline disabled:opacity-50" onClick={() => {
+              setPassword('');
+              setError('');
+              setPasswordReset(false);
+              setRecovering(true);
+            }}>{t('auth:recovery.forgot')}</button>
+          )}
+
           <p className="mt-3 text-sm text-txt-tertiary">
             <Trans
               t={t}
@@ -158,7 +186,7 @@ export function LoginPage() {
               <a href="/download" className="text-accent-primary hover:underline">{t('auth:login.downloadApp')}</a>
             </p>
           )}
-        </form>
+        </form>}
 
         {instanceInfo && (
           <div className="mt-6 pt-4 border-t border-white/[0.04] text-center">

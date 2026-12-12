@@ -274,6 +274,7 @@ export function tombstoneUser(uid: string, options?: TombstoneOptions): string[]
     }
 
     // Tombstone user row — rename username to free it for reuse
+    tx.delete(schema.recoveryEmails).where(eq(schema.recoveryEmails.userId, uid)).run();
     tx.update(schema.users).set({
       username: `!deleted:${uid}`,
       passwordHash: crypto.randomBytes(32).toString('hex'),

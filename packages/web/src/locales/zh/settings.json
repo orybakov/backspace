@@ -327,6 +327,24 @@
     "title": "外观"
   },
   "account": {
+    "recovery": {
+      "title": "恢复邮箱",
+      "description": "添加邮箱地址，以便在此服务器上重置密码。",
+      "none": "没有已验证的恢复邮箱。",
+      "add": "添加邮箱",
+      "change": "更改邮箱",
+      "remove": "移除邮箱",
+      "bindSubmit": "发送验证码",
+      "verifySubmit": "验证邮箱",
+      "removeSubmit": "移除恢复邮箱",
+      "sent": "请查收包含验证码的邮件。",
+      "verified": "恢复邮箱已验证。",
+      "removed": "恢复邮箱已移除。",
+      "passwordFailed": "当前密码不正确。",
+      "bindFailed": "无法发送验证码，请检查邮箱地址后重试。",
+      "verifyFailed": "无法验证邮箱，请检查验证码或重新获取验证码。",
+      "removeFailed": "无法移除恢复邮箱，请重试。"
+    },
     "title": "我的账号",
     "detached": {
       "notice": "该账号已与其主实例分离。",

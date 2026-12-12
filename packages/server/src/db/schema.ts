@@ -134,6 +134,12 @@ export const cosmeticAssets = sqliteTable('cosmetic_assets', {
   createdAt: integer('created_at').notNull(),
 });
 
+// Private by construction: never included in user profiles or federation payloads.
+export const recoveryEmails = sqliteTable('recovery_emails', {
+  userId: text('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  email: text('email').notNull(),
+});
+
 // Catalog metadata, never executable render code. JSON tokens are validated on import.
 export const cosmeticCollections = sqliteTable('cosmetic_collections', {
   theme: text('theme').primaryKey().notNull(),

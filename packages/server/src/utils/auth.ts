@@ -18,13 +18,14 @@ export interface JwtPayload {
   userId: string;
   username: string;
   iat?: number;
+  issuedAtMs?: number;
 }
 
 export function signJwt(payload: JwtPayload): string {
   const options: jwt.SignOptions = {
     expiresIn: config.jwtExpiresIn as unknown as jwt.SignOptions['expiresIn'],
   };
-  return jwt.sign(payload, config.jwtSecret, options);
+  return jwt.sign({ issuedAtMs: payload.iat ? payload.iat * 1000 : Date.now(), ...payload }, config.jwtSecret, options);
 }
 
 export function verifyJwt(token: string): JwtPayload {
@@ -84,7 +85,7 @@ export async function verifyJwtAndUser(token: string): Promise<{
   // Reject tokens issued before the last password change (token revocation).
   // JWT `iat` is in seconds; passwordChangedAt is in milliseconds.
   if (user.passwordChangedAt && payload.iat) {
-    if (payload.iat < Math.floor(user.passwordChangedAt / 1000)) {
+    if ((payload.issuedAtMs ?? payload.iat * 1000) < user.passwordChangedAt) {
       throw new AuthError('Token has been revoked — please log in again', 401);
     }
   }

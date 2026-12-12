@@ -43,6 +43,8 @@ services:
       # install.sh generates this before bringing the stack up; this guard only
       # bites the manual `cp .env.example .env && docker compose up` path.
       - "JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in .env - generate one with: openssl rand -hex 32}"
+      - "RECOVERY_RESEND_KEY=${RECOVERY_RESEND_KEY:-}"
+      - "RECOVERY_FROM=${RECOVERY_FROM:-}"
     networks:
       - app
     healthcheck:

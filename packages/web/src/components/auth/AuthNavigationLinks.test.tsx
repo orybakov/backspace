@@ -29,6 +29,7 @@ vi.mock('../../api/client', async (importOriginal) => {
   return {
     ...original,
     api: {
+      recovery: { status: vi.fn(async () => ({ enabled: false })), bind: vi.fn() },
       instance: {
         // Keep instance metadata pending: neither navigation prompt depends on it,
         // and avoiding a state update keeps these tests focused on link semantics.
@@ -100,6 +101,7 @@ describe('authentication navigation prompts', () => {
   });
 
   it.each([
+    ['/channels/@me', 'Channels destination', '/login?redirect=%2Fchannels%2F%40me'],
     ['/join/testcode', 'Join destination', '/login?redirect=%2Fjoin%2Ftestcode'],
     ['/join/https%3A%2F%2Forbit.example%2Fjoin%2Fabc', 'Encoded join destination', '/login?redirect=%2Fjoin%2Fhttps%253A%252F%252Forbit.example%252Fjoin%252Fabc'],
     ['//evil.test', 'Channels destination', '/login'],
@@ -114,6 +116,10 @@ describe('authentication navigation prompts', () => {
       isAdmin: false, createdAt: Date.now(), homeInstance: null, homeUserId: null, replicatedInstances: [],
     };
     vi.mocked(api.auth.register).mockResolvedValue({ token: 'registration-token', user: registeredUser });
+    const withEmail = redirect === '/channels/@me';
+    vi.mocked(api.recovery.status).mockResolvedValueOnce({ enabled: true });
+    vi.mocked(api.recovery.bind).mockClear();
+    if (withEmail) vi.mocked(api.recovery.bind).mockRejectedValueOnce(new Error('offline'));
     const { container } = render(
       <MemoryRouter initialEntries={[`/register?redirect=${encodeURIComponent(redirect)}`]}>
         <Routes>
@@ -129,6 +135,9 @@ describe('authentication navigation prompts', () => {
     const username = container.querySelector<HTMLInputElement>('input[autocomplete="username"]');
     const passwords = container.querySelectorAll<HTMLInputElement>('input[autocomplete="new-password"]');
     if (!username || passwords.length !== 2) throw new Error('Missing registration credentials');
+    const email = await screen.findByLabelText('Recovery email (optional)');
+    expect(email).not.toBeRequired();
+    if (withEmail) await user.type(email, 'test@example.org');
     await user.type(username, 'alice');
     await user.type(passwords[0], 'password123');
     await user.type(passwords[1], 'password123');
@@ -137,6 +146,8 @@ describe('authentication navigation prompts', () => {
     expect(await screen.findByText(destination)).toBeInTheDocument();
     expect(api.auth.register).toHaveBeenCalledWith({ username: 'alice', password: 'password123', displayName: undefined, avatarColor: undefined });
     expect(authState.initSession).toHaveBeenCalledWith('registration-token', registeredUser);
+    if (withEmail) expect(api.recovery.bind).toHaveBeenCalledWith({ email: 'test@example.org', currentPassword: 'password123' });
+    else expect(api.recovery.bind).not.toHaveBeenCalled();
     localStorage.removeItem('backspace_token');
   });
 

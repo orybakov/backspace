@@ -204,6 +204,24 @@
     "title": "Aparência"
   },
   "account": {
+    "recovery": {
+      "title": "E-mail de recuperação",
+      "description": "Adicione um endereço de e-mail para poder redefinir sua senha nesta instância.",
+      "none": "Nenhum e-mail de recuperação verificado.",
+      "add": "Adicionar e-mail",
+      "change": "Alterar e-mail",
+      "remove": "Remover e-mail",
+      "bindSubmit": "Enviar código de verificação",
+      "verifySubmit": "Verificar e-mail",
+      "removeSubmit": "Remover e-mail de recuperação",
+      "sent": "Confira seu e-mail para obter o código de verificação.",
+      "verified": "E-mail de recuperação verificado.",
+      "removed": "E-mail de recuperação removido.",
+      "passwordFailed": "A senha atual está incorreta.",
+      "bindFailed": "Não foi possível enviar o código. Confira o endereço e tente novamente.",
+      "verifyFailed": "Não foi possível verificar o e-mail. Confira o código ou solicite um novo.",
+      "removeFailed": "Não foi possível remover o e-mail. Tente novamente."
+    },
     "title": "Minha conta",
     "detached": {
       "notice": "Esta conta está desvinculada da instância de origem.",

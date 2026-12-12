@@ -2076,7 +2076,7 @@ export async function registerWebSocket(app: FastifyInstance): Promise<void> {
           }
           // Token revocation: reject tokens issued before last password change
           if (userRow.passwordChangedAt && payload.iat) {
-            if (payload.iat < Math.floor(userRow.passwordChangedAt / 1000)) {
+            if ((payload.issuedAtMs ?? payload.iat * 1000) < userRow.passwordChangedAt) {
               ws.send(JSON.stringify({ type: 'error', message: 'Token has been revoked' }));
               ws.close();
               return;

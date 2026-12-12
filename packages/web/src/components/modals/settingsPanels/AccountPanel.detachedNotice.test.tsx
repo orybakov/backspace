@@ -75,7 +75,11 @@ vi.mock('../../../stores/spaceStore', () => ({
 vi.mock('../../../api/client', () => ({
   // reattach is wrapped so the top-level `mockReattach` const is dereferenced
   // lazily at call time (vi.mock factories are hoisted above const init).
-  api: { uploads: { url: (f: string) => `/api/uploads/${f}` }, users: { reattach: (...args: unknown[]) => mockReattach(...args) } },
+  api: {
+    recovery: { status: async () => ({ enabled: false }) },
+    uploads: { url: (f: string) => `/api/uploads/${f}` },
+    users: { reattach: (...args: unknown[]) => mockReattach(...args) },
+  },
 }));
 
 // Child modals are closed in these render cases; stub them so their transitive

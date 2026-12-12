@@ -327,6 +327,24 @@
     "title": "Appearance"
   },
   "account": {
+    "recovery": {
+      "title": "Recovery email",
+      "description": "Add an email address so you can reset your password on this instance.",
+      "none": "No verified recovery email.",
+      "add": "Add recovery email",
+      "change": "Change email",
+      "remove": "Remove email",
+      "bindSubmit": "Send verification code",
+      "verifySubmit": "Verify email",
+      "removeSubmit": "Remove recovery email",
+      "sent": "Check your email for the verification code.",
+      "verified": "Recovery email verified.",
+      "removed": "Recovery email removed.",
+      "passwordFailed": "The current password is incorrect.",
+      "bindFailed": "Could not send a verification code. Check the email and try again.",
+      "verifyFailed": "Could not verify the email. Check the code or request a new one.",
+      "removeFailed": "Could not remove the recovery email. Try again."
+    },
     "title": "My Account",
     "detached": {
       "notice": "This account is detached from its home instance.",

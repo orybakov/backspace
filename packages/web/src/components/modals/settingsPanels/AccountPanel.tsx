@@ -21,6 +21,7 @@ import { PASSWORD_MIN_LENGTH } from '@backspace/shared/src/constants';
 import type { User, ChosenUserStatus, AvatarColor } from '@backspace/shared';
 import { ProfileInventorySection } from './ProfileInventorySection';
 import { ProfileStudio } from './ProfileStudio';
+import { RecoveryEmailSection } from './RecoveryEmailSection';
 import { describeError } from '../../../i18n/errors';
 import { NewBadge, useNewFeature } from '../../ui/NewBadge';
 
@@ -952,6 +953,8 @@ export function AccountPanel() {
           </button>
         </form>
       </div>
+
+      {!user.homeInstance && <RecoveryEmailSection key={`recovery:${user.id}`} username={user.username} />}
 
       {/* ── Danger Zone ── */}
       <div>

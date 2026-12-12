@@ -3,6 +3,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Trans, useTranslation } from 'react-i18next';
 import { useAuthStore } from '../../stores/authStore';
+import { startSignupRecovery } from './recoverySchedule';
 import { Avatar } from '../ui/Avatar';
 import { ImageCropModal } from '../ui/ImageCropModal';
 import { AVATAR_GRADIENT_MAP } from '../../utils/gradients';
@@ -35,6 +36,15 @@ export function RegisterPage() {
 
   // Step 1 fields
   const [username, setUsername] = useState('');
+  const [recoveryEnabled, setRecoveryEnabled] = useState(false);
+  const [recoveryEmail, setRecoveryEmail] = useState('');
+  useEffect(() => {
+    let active = true;
+    api.recovery.status().then(({ enabled }) => {
+      if (active && enabled === true) setRecoveryEnabled(true);
+    }).catch(() => { /* Registration also works on servers without recovery. */ });
+    return () => { active = false; };
+  }, []);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
@@ -368,6 +378,9 @@ export function RegisterPage() {
         ...(tokenForRegister ? { inviteToken: tokenForRegister } : {}),
       });
       localStorage.setItem('backspace_token', response.token);
+      if (recoveryEnabled && !response.user.homeInstance) {
+        startSignupRecovery(response.user.id, recoveryEmail.trim(), password);
+      }
 
       // Step 2: Upload avatar while still on the register page
       let finalUser = response.user;
@@ -557,6 +570,14 @@ export function RegisterPage() {
                   </div>
                 )}
               </div>
+
+              {recoveryEnabled && <div className="mb-5">
+                <label htmlFor="register-recovery" className="block text-xs font-bold text-txt-secondary mb-2">
+                  {t('auth:recovery.optional')}
+                </label>
+                <input id="register-recovery" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
+                  maxLength={254} className="input-standard w-full" value={recoveryEmail} onChange={e => setRecoveryEmail(e.target.value)} />
+              </div>}
 
               <div className="mb-5">
                 <label className="block text-xs font-bold text-txt-secondary uppercase mb-2">

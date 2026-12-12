@@ -161,7 +161,9 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const newHash = await hashPassword(newPassword);
-    db.update(schema.users).set({ passwordHash: newHash, passwordChangedAt: Date.now() }).where(eq(schema.users.id, request.userId)).run();
+    const changed = db.update(schema.users).set({ passwordHash: newHash, passwordChangedAt: Date.now() })
+      .where(and(eq(schema.users.id, request.userId), eq(schema.users.passwordHash, user.passwordHash))).run();
+    if (!changed.changes) return sendError(reply, 403, 'current_password_incorrect');
 
     // Issue fresh JWT
     const token = signJwt({ userId: user.id, username: user.username });
@@ -202,7 +204,8 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         return sendError(reply, 400, 'password_required');
       }
       const valid = await verifyPassword(password, user.passwordHash);
-      if (!valid) {
+      if (!valid || db.select({ hash: schema.users.passwordHash }).from(schema.users)
+        .where(eq(schema.users.id, user.id)).get()?.hash !== user.passwordHash) {
         return sendError(reply, 403, 'account_deletion_password_incorrect');
       }
     }

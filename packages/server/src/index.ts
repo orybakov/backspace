@@ -8,6 +8,7 @@ import { config } from './config.js';
 import { getDb, getRawDb, closeDatabase } from './db/index.js';
 import { checkFfmpeg } from './utils/thumbnail.js';
 import { authRoutes } from './routes/auth.js';
+import { recoveryRoutes } from './routes/recovery.js';
 import { userRoutes } from './routes/users.js';
 import { shopRoutes } from './routes/shop.js';
 import { spaceRoutes } from './routes/spaces.js';
@@ -231,6 +232,7 @@ async function main(): Promise<void> {
   resetStalePresenceOnBoot();
 
   await app.register(authRoutes);
+  await app.register(recoveryRoutes);
   await app.register(userRoutes);
   await app.register(shopRoutes);
   await app.register(spaceRoutes);

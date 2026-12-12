@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Routes, Route, Navigate, useSearchParams } from 'react-router-dom';
 import { LoginPage } from './components/auth/LoginPage';
 import { RegisterPage } from './components/auth/RegisterPage';
+import { RecoveryReminder } from './components/auth/RecoveryReminder';
 import { AppLayout } from './components/layout/AppLayout';
 import { JoinPage } from './components/JoinPage';
 import { DownloadPage } from './components/download/DownloadPage';
@@ -49,6 +50,7 @@ export function App() {
   }, []);
 
   const token = useAuthStore(s => s.token);
+  const user = useAuthStore(s => s.user);
   useEffect(() => {
     // authStore resets the catalog and invalidates old requests on session changes.
     if (token) void useShopStore.getState().fetchCatalog();
@@ -66,6 +68,7 @@ export function App() {
         <DynamicCosmeticStyles />
         <SwAutoUpdate />
         <TelemetryAsk />
+        {token && user && !user.homeInstance && <RecoveryReminder key={user.id} id={user.id} username={user.username} />}
         <ScreenShareSetup />
         <Routes>
           <Route
