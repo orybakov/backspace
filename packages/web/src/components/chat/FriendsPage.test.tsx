@@ -3,10 +3,11 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { FriendsPage } from './FriendsPage';
+import { ActivityPanel } from '../layout/ActivityPanel';
 import { useSocialStore, type TaggedFriend, type TaggedFriendRequest } from '../../stores/socialStore';
 import { useSpaceStore } from '../../stores/spaceStore';
 import { useUIStore } from '../../stores/uiStore';
-import type { Friend, FriendRequest } from '@backspace/shared';
+import { DEFAULT_PROFILE_STYLE, type Friend, type FriendRequest } from '@backspace/shared';
 import { api as mockedApi } from '../../api/client';
 pageApi.client = mockedApi;
 
@@ -102,7 +103,8 @@ vi.mock('../../stores/authStore', async () => {
 });
 
 // Mock activityStore
-vi.mock('../../stores/activityStore', () => ({
+vi.mock('../../stores/activityStore', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../stores/activityStore')>(),
   useActivityStore: Object.assign(
     (selector: (s: any) => any) => selector({
       userActivities: new Map(),
@@ -471,6 +473,58 @@ describe('FriendsPage', () => {
   });
 
   describe('Friend names', () => {
+    const wally = makeFriend({
+      username: 'wallytag', displayName: 'WallyTag', status: 'offline',
+      profileStyle: { ...DEFAULT_PROFILE_STYLE, frame: 'orbit', background: 'sunset' },
+      cosmetics: {
+        font: 'script', nameFx: 'shimmer', plate: 'tundra-night', avatar: 'polar-halo',
+        tag: { spaceId: 'local', text: 'PRO', badge: 'bolt', color: 'pink' },
+      },
+    });
+
+    function expectWallyPresentation() {
+      const name = screen.getByText('WallyTag');
+      expect(name).toHaveAttribute('data-name-font', 'script');
+      expect(name).toHaveAttribute('data-name-fx', 'shimmer');
+      const row = name.closest<HTMLElement>('[data-plate="tundra-night"]');
+      expect(row).not.toBeNull();
+      expect(row!.style.background).toBe('');
+      expect(row!.querySelector('[data-ornament="aurora"] .profile-frame-orbit')).not.toBeNull();
+      expect(row!.querySelector('.space-tag-chip')).toHaveTextContent('PRO');
+    }
+
+    it('keeps the name style in the offline activity panel', () => {
+      useSocialStore.setState({ friends: [wally] });
+      useUIStore.setState({ memberListOpen: true });
+      render(<ActivityPanel />);
+      expectWallyPresentation();
+    });
+
+    it('styles the display name but not the handle in All and Add Friend results', async () => {
+      const user = userEvent.setup();
+      const plain = makeFriend({ id: 'plain', username: 'mira', displayName: 'Mira' });
+      useSocialStore.setState({ friends: [wally, plain], searchUsers: vi.fn().mockResolvedValue([wally]) });
+      renderFriendsPage();
+      await user.click(screen.getByText('All'));
+      expectWallyPresentation();
+      expect(screen.getByText('Mira').closest('[data-social-themed]')).toBeNull();
+      expect(screen.getByText('@wallytag')).not.toHaveAttribute('data-name-fx');
+      await user.click(screen.getByText('Add Friend'));
+      await user.type(screen.getByPlaceholderText(/Search or add by username/), 'wally');
+      await screen.findByText('WallyTag');
+      expectWallyPresentation();
+      expect(screen.getByText('@wallytag')).not.toHaveAttribute('data-name-font');
+    });
+
+    it('shows the sender’s outfit on the pending request', async () => {
+      const user = userEvent.setup();
+      const request = makeRequest({ fromId: wally.id, user: { ...wally, isAdmin: false, replicatedInstances: [] } });
+      useSocialStore.setState({ requests: [request] });
+      renderFriendsPage();
+      await user.click(screen.getByText('Pending'));
+      expectWallyPresentation();
+    });
+
     it('names a friend with an empty display name by their username', async () => {
       const user = userEvent.setup();
       useSocialStore.setState({ friends: [makeFriend({ username: 'dmpal@orbit.test', displayName: '' })], requests: [] });

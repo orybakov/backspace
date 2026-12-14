@@ -28,15 +28,31 @@
    also clips to the painted box, even when overflow is visible. */
 .profile-font-script .profile-name, .truncate[data-name-font=script] { line-height: 1.6; }
 .profile-font-script .profile-name { padding-bottom: .2em; }
+/* In chat the name is a flex item. Extend the gradient without pushing the
+   timestamp, badge or the following message down. */
+.message-person-name { overflow-wrap: anywhere; }
+.message-person-name [data-name-font=script] {
+  padding-block: .16em .38em;
+  margin-block: -.16em -.38em;
+}
+/* Truncate the quoted text before squeezing a short author name. */
+.message-reply-name { flex-shrink: 0; max-width: 65%; margin-right: 2px; }
+.message-reply-name [data-name-fx=neon] { text-shadow: 0 0 2px #fff, 0 0 6px var(--profile-accent); }
 /* Keep the voice flyouts outside the themed row. Match the bubble's inner
    corners, squaring the top edge when the call panel is attached above. */
-.user-area-themed {
-  border-radius: 13px;
+.user-area-themed { border-radius: 13px; }
+.user-area-themed, [data-social-themed] {
   --text-primary: 255 255 255;
   --text-secondary: 245 247 255;
   --text-tertiary: 220 227 244;
   --text-danger: 255 151 158;
   --interactive-hover: rgba(255, 255, 255, .13);
+}
+/* A wide friend row needs the same cover sizing as a voice row. Keep the
+   lower half of discovery cards quiet behind the bio and action buttons. */
+[data-social-themed][data-plate] { background-size: auto, cover; background-position: center; }
+.social-card[data-plate] {
+  background-image: linear-gradient(180deg, transparent, #0b1124bd 48%, #0b1124f5), var(--cosmetic-scene);
 }
 .glass-bubble > :not(:first-child) > .user-area-themed { border-radius: 0 0 13px 13px; }
 /* Inset the backdrop, not the hit targets: the device arrows stay independent. */

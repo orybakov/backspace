@@ -72,6 +72,16 @@ function nameIn(rowId: string, text: string): { text: string | null; globe: bool
 // the display name, else the base of the username, as plain text, and the
 // globe exactly when the person is from another instance.
 describe('Message author names', () => {
+  it('uses each author’s own name style in the message and the reply preview', () => {
+    const original = dmMessage('orig', { ...mira, displayName: 'WallyTag', cosmetics: { font: 'script', nameFx: 'shimmer' } }, null);
+    const reply = dmMessage('answer', { ...zedNamed, cosmetics: { font: 'display', nameFx: 'neon' } }, original);
+    const { container } = render(<Message message={reply} isCompact={false} isFirstInGroup previousMessageId={null} />);
+    const quoted = within(container).getByText('WallyTag');
+    expect(quoted).toHaveAttribute('data-name-font', 'script');
+    expect(quoted).toHaveAttribute('data-name-fx', 'shimmer');
+    expect(within(container).getByText('Zed')).toHaveAttribute('data-name-fx', 'neon');
+  });
+
   it.each([
     ['a federated author without a display name', zed, 'zed', true],
     ['a federated author with a display name', zedNamed, 'Zed', true],

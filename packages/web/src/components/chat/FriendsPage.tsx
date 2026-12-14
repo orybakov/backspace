@@ -22,6 +22,7 @@ import { getPrimaryActivity } from '@backspace/shared/src/activities.js';
 import { parseFederatedUsername, isFederationGlobeApplicable, userDisplayName, type IdentityFields } from '../../utils/identity';
 import { openDirectMessage } from '../../utils/openDirectMessage';
 import { useCanonicalUserView } from '../../utils/userViewLookup';
+import { SocialName, useSocialPresentation } from '../ui/SocialName';
 import { friendRequestTarget } from '../../utils/friendRequestTarget';
 import { replaceEmojiShortcodes, useEmojiShortcodeNames } from '../../utils/emojiShortcodes';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -50,9 +51,10 @@ function ActivityFriendItem({
 }) {
   const canonical = useCanonicalUserView(friend as unknown as User, friend._instanceOrigin);
   const friendDisplayName = useContactName(canonical, friend._instanceOrigin);
+  const presentation = useSocialPresentation(canonical);
 
   const rowClass = isRichActivity
-    ? `flex items-center gap-3 px-4 py-2.5 rounded-[10px] mb-1 cursor-pointer transition-colors glass-pill border-l-2 ${accentClass}`
+    ? `flex items-center gap-3 px-4 py-2.5 rounded-[10px] mb-1 cursor-pointer transition-colors ${presentation.surface['data-plate'] ? '' : 'glass-pill'} border-l-2 ${accentClass}`
     : 'flex items-center gap-3 px-4 py-2.5 rounded-[4px] hover:bg-interactive-hover cursor-pointer transition-colors active:bg-interactive-hover';
 
   return (
@@ -64,9 +66,12 @@ function ActivityFriendItem({
           onDmClick(friend, friend._instanceOrigin);
         }
       }}
-      className={rowClass}
+      {...presentation.surface}
+      className={`${rowClass} ${presentation.legacyNameClass}`}
     >
       <Avatar
+        profileFrame={presentation.frame}
+        user={canonical}
         src={canonical.avatar}
         name={friendDisplayName}
         size={36}
@@ -76,7 +81,8 @@ function ActivityFriendItem({
         avatarColor={canonical.avatarColor}
       />
       <div className="flex-1 min-w-0">
-        <span className={`text-sm leading-[1.2] font-medium truncate ${isOffline ? 'text-txt-tertiary' : 'text-txt-primary'}`}>{friendDisplayName}</span>
+        <SocialName user={canonical} name={friendDisplayName}
+          className={`text-sm leading-[1.2] font-medium ${isOffline ? 'text-txt-tertiary opacity-70' : 'text-txt-primary'}`} />
         {!isOffline && isFederationGlobeApplicable(canonical) && (
           <div className="text-[10px] leading-[1.3] text-txt-tertiary truncate opacity-60">@{parseFederatedUsername(canonical.username).domain}</div>
         )}
@@ -689,15 +695,18 @@ function UserDiscoverCard({
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const displayName = userDisplayName(user);
-  const gradient = getAvatarGradient(user.homeUserId ?? user.id, displayName, user.avatarColor);
+  const canonical = useCanonicalUserView(user as unknown as User, user._instanceOrigin);
+  const displayName = userDisplayName(canonical);
+  const presentation = useSocialPresentation(canonical);
+  const gradient = getAvatarGradient(user.homeUserId ?? user.id, displayName, canonical.avatarColor);
   const originLabel = user._instanceOrigin
     ? (() => { try { return new URL(user._instanceOrigin).host; } catch { return user._instanceOrigin; } })()
     : null;
 
-  const bannerUrl = user.banner
-    ? (user.banner.startsWith('http') || user.banner.startsWith('/') ? user.banner : `/api/uploads/${user.banner}`)
+  const bannerUrl = canonical.banner
+    ? (canonical.banner.startsWith('http') || canonical.banner.startsWith('/') ? canonical.banner : `/api/uploads/${canonical.banner}`)
     : null;
+  const showPlateBackdrop = !bannerUrl && Boolean(presentation.surface['data-plate']);
 
   const handleSendRequest = async () => {
     setActionLoading(true);
@@ -763,18 +772,20 @@ function UserDiscoverCard({
   };
 
   return (
-    <div className="bg-surface-channel rounded-lg border border-border-soft hover:border-border-hard overflow-hidden flex flex-col transition-colors">
+    <div {...presentation.surface} className={`social-card bg-surface-channel rounded-lg border border-border-soft hover:border-border-hard overflow-hidden flex flex-col transition-colors ${presentation.legacyNameClass}`}>
       {/* Banner area */}
       <div className="h-24 relative overflow-hidden">
         {bannerUrl ? (
           <img src={bannerUrl} alt="" className="absolute inset-0 w-full h-full object-cover" />
-        ) : (
-          <div className="absolute inset-0" style={{ background: gradient.gradient }} />
+        ) : !showPlateBackdrop && (
+          <div className="absolute inset-0" style={{ background: presentation.banner ?? gradient.gradient }} />
         )}
-        <div
-          className="absolute bottom-0 inset-x-0 h-12"
-          style={{ background: 'linear-gradient(to top, rgba(20,20,26,0.9), transparent)' }}
-        />
+        {!showPlateBackdrop && (
+          <div
+            className="absolute bottom-0 inset-x-0 h-12"
+            style={{ background: 'linear-gradient(to top, rgba(20,20,26,0.9), transparent)' }}
+          />
+        )}
         {originLabel && (
           <div className="absolute top-2 right-2 z-[2]">
             <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold backdrop-blur-sm bg-black/30 text-txt-secondary">
@@ -790,15 +801,15 @@ function UserDiscoverCard({
       {/* Overlapping avatar */}
       <div className="relative px-4 -mt-7 z-10">
         <button onClick={handleOpenProfile} className="block">
-          <Avatar src={user.avatar} name={displayName} size={48} userId={user.homeUserId ?? user.id}
-            avatarColor={user.avatarColor} className="rounded-full align-top ring-[3px] ring-surface-channel shadow-lg" />
+          <Avatar user={canonical} src={canonical.avatar} name={displayName} size={48} userId={user.homeUserId ?? user.id}
+            profileFrame={presentation.frame} avatarColor={canonical.avatarColor} className="rounded-full align-top ring-[3px] ring-surface-channel shadow-lg" />
         </button>
       </div>
 
       {/* Content */}
       <div className="px-4 pt-1.5 pb-3.5 flex flex-col flex-1">
         <button onClick={handleOpenProfile} className="text-left group">
-          <h3 className="text-[14px] font-bold text-txt-primary truncate group-hover:underline">{displayName}</h3>
+          <h3><SocialName user={canonical} name={displayName} className="text-[14px] font-bold text-txt-primary group-hover:underline" /></h3>
           <p className="text-[12px] text-txt-tertiary truncate">@{user.username}</p>
         </button>
 
@@ -898,14 +909,15 @@ function FriendItem({ friend, onRemove, onDm }: { friend: TaggedFriend, onRemove
   const canonical = useCanonicalUserView(friend as unknown as User, friend._instanceOrigin);
   const instanceLabel = friend._instanceOrigin ? (() => { try { return new URL(friend._instanceOrigin).host; } catch { return friend._instanceOrigin; } })() : '';
   const friendDisplayName = useContactName(canonical, friend._instanceOrigin);
+  const presentation = useSocialPresentation(canonical);
   return (
-    <div className="flex items-center justify-between px-3 h-[62px] rounded-[8px] hover:bg-interactive-hover group transition-colors border-t border-interactive-muted mx-2">
-      <div className="flex items-center gap-3">
-        <Avatar user={canonical} src={canonical.avatar} name={friendDisplayName} size={32} status={canonical.status} userId={canonical.homeUserId ?? canonical.id} avatarColor={canonical.avatarColor} />
-        <div className="flex flex-col leading-tight">
-          <div className="flex items-center gap-1.5">
-            <span className="text-txt-primary font-semibold text-[15px]">{friendDisplayName}</span>
-            <span className="text-txt-tertiary text-[13px] opacity-60 group-hover:opacity-100 transition-opacity font-medium">@{friend.username}</span>
+    <div {...presentation.surface} className={`flex items-center justify-between px-3 min-h-[62px] rounded-[8px] hover:bg-interactive-hover group transition-colors border-t border-interactive-muted mx-2 ${presentation.legacyNameClass}`}>
+      <div className="flex items-center gap-3 min-w-0">
+        <Avatar user={canonical} profileFrame={presentation.frame} src={canonical.avatar} name={friendDisplayName} size={32} status={canonical.status} userId={canonical.homeUserId ?? canonical.id} avatarColor={canonical.avatarColor} />
+        <div className="flex flex-col leading-tight min-w-0">
+          <div className="flex flex-wrap items-center gap-x-1.5">
+            <SocialName user={canonical} name={friendDisplayName} className="text-txt-primary font-semibold text-[15px]" />
+            <span className="truncate text-txt-tertiary text-[13px] opacity-60 group-hover:opacity-100 transition-opacity font-medium">@{friend.username}</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="text-[12px] text-txt-tertiary font-medium">{presenceLabel(t, friend.status)}</span>
@@ -950,19 +962,20 @@ function RequestItem({ request, type, onAccept, onDecline, onCancel }: {
   const rawUser = request.user;
   const _FALLBACK_USER = { id: '', username: '', createdAt: 0, isAdmin: false, replicatedInstances: [] } as unknown as User;
   const canonicalUser = useCanonicalUserView((rawUser as unknown as User | null) ?? _FALLBACK_USER, request._instanceOrigin);
+  const presentation = useSocialPresentation(canonicalUser);
   const user = rawUser ? canonicalUser : null;
   if (!user) return null;
   const instanceLabel = request._instanceOrigin ? (() => { try { return new URL(request._instanceOrigin).host; } catch { return request._instanceOrigin; } })() : '';
   const reqDisplayName = userDisplayName(user);
 
   return (
-    <div className="flex items-center justify-between px-3 py-2.5 rounded-lg hover:bg-interactive-hover group transition-colors border-t border-interactive-muted mx-2">
-      <div className="flex items-center gap-3">
-        <Avatar user={user} src={user.avatar} name={reqDisplayName} size={32} status={user.status as any} userId={user.homeUserId ?? user.id} avatarColor={user.avatarColor} />
-        <div className="flex flex-col">
-          <div className="flex items-center gap-1.5">
-            <span className="text-txt-primary font-bold text-sm">{reqDisplayName}</span>
-            <span className="text-txt-tertiary text-xs">@{user.username}</span>
+    <div {...presentation.surface} className={`flex items-center justify-between px-3 py-2.5 rounded-lg hover:bg-interactive-hover group transition-colors border-t border-interactive-muted mx-2 ${presentation.legacyNameClass}`}>
+      <div className="flex items-center gap-3 min-w-0">
+        <Avatar user={user} profileFrame={presentation.frame} src={user.avatar} name={reqDisplayName} size={32} status={user.status as any} userId={user.homeUserId ?? user.id} avatarColor={user.avatarColor} />
+        <div className="flex flex-col min-w-0">
+          <div className="flex flex-wrap items-center gap-x-1.5">
+            <SocialName user={user} name={reqDisplayName} className="text-txt-primary font-bold text-sm" />
+            <span className="truncate text-txt-tertiary text-xs">@{user.username}</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="text-xs text-txt-tertiary">{type === 'incoming' ? t('social:request.incoming') : t('social:request.outgoing')}</span>

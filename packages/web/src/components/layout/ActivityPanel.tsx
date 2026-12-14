@@ -9,6 +9,7 @@ import type { Activity, User } from '@backspace/shared';
 import { getPrimaryActivity } from '@backspace/shared/src/activities.js';
 import { parseFederatedUsername, isFederationGlobeApplicable } from '../../utils/identity';
 import { useCanonicalUserView } from '../../utils/userViewLookup';
+import { SocialName, useSocialPresentation } from '../ui/SocialName';
 
 function ActivityFriendRow({
   friend,
@@ -28,17 +29,21 @@ function ActivityFriendRow({
   const canonical = useCanonicalUserView(friend as unknown as User, friend._instanceOrigin);
   const { baseName } = parseFederatedUsername(canonical.username);
   const friendDisplayName = canonical.displayName ?? baseName;
+  const presentation = useSocialPresentation(canonical);
 
   const rowClass = isRichActivity
-    ? `flex items-center gap-2.5 px-2.5 py-2 rounded-[10px] mb-1 cursor-pointer transition-colors glass-pill border-l-2 ${accentClass}`
+    ? `flex items-center gap-2.5 px-2.5 py-2 rounded-[10px] mb-1 cursor-pointer transition-colors ${presentation.surface['data-plate'] ? '' : 'glass-pill'} border-l-2 ${accentClass}`
     : 'flex items-center gap-2.5 px-2 py-1.5 rounded-[4px] hover:bg-interactive-hover cursor-pointer group transition-colors';
 
   return (
     <div
       onClick={(e) => onClickFriend(e, friend)}
-      className={rowClass}
+      {...presentation.surface}
+      className={`${rowClass} ${presentation.legacyNameClass}`}
     >
       <Avatar
+        profileFrame={presentation.frame}
+        user={canonical}
         src={canonical.avatar}
         name={friendDisplayName}
         size={32}
@@ -48,7 +53,8 @@ function ActivityFriendRow({
         avatarColor={canonical.avatarColor}
       />
       <div className="flex-1 min-w-0">
-        <span className={`block text-[13.5px] leading-[1.2] font-medium truncate ${isOffline ? 'text-txt-tertiary' : 'text-txt-primary'}`}>{friendDisplayName}</span>
+        <SocialName user={canonical} name={friendDisplayName}
+          className={`text-[13.5px] leading-[1.2] font-medium ${isOffline ? 'text-txt-tertiary opacity-70' : 'text-txt-primary'}`} />
         {!isOffline && isFederationGlobeApplicable(canonical) && (
           <div className="text-[10px] leading-[1.3] text-txt-tertiary truncate opacity-60">@{parseFederatedUsername(canonical.username).domain}</div>
         )}
@@ -111,6 +117,8 @@ export function ActivityPanel() {
         banner: friend.banner,
         accentColor: friend.accentColor,
         avatarColor: friend.avatarColor,
+        cosmetics: friend.cosmetics,
+        profileStyle: friend.profileStyle,
         bio: friend.bio,
         status: friend.status,
         customStatus: friend.customStatus,

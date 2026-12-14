@@ -92,20 +92,18 @@ function PendingAttachmentTile({ transferId }: PendingAttachmentTileProps) {
  * from another instance (`isFederationGlobeApplicable`), with the full
  * username as its tooltip. The same rule as the DM list and header.
  */
-function PersonName({ name, person, className, style, styled }: {
+function PersonName({ name, person, className, style }: {
   name: string;
-  person: Pick<User, 'username' | 'cosmetics'>;
+  person: Pick<User, 'username' | 'cosmetics' | 'accentColor'>;
   className: string;
   style?: React.CSSProperties;
-  /** The author's own name font and effect, as on their profile card. */
-  styled?: Pick<User, 'accentColor' | 'cosmetics'>;
 }) {
   useShopStore(s => s.items);
-  const props = styled ? nameStyleProps(styled, style) : null;
-  const own = props && (props['data-name-font'] || props['data-name-fx']) ? props : null;
+  const props = nameStyleProps(person, style);
+  const styled = props['data-name-font'] || props['data-name-fx'] || props['data-cosmetic-name'];
   return (
-    <span className={`inline-flex items-center gap-0.5 ${className}`} style={own ? own.style : style}>
-      {own ? <span data-name-font={own['data-name-font']} data-name-fx={own['data-name-fx']}>{name}</span> : name}
+    <span className={`message-person-name inline-flex items-center gap-[5px] min-w-0 max-w-full ${className}`} style={styled ? undefined : style}>
+      {styled ? <span {...props}>{name}</span> : name}
       <SpaceTagChip tag={person.cosmetics?.tag} />
       {isFederationGlobeApplicable(person) && (
         <Tooltip content={person.username} position="top">
@@ -592,7 +590,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
               <PersonName
                 name={replyDisplayName}
                 person={replyIdentity}
-                className="text-[14px] font-bold text-txt-primary"
+                className="message-reply-name text-[14px] font-bold text-txt-primary"
                 style={replyRoleColor(replyTo)}
               />
               <span className="text-[14px] text-txt-message truncate max-w-[min(400px,100%)] group-hover/reply:text-txt-primary transition-colors">
@@ -617,21 +615,20 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
         })()}
 
         {(isFirstInGroup || message.replyTo) && (
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0 mb-0.5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0 mb-0.5">
             <span
               role="button"
               tabIndex={0}
               onClick={handleUsernameClick}
               onContextMenu={handleAuthorMenu}
               onKeyDown={handleUsernameKeyDown}
-              className="rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+              className="min-w-0 max-w-full rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
             >
               <PersonName
                 name={displayName}
                 person={displayIdentity}
                 className="font-semibold cursor-pointer hover:underline text-[15px] leading-tight"
                 style={roleColor}
-                styled={displayIdentity ?? undefined}
               />
             </span>
             <span className="text-[11px] text-txt-tertiary leading-tight hover:cursor-default">
