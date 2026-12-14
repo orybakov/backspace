@@ -53,14 +53,16 @@ export function profilePresentation(user: Pick<User, 'profileStyle' | 'accentCol
     return [`cosmetic-${slot}`, `${legacyTheme ?? identity}-${slot}`, ...(premium ? [`premium-${slot}`] : []), ...(legacyTheme ? [`${identity}-${slot}`] : [])];
   }).join(' ');
   const collectionName = !card.nameFx && Boolean(resolveCosmeticRenderIdentity('name', cosmetics?.name));
+  const legacyNameClass = card.font || card.nameFx || collectionName ? '' : `profile-name-${preset.name}`;
   const nameClasses = [
     card.font ? `profile-font-${card.font}` : '',
     card.nameFx ? `profile-fx-${card.nameFx}` : '',
-    card.font || card.nameFx || collectionName ? '' : `profile-name-${preset.name}`,
+    legacyNameClass,
   ].filter(Boolean).join(' ');
   return {
     className: `profile-surface profile-bg-${preset.background} profile-decor-${preset.decoration} ${nameClasses} profile-status-${preset.status}${theme ? ' profile-card-themed' : ''} ${layers}`,
     style,
+    legacyNameClass,
     banner: theme || preset.background !== 'default' ? `linear-gradient(120deg, ${from}, ${to})` : null,
     frame: preset.frame,
   };

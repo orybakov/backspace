@@ -15,7 +15,7 @@ vi.mock('../../hooks/useHubUpdateState', () => ({
   useHubUpdateState: () => ({ state: 'current', version: '1.2.0' }),
 }));
 
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
 import { useChatStore } from '../../stores/chatStore';
@@ -58,7 +58,35 @@ afterEach(() => {
   useAuthStore.setState({ user: null, trueHomeStatus: null });
 });
 
-describe('ChannelSidebar own status dot', () => {
+describe('ChannelSidebar user area', () => {
+  it('updates the name and background when profile styling is equipped or cleared', () => {
+    const me = user({ id: 'me', username: 'wallytag', displayName: 'WallyTag', accentColor: '#b4a6ff' });
+    const cosmetics = { font: 'script', nameFx: 'shimmer', cardFrom: '#123456', cardTo: '#101020' } as const;
+    useAuthStore.setState({ user: { ...me, cosmetics } });
+    renderSidebar();
+
+    const name = screen.getByText('WallyTag');
+    const area = screen.getByText('@wallytag').closest<HTMLElement>('.user-area-bar')!;
+    const controls = Array.from(area.querySelectorAll('.user-area-control'));
+    expect(controls.map(group => group.querySelectorAll('button').length)).toEqual([2, 2, 1]);
+    expect(name.dataset.nameFont).toBe('script');
+    expect(name.dataset.nameFx).toBe('shimmer');
+    expect(name.style.getPropertyValue('--profile-accent')).toBeTruthy();
+    expect(area.style.backgroundImage).toContain('linear-gradient');
+
+    act(() => useAuthStore.setState({ user: { ...me, cosmetics: { ...cosmetics, plate: 'ghostline' } } }));
+    expect(area.dataset.plate).toBe('ghostline');
+    expect(area.style.backgroundImage).toBe('');
+    expect(area.classList.contains('user-area-themed')).toBe(true);
+
+    act(() => useAuthStore.setState({ user: me }));
+    expect(area.dataset.plate).toBeUndefined();
+    expect(area.classList.contains('user-area-themed')).toBe(false);
+    expect(area.style.backgroundImage).toBe('');
+    expect(name.dataset.nameFont).toBeUndefined();
+    expect(name.dataset.nameFx).toBeUndefined();
+  });
+
   it("shows a replicated session's chosen status, not the page instance's projection", () => {
     // erin@nova signed in directly on this instance. The page instance's view
     // of her says online; her true home says Do Not Disturb.
